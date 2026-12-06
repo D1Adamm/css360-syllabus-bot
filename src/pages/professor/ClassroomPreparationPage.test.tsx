@@ -260,6 +260,79 @@ describe('ClassroomPreparationPage', () => {
       expect(api.fetchPreparationStatus).toHaveBeenCalledTimes(calls);
     });
 
+    it('asks again only after the previous read has answered, so a slow server is not piled on', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await shown(RUNNING);
+      let answer: (value: PreparationStatus) => void = () => undefined;
+      api.fetchPreparationStatus.mockImplementation(
+        () =>
+          new Promise<PreparationStatus>((resolve) => {
+            answer = resolve;
+          }),
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(RUNNING_POLL_MS * 6);
+      });
+      // Before: one request every interval, all waiting at once on the
+      // browser's six connections. Now: one at a time.
+      expect(api.fetchPreparationStatus).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        answer(RUNNING);
+        await vi.advanceTimersByTimeAsync(RUNNING_POLL_MS);
+      });
+      expect(api.fetchPreparationStatus).toHaveBeenCalledTimes(3);
+    });
+
+    it('never lets a status read sent before a click put the old selection back', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const running = preparation({ state: 'preparing', running: true, canStart: false, startBlockedReason: 'running' });
+      await shown(running);
+      let answerPoll: (value: PreparationStatus) => void = () => undefined;
+      api.fetchPreparationStatus.mockImplementationOnce(
+        () =>
+          new Promise<PreparationStatus>((resolve) => {
+            answerPoll = resolve;
+          }),
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(RUNNING_POLL_MS);
+      });
+      expect(api.fetchPreparationStatus).toHaveBeenCalledTimes(2);
+
+      // Staff untick a question while that read is on its way, and the save lands.
+      const without = { ...running, questions: running.questions.map((q) => ({ ...q, selected: q.seedId === 's2' })) };
+      api.savePreparationSelection.mockResolvedValue(without);
+      fireEvent.click(screen.getByLabelText('When is the final exam?'));
+      await waitFor(() => expect(api.savePreparationSelection).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      // The old read arrives last, still describing the old selection.
+      await act(async () => {
+        answerPoll(running);
+      });
+      expect(screen.getByLabelText('When is the final exam?')).not.toBeChecked();
+      expect(screen.getByText(/2 selected|1 selected/)).toHaveTextContent('1 selected');
+    });
+
+    it('says a selection is being saved until the server confirms it', async () => {
+      await shown(preparation());
+      let release: (value: PreparationStatus) => void = () => undefined;
+      api.savePreparationSelection.mockImplementationOnce(
+        () =>
+          new Promise<PreparationStatus>((resolve) => {
+            release = resolve;
+          }),
+      );
+      fireEvent.click(screen.getByLabelText('When is the final exam?'));
+      expect(screen.getByText(/Saving your selection/)).toBeInTheDocument();
+      await act(async () => {
+        release(preparation({ questions: preparation().questions.map((q) => ({ ...q, selected: q.seedId === 's2' })) }));
+      });
+      expect(screen.queryByText(/Saving your selection/)).not.toBeInTheDocument();
+    });
+
     it('does not poll at all when nothing is running', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       await shown(eightyOfOneTwenty());

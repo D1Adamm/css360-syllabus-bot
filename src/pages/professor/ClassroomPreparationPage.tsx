@@ -100,7 +100,7 @@ export function ClassroomPreparationPage({
 }: ClassroomPreparationPageProps = {}) {
   const courseId = useCourseId();
   const asAdmin = audience === 'admin';
-  const { state, busy, actionError, retry, start, stop, saveSelection } =
+  const { state, busy, saving, actionError, retry, start, stop, saveSelection } =
     useClassroomPreparation(courseId);
 
   const fieldId = useId();
@@ -357,6 +357,11 @@ export function ClassroomPreparationPage({
               <p className="review-list-bar__count" aria-live="polite">
                 {visible.length} of {plural(questions.length, 'question')} shown ·{' '}
                 {selectedIds.length} selected
+                {saving && (
+                  <span className="prep-saving">
+                    {' · '}Saving your selection; the counts above update when it is saved.
+                  </span>
+                )}
               </p>
               <div className="review-list-bar__controls">
                 <Button
