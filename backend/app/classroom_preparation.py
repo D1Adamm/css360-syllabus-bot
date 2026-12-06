@@ -235,31 +235,41 @@ class Plan:
         }
 
 
-def _read_plan_rows(course_id: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any] | None]:
+def _read_plan_data(
+    course_id: str,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any] | None, list[dict[str, str]]]:
+    """Everything the plan needs from PostgreSQL, in one connection.
+
+    Read-only, so it never waits for a commit to reach the disk.
+    """
     with db_connection() as connection:
         listing = db_classroom_questions.list_course_questions(connection, course_id)
         selected = db_classroom_questions.list_selected_questions(connection, course_id)
         last_run = db_classroom_preparation.get_run(connection, course_id)
-    return listing, selected, last_run
+        keys = [answer_cache.question_key(item["question"]) for item in selected]
+        rows = db_answer_cache.list_entry_keys(connection, course_id, keys) if keys else []
+    return listing, selected, last_run, rows
 
 
-def _read_entry_keys(course_id: str, keys: list[str]) -> list[dict[str, str]]:
-    with db_connection() as connection:
-        return db_answer_cache.list_entry_keys(connection, course_id, keys)
+async def build_plan(course_id: str, *, display: bool = False, fresh: bool = False) -> Plan:
+    """What preparing this course means right now. Raises if the database cannot say.
 
-
-async def build_plan(course_id: str) -> Plan:
-    """What preparing this course means right now. Raises if the database cannot say."""
+    `display` is for the status page: the approaches' identities may come from
+    the last lookup instead of waiting for Ollama (`build_identity`'s
+    `allow_stale`). The run itself always plans with current identities, and
+    `fresh` re-reads them past every memo.
+    """
     # The database first: without it there is nothing to plan, and no reason
     # to ask Ollama anything.
-    listing, selected, last_run = await run_in_threadpool(_read_plan_rows, course_id)
+    listing, selected, last_run, rows = await run_in_threadpool(_read_plan_data, course_id)
     questions = [{**item, "key": answer_cache.question_key(item["question"])} for item in selected]
-    rows = await run_in_threadpool(_read_entry_keys, course_id, [q["key"] for q in questions])
 
     conditions: dict[str, ConditionPlan] = {}
     for condition in CONDITIONS:
         try:
-            result = await build_identity(condition, course_id, top_k=DEFAULT_TOP_K)
+            result = await build_identity(
+                condition, course_id, top_k=DEFAULT_TOP_K, fresh=fresh, allow_stale=display
+            )
             identity, reason = result.identity, result.reason
         except Exception:  # noqa: BLE001 - an unknown identity is an unavailable approach
             logger.warning("classroom preparation: identity lookup failed for %s/%s", course_id, condition, exc_info=True)
@@ -335,6 +345,10 @@ class Run:
     skipped_conditions: dict[str, str] = field(default_factory=dict)
     last_problem: str | None = None
     finished: bool = False
+    #: Resolved once the status row says this run is running (or failed to).
+    #: `start` waits on it; the task exists from the start, so no observer can
+    #: ever see this run without one.
+    begun: "asyncio.Future[None] | None" = None
 
     @property
     def stopping(self) -> bool:
@@ -387,6 +401,7 @@ def _write_finish(run: Run, state: str, reason: str | None, message: str | None)
             connection,
             run.course_id,
             boot_id=BOOT_ID,
+            started_at=run.started_at,
             state=state,
             reason=reason,
             message=message,
@@ -418,7 +433,12 @@ async def _finish(run: Run, state: str, reason: str | None = None, message: str 
 def _write_progress(run: Run) -> None:
     with db_connection() as connection:
         db_classroom_preparation.record_progress(
-            connection, run.course_id, boot_id=BOOT_ID, generated=run.generated, failed=run.failed
+            connection,
+            run.course_id,
+            boot_id=BOOT_ID,
+            started_at=run.started_at,
+            generated=run.generated,
+            failed=run.failed,
         )
 
 
@@ -453,6 +473,27 @@ def _next_item(plan: Plan, run: Run) -> tuple[dict[str, Any], str] | None:
             continue
         return question, condition
     return None
+
+
+def _unavailable_conditions(plan: Plan, run: Run) -> list[str]:
+    """Approaches with selected answers still missing only because the
+    approach is unavailable right now (not ones given up on in this run)."""
+    return [
+        condition
+        for condition in CONDITIONS
+        if condition not in run.skipped_conditions
+        and any(plan.answers[(question["seedId"], condition)] == UNAVAILABLE for question in plan.questions)
+    ]
+
+
+def _unavailable_message(conditions: list[str]) -> str:
+    labels = [CONDITION_LABELS[condition] for condition in conditions]
+    named = labels[0] if len(labels) == 1 else ", ".join(labels[:-1]) + " and " + labels[-1]
+    verb = "was" if len(labels) == 1 else "were"
+    return (
+        f"Preparation paused because {named} {verb} unavailable, so those answers could not be "
+        "prepared. Your completed answers are saved. Prepare again later to finish."
+    )
 
 
 async def _wait_until_quiet(run: Run) -> bool:
@@ -503,6 +544,27 @@ async def _generate_item(run: Run, question: dict[str, Any], condition: str) -> 
 
 
 async def _work(run: Run) -> None:
+    global _active
+    assert run.begun is not None
+    try:
+        await run_in_threadpool(_begin, run)
+    except BaseException as exc:
+        # Nothing ran: forget the run so a later start can try again.
+        run.finished = True
+        if _active is run:
+            _active = None
+        if not run.begun.done():
+            if isinstance(exc, asyncio.CancelledError):
+                run.begun.cancel()
+            else:
+                run.begun.set_exception(exc)
+        if isinstance(exc, asyncio.CancelledError):
+            raise
+        return
+    if not run.begun.done():
+        run.begun.set_result(None)
+    logger.info("classroom preparation: course=%s started", run.course_id)
+
     consecutive_failures = 0
     try:
         while True:
@@ -521,8 +583,19 @@ async def _work(run: Run) -> None:
 
             plan = await build_plan(run.course_id)
             item = _next_item(plan, run)
+            if item is None and _unavailable_conditions(plan, run):
+                # Nothing left that can be generated, but some answers were
+                # skipped only because an approach looked unavailable. That
+                # may be one slow lookup: ask again past every memo before
+                # deciding.
+                plan = await build_plan(run.course_id, fresh=True)
+                item = _next_item(plan, run)
             if item is None:
-                await _finish(run, "completed", None, run.last_problem)
+                unavailable = _unavailable_conditions(plan, run)
+                if unavailable:
+                    await _finish(run, "stopped", "approach_unavailable", _unavailable_message(unavailable))
+                else:
+                    await _finish(run, "completed", None, run.last_problem)
                 return
             if not await _wait_until_quiet(run):
                 continue
@@ -585,9 +658,15 @@ async def _work(run: Run) -> None:
         )
 
 
-def _begin(course_id: str, started_by: str | None) -> None:
+def _begin(run: Run) -> None:
     with db_connection() as connection:
-        db_classroom_preparation.begin_run(connection, course_id, boot_id=BOOT_ID, started_by=started_by)
+        db_classroom_preparation.begin_run(
+            connection,
+            run.course_id,
+            boot_id=BOOT_ID,
+            started_by=run.started_by,
+            now=run.started_at,
+        )
 
 
 async def start(course_id: str, *, started_by: str | None = None) -> Run:
@@ -620,21 +699,24 @@ async def start(course_id: str, *, started_by: str | None = None) -> Run:
             "Another course's answers are being prepared right now. Only one course is prepared at a time.",
         )
     run = Run(course_id=course_id, started_by=started_by, started_at=datetime.now(timezone.utc))
+    run.begun = asyncio.get_running_loop().create_future()
+    # Nobody waits on `begun` once a caller has gone; never log its outcome as unretrieved.
+    run.begun.add_done_callback(lambda done: done.cancelled() or done.exception())
+    # The run and its task appear together, with no await in between: a status
+    # request arriving while the status row is being written (which can take
+    # seconds when the disk is slow) sees a live run, never a run without a
+    # task that `_reap` would forget while it carries on.
     _active = run
-    try:
-        await run_in_threadpool(_begin, course_id, started_by)
-    except Exception:
-        if _active is run:
-            _active = None
-        raise
     run.task = asyncio.create_task(_work(run))
-    logger.info("classroom preparation: course=%s started", course_id)
+    await asyncio.shield(run.begun)
     return run
 
 
-def _write_stopping(course_id: str) -> None:
+def _write_stopping(run: Run) -> None:
     with db_connection() as connection:
-        db_classroom_preparation.mark_stopping(connection, course_id, boot_id=BOOT_ID)
+        db_classroom_preparation.mark_stopping(
+            connection, run.course_id, boot_id=BOOT_ID, started_at=run.started_at
+        )
 
 
 async def request_stop(course_id: str) -> bool:
@@ -647,7 +729,7 @@ async def request_stop(course_id: str) -> bool:
         if not answer_flights.background_generation_started():
             answer_flights.cancel_background()
         try:
-            await run_in_threadpool(_write_stopping, course_id)
+            await run_in_threadpool(_write_stopping, run)
         except Exception:  # noqa: BLE001 - best effort
             logger.warning("classroom preparation: could not record the stop request for %s", course_id, exc_info=True)
         logger.info("classroom preparation: course=%s stop requested", course_id)
@@ -736,8 +818,12 @@ def _headline(state: str, counts: dict[str, int], run: Run | None, plan: Plan, i
 
 
 async def course_status(course_id: str) -> dict[str, Any]:
-    """Everything the preparation page shows for one course."""
-    plan = await build_plan(course_id)
+    """Everything the preparation page shows for one course.
+
+    Called on every page load, poll and selection change, so it never waits
+    on Ollama when an earlier lookup can answer (`build_plan(display=True)`).
+    """
+    plan = await build_plan(course_id, display=True)
     counts = plan.counts()
     run = active_run()
     other_course_running = run is not None and run.course_id != course_id

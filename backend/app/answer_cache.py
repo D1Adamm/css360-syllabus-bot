@@ -37,6 +37,7 @@ There is no semantic matching.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import os
@@ -75,6 +76,10 @@ ENABLED_ENV = "ANSWER_CACHE_ENABLED"
 #: How long a course's selected-question set is trusted before it is re-read.
 #: Saving a selection through the preparation page clears it at once.
 SELECTION_TTL_SECONDS = 30.0
+
+#: Preparation's pause before re-reading an identity that could not be read
+#: after a generation (see `_store`).
+STORE_IDENTITY_RETRY_SECONDS = 1.0
 
 #: Response fields this module adds; never part of a stored payload.
 CACHE_FIELDS = ("cached", "generatedAt", "cacheEntryId")
@@ -250,6 +255,12 @@ async def _store(
         # Everything that decides the answer, read again now: a model rebuilt
         # or a syllabus replaced while this was generating is not stored.
         after = (await build_identity(condition, course_id, top_k=top_k, fresh=True)).identity
+        if after is None and is_background_generation():
+            # No identity at all is usually one lookup that timed out, not a
+            # change. Preparation can afford one more look; a student waiting
+            # for this answer is not held up for it.
+            await asyncio.sleep(STORE_IDENTITY_RETRY_SECONDS)
+            after = (await build_identity(condition, course_id, top_k=top_k, fresh=True)).identity
         if after is None or after.fingerprint != identity.fingerprint:
             logger.info("answer cache: identity changed during generation for %s/%s; not stored", course_id, condition)
             return None

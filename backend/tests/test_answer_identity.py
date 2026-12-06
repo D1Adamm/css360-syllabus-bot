@@ -7,6 +7,7 @@ the syllabus index is a real file in a temporary directory.
 from __future__ import annotations
 
 import ast
+import asyncio
 import json
 import tempfile
 import unittest
@@ -307,6 +308,111 @@ class CostTests(IdentityTestCase):
         self.assertEqual(ai.ollama_tag("nomic-embed-text"), "nomic-embed-text:latest")
         self.assertEqual(ai.ollama_tag("llama3.2:3b"), "llama3.2:3b")
         self.assertEqual(ai.ollama_tag("registry.local:5000/css360-v2"), "registry.local:5000/css360-v2:latest")
+
+
+class ConcurrencyTests(IdentityTestCase):
+    """The preparation page, its polls and students all ask at once; Ollama
+    should hear one question per server, and a slow answer must not stick."""
+
+    def slow_http(self) -> asyncio.Event:
+        release = asyncio.Event()
+        original = ai._get_json
+
+        async def slow(url: str) -> Any:
+            await release.wait()
+            return await original(url)
+
+        patcher = patch("app.answer_identity._get_json", new=slow)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return release
+
+    async def test_concurrent_lookups_share_one_request_per_server(self) -> None:
+        release = self.slow_http()
+        lookups = [
+            asyncio.ensure_future(build_identity(condition, COURSE, top_k=4))
+            for _ in range(10)
+            for condition in ai.CONDITIONS
+        ]
+        await asyncio.sleep(0.01)
+        release.set()
+        results = await asyncio.gather(*lookups)
+        self.assertTrue(all(result.identity is not None for result in results))
+        for url in (f"{MAIN}/api/version", f"{MAIN}/api/tags", f"{SERVICE}/health",
+                    f"{FT_OLLAMA}/api/version", f"{FT_OLLAMA}/api/tags"):
+            with self.subTest(url=url):
+                self.assertEqual(self.requests.count(url), 1)
+
+    async def test_one_caller_giving_up_does_not_cancel_the_shared_lookup(self) -> None:
+        release = self.slow_http()
+        first = asyncio.ensure_future(build_identity("base", COURSE, top_k=4))
+        second = asyncio.ensure_future(build_identity("base", COURSE, top_k=4))
+        await asyncio.sleep(0.01)
+        first.cancel()
+        release.set()
+        self.assertIsNotNone((await second).identity)
+
+    async def test_a_fresh_read_never_joins_a_lookup_that_started_earlier(self) -> None:
+        release = self.slow_http()
+        earlier = asyncio.ensure_future(build_identity("base", COURSE, top_k=4))
+        await asyncio.sleep(0.01)
+        fresh = asyncio.ensure_future(build_identity("base", COURSE, top_k=4, fresh=True))
+        await asyncio.sleep(0.01)
+        release.set()
+        await asyncio.gather(earlier, fresh)
+        self.assertEqual(self.requests.count(f"{MAIN}/api/tags"), 2)
+
+    async def test_a_failed_lookup_is_retried_after_seconds_not_half_a_minute(self) -> None:
+        clock = [1000.0]
+        with patch("app.answer_identity._clock", side_effect=lambda: clock[0]):
+            broken = self.urls.pop(f"{SERVICE}/health")
+            self.assertIsNone((await build_identity("fineTuned", COURSE, top_k=4)).identity)
+            self.urls[f"{SERVICE}/health"] = broken
+            clock[0] += 1
+            self.assertIsNone((await build_identity("fineTuned", COURSE, top_k=4)).identity)
+            clock[0] += ai.IDENTITY_FAILURE_TTL_SECONDS
+            self.assertIsNotNone((await build_identity("fineTuned", COURSE, top_k=4)).identity)
+            self.assertLess(ai.IDENTITY_FAILURE_TTL_SECONDS, ai.IDENTITY_TTL_SECONDS)
+
+
+class DisplayIdentityTests(IdentityTestCase):
+    async def test_a_display_lookup_answers_from_memory_and_refreshes_behind(self) -> None:
+        clock = [1000.0]
+        with patch("app.answer_identity._clock", side_effect=lambda: clock[0]):
+            first = await build_identity("base", COURSE, top_k=4, allow_stale=True)
+            asked = len(self.requests)
+            # Within the TTL: nothing is asked.
+            self.assertEqual(await build_identity("base", COURSE, top_k=4, allow_stale=True), first)
+            self.assertEqual(len(self.requests), asked)
+            # Past it, with Ollama slow: the old answer comes back at once and
+            # one refresh goes out behind it.
+            clock[0] += ai.IDENTITY_TTL_SECONDS + 1
+            release = asyncio.Event()
+            original = ai._get_json
+
+            async def slow(url: str) -> Any:
+                await release.wait()
+                return await original(url)
+
+            self.urls[f"{MAIN}/api/tags"]["models"][0]["digest"] = "rebuilt"
+            with patch("app.answer_identity._get_json", new=slow):
+                stale = await asyncio.wait_for(build_identity("base", COURSE, top_k=4, allow_stale=True), 0.5)
+                again = await asyncio.wait_for(build_identity("base", COURSE, top_k=4, allow_stale=True), 0.5)
+                self.assertEqual((stale, again), (first, first))
+                release.set()
+                await asyncio.sleep(0.01)
+            refreshed = await build_identity("base", COURSE, top_k=4, allow_stale=True)
+            self.assertNotEqual(refreshed.identity.fingerprint, first.identity.fingerprint)
+            self.assertEqual(self.requests.count(f"{MAIN}/api/tags"), 2)
+
+    async def test_serving_and_storing_never_use_a_display_identity(self) -> None:
+        await build_identity("base", COURSE, top_k=4, allow_stale=True)
+        self.urls[f"{MAIN}/api/tags"]["models"][0]["digest"] = "rebuilt"
+        displayed = await build_identity("base", COURSE, top_k=4, allow_stale=True)
+        strict = await build_identity("base", COURSE, top_k=4, fresh=True)
+        self.assertNotEqual(displayed.identity.fingerprint, strict.identity.fingerprint)
+        # A strict lookup also brings the display up to date.
+        self.assertEqual(await build_identity("base", COURSE, top_k=4, allow_stale=True), strict)
 
 
 if __name__ == "__main__":

@@ -141,6 +141,14 @@ anything.
 - **Restart.** Stored answers survive. At most the one answer being generated
   is lost. Nothing resumes on its own; the page reports that the run was
   interrupted and offers **Prepare remaining answers**.
+- **An approach that is unavailable** (a model lookup failed) is looked up
+  once more, fresh, before the run decides there is nothing left to do. If it
+  is still unavailable the run ends as *stopped*, naming the approaches, not
+  as *completed*. A model lookup that fails is retried after 5 seconds, not 30.
+- **Slow database writes.** The run and its task appear together, so a status
+  read while the run's row is being written sees the run (before, it could be
+  forgotten and reported as "interrupted when the server restarted" while it
+  carried on). Late writes from an ended run cannot change the next run's row.
 - **Order.** Question by question, in the card order. Batching by approach
   (`CLASSROOM_PREP_BATCH_SIZE`) exists but is off: it should be turned on only
   if `scripts/answer_repeatability_check.py` shows a real saving on the VM.
@@ -295,6 +303,31 @@ them. The database backup from step 2 is there if they must go.
 
 On Tillicum nothing changes for this feature; `git pull origin main` in the
 cluster checkout keeps it in step whenever convenient.
+
+## The preparation page and a slow server
+
+- The status read is one PostgreSQL read (read-only, so it never waits on a
+  commit) plus the approaches' identities, which come from the last lookup
+  while a refresh runs behind (display only: serving, storing and the run use
+  current identities). Concurrent lookups of one Ollama server share one
+  request.
+- A selection change is a write and waits for its commit. The page shows the
+  choice at once and says it is saving; a status read sent before a change is
+  dropped when it arrives, and the page asks for the next status only after
+  the previous one answered.
+- A session check that gets no answer keeps a known session and, on a fresh
+  page, offers "Try again" instead of the sign-in page. Only the backend
+  saying nobody is signed in leads to sign-in.
+- Session activity (`last_seen_at`) is written by a background thread, so an
+  ordinary page load is not a write and never waits for the disk.
+
+**VM storage (2026-12-06, not an application problem).** On AISWE, commits
+took 5–6 s while idle and sometimes minutes: XFS log workers for both LVM
+volumes were stuck in uninterruptible I/O (one for over an hour) while almost
+nothing was being written, and the disk's average write latency since boot
+was 57–80 ms. Production's PostgreSQL is on the same disk. PostgreSQL's
+durability settings are the defaults and stay that way; the storage is for
+whoever runs the VM.
 
 ## What has and has not been verified
 

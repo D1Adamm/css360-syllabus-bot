@@ -42,6 +42,9 @@ class FakeAnswerCache:
         self.reads = 0
         self.writes = 0
         self.identity_calls: list[tuple[str, str, int, bool]] = []
+        self.display_identity_calls = 0
+        #: Calls of `_read_plan_data`, the plan's one database read.
+        self.plan_reads = 0
 
     # -- what the tests arrange -------------------------------------------------
 
@@ -143,8 +146,11 @@ class FakeAnswerCache:
         self.rows[key] = row
         return row
 
-    async def _build_identity(self, condition: str, course_id: str, *, top_k: int, fresh: bool = False):
+    async def _build_identity(
+        self, condition: str, course_id: str, *, top_k: int, fresh: bool = False, allow_stale: bool = False
+    ):
         self.identity_calls.append((condition, course_id, top_k, fresh))
+        self.display_identity_calls += int(allow_stale)
         configured = self.identities.get((condition, course_id), self.default_fields)
         if isinstance(configured, str):
             return IdentityResult(None, configured)
@@ -175,12 +181,18 @@ class FakeAnswerCache:
             if row["courseId"] == course_id and row["questionKey"] in wanted
         ]
 
-    def _begin(self, course_id: str, started_by: str | None) -> None:
-        self.runs[course_id] = {
-            "courseId": course_id,
+    def _read_plan_data(self, course_id: str):
+        self.plan_reads += 1
+        listing, selected, last_run = self._read_plan_rows(course_id)
+        keys = [answer_cache.question_key(item["question"]) for item in selected]
+        return listing, selected, last_run, self._read_entry_keys(course_id, keys)
+
+    def _begin(self, run: Any) -> None:
+        self.runs[run.course_id] = {
+            "courseId": run.course_id,
             "state": "running",
             "bootId": classroom_preparation.BOOT_ID,
-            "startedAt": to_iso(datetime.now(timezone.utc)),
+            "startedAt": to_iso(run.started_at),
             "stopRequestedAt": None,
             "finishedAt": None,
             "reason": None,
@@ -189,18 +201,23 @@ class FakeAnswerCache:
             "failed": 0,
         }
 
-    def _write_stopping(self, course_id: str) -> None:
-        row = self.runs.get(course_id)
+    def _owned(self, run: Any) -> dict[str, Any] | None:
+        """The run's own row: not one a later run in this process replaced."""
+        row = self.runs.get(run.course_id)
+        return row if row is not None and row["startedAt"] == to_iso(run.started_at) else None
+
+    def _write_stopping(self, run: Any) -> None:
+        row = self._owned(run)
         if row is not None and row["state"] == "running":
             row["state"] = "stopping"
 
     def _write_progress(self, run: Any) -> None:
-        row = self.runs.get(run.course_id)
+        row = self._owned(run)
         if row is not None:
             row.update(generated=run.generated, failed=run.failed)
 
     def _write_finish(self, run: Any, state: str, reason: str | None, message: str | None) -> None:
-        row = self.runs.get(run.course_id)
+        row = self._owned(run)
         if row is not None:
             row.update(
                 state=state, reason=reason, message=message,
@@ -217,8 +234,7 @@ class FakeAnswerCache:
             ("app.answer_cache._insert_entry", self._insert_entry),
             ("app.answer_cache.build_identity", self._build_identity),
             ("app.classroom_preparation.build_identity", self._build_identity),
-            ("app.classroom_preparation._read_plan_rows", self._read_plan_rows),
-            ("app.classroom_preparation._read_entry_keys", self._read_entry_keys),
+            ("app.classroom_preparation._read_plan_data", self._read_plan_data),
             ("app.classroom_preparation._begin", self._begin),
             ("app.classroom_preparation._write_stopping", self._write_stopping),
             ("app.classroom_preparation._write_progress", self._write_progress),

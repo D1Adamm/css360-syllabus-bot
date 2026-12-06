@@ -128,7 +128,7 @@ class PreparationRouteTests(unittest.TestCase):
 
     def test_the_database_being_down_is_a_503_not_a_crash(self) -> None:
         self.cache.fail_plan = True
-        with patch("app.classroom_preparation._read_plan_rows", side_effect=__import__("app.db", fromlist=["x"]).DatabaseConfigurationError("no db")):
+        with patch("app.classroom_preparation._read_plan_data", side_effect=__import__("app.db", fromlist=["x"]).DatabaseConfigurationError("no db")):
             response = self.client.get(BASE)
         self.assertEqual(response.status_code, 503)
 

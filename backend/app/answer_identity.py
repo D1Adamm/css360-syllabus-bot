@@ -37,9 +37,19 @@ that approach. The reason is returned so the preparation page can say why.
 Cost
 ----
 Model digests and versions come from Ollama over HTTP and are remembered for
-`IDENTITY_TTL_SECONDS`, so a cache hit makes no HTTP call. The index hash is
+`IDENTITY_TTL_SECONDS`, so a cache hit makes no HTTP call. A failed lookup is
+remembered only for `IDENTITY_FAILURE_TTL_SECONDS`, so one slow answer from
+Ollama does not hide an approach for half a minute. Concurrent lookups of the
+same server share one request instead of each asking. The index hash is
 recomputed only when the index file changes. A write re-reads everything
 fresh after the generation and stores only if nothing moved meanwhile.
+
+Display only: `build_identity(..., allow_stale=True)`, used by the
+preparation page, answers from the last identity computed for that course and
+approach without waiting, and refreshes it in the background when it is
+older than the TTL. Nothing is served or stored on the strength of a display
+identity; serving, storing and the preparation run always use the strict
+path above.
 
 Not covered: the fine-tuned service's `FINETUNED_NUM_CTX` environment
 setting, which the backend cannot see. Changing it calls for re-preparing.
@@ -47,6 +57,7 @@ setting, which the backend cannot see. Changing it calls for re-preparing.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -55,7 +66,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Awaitable, Callable
 
 import httpx
 from fastapi import HTTPException
@@ -79,6 +90,10 @@ logger = logging.getLogger(__name__)
 IDENTITY_VERSION = 1
 #: How long model digests and versions are trusted before asking Ollama again.
 IDENTITY_TTL_SECONDS = 30.0
+#: How long a failed lookup is remembered: long enough that a burst of
+#: requests does not hammer a server that is down, short enough that a single
+#: slow answer does not make an approach look unavailable for long.
+IDENTITY_FAILURE_TTL_SECONDS = 5.0
 #: Identity lookups must never hold a student's request for long.
 IDENTITY_HTTP_TIMEOUT_SECONDS = 5.0
 
@@ -272,22 +287,57 @@ def index_fingerprint(course_id: str) -> str | None:
 # --------------------------------------------------------------------------- #
 
 _runtime_memo: dict[str, tuple[float, Any]] = {}
+#: key -> the lookup in progress, shared by every caller asking meanwhile.
+_inflight: dict[str, "asyncio.Task[Any]"] = {}
+#: (condition, course, top_k) -> (time computed, result): the display memo.
+_display_memo: dict[tuple[str, str, int], tuple[float, "IdentityResult"]] = {}
+_display_refresh: dict[tuple[str, str, int], "asyncio.Task[Any]"] = {}
+
+
+def _clock() -> float:
+    """Monotonic seconds; a seam so tests can move time without moving asyncio's."""
+    return time.monotonic()
 
 
 def _remembered(key: str) -> tuple[bool, Any]:
     entry = _runtime_memo.get(key)
-    if entry is not None and entry[0] > time.monotonic():
+    if entry is not None and entry[0] > _clock():
         return True, entry[1]
     return False, None
 
 
 def _remember(key: str, value: Any) -> Any:
-    _runtime_memo[key] = (time.monotonic() + IDENTITY_TTL_SECONDS, value)
+    ttl = IDENTITY_TTL_SECONDS if value is not None else IDENTITY_FAILURE_TTL_SECONDS
+    _runtime_memo[key] = (_clock() + ttl, value)
     return value
+
+
+async def _coalesced(key: str, fetch: Callable[[], Awaitable[Any]]) -> Any:
+    """Run `fetch` once for every concurrent caller with the same key.
+
+    The shared task is shielded: one caller giving up (a student closing the
+    tab) does not cancel the lookup the others are waiting on.
+    """
+    task = _inflight.get(key)
+    if task is None or task.done():
+        task = asyncio.ensure_future(fetch())
+        _inflight[key] = task
+
+        def _forget(done: "asyncio.Task[Any]", key: str = key) -> None:
+            if _inflight.get(key) is done:
+                del _inflight[key]
+            if not done.cancelled():
+                done.exception()
+
+        task.add_done_callback(_forget)
+    return await asyncio.shield(task)
 
 
 def reset_identity_memo_for_tests() -> None:
     _runtime_memo.clear()
+    _inflight.clear()
+    _display_memo.clear()
+    _display_refresh.clear()
     with _index_lock:
         _index_memo.clear()
     with _static_lock:
@@ -310,23 +360,28 @@ async def ollama_server_identity(base_url: str, *, fresh: bool = False) -> dict[
         hit, value = _remembered(key)
         if hit:
             return value
-    try:
-        version = await _get_json(f"{url}/api/version")
-        tags = await _get_json(f"{url}/api/tags")
-        models = tags.get("models") if isinstance(tags, dict) else None
-        digests = {
-            ollama_tag(str(model["name"])): str(model["digest"])
-            for model in (models if isinstance(models, list) else [])
-            if isinstance(model, dict) and model.get("name") and model.get("digest")
-        }
-        number = version.get("version") if isinstance(version, dict) else None
-        if not isinstance(number, str) or not number.strip():
-            raise ValueError("no version")
-        value: dict[str, Any] | None = {"version": number.strip(), "digests": digests}
-    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
-        logger.warning("answer identity: Ollama at %s could not be read (%s)", url, exc.__class__.__name__)
-        value = None
-    return _remember(key, value)
+    async def fetch() -> dict[str, Any] | None:
+        try:
+            version = await _get_json(f"{url}/api/version")
+            tags = await _get_json(f"{url}/api/tags")
+            models = tags.get("models") if isinstance(tags, dict) else None
+            digests = {
+                ollama_tag(str(model["name"])): str(model["digest"])
+                for model in (models if isinstance(models, list) else [])
+                if isinstance(model, dict) and model.get("name") and model.get("digest")
+            }
+            number = version.get("version") if isinstance(version, dict) else None
+            if not isinstance(number, str) or not number.strip():
+                raise ValueError("no version")
+            value: dict[str, Any] | None = {"version": number.strip(), "digests": digests}
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            logger.warning("answer identity: Ollama at %s could not be read (%s)", url, exc.__class__.__name__)
+            value = None
+        return _remember(key, value)
+
+    # A fresh read is asked for after a generation, to see what is true now:
+    # it never joins a lookup that started earlier.
+    return await (fetch() if fresh else _coalesced(key, fetch))
 
 
 async def finetuned_service_identity(*, fresh: bool = False) -> dict[str, Any] | None:
@@ -339,29 +394,32 @@ async def finetuned_service_identity(*, fresh: bool = False) -> dict[str, Any] |
         hit, value = _remembered(key)
         if hit:
             return value
-    try:
-        health = await _get_json(f"{base_url}/health")
-        if not isinstance(health, dict) or health.get("status") != "ok":
-            raise ValueError("not ok")
-        ollama_url = health.get("ollamaUrl")
-        models = health.get("models")
-        if not isinstance(ollama_url, str) or not ollama_url.strip() or not isinstance(models, list):
-            # An older or a Tillicum build: nothing to verify a digest against.
-            raise ValueError("no ollamaUrl or models")
-        mapping = {
-            f"{model['courseId']}@{model['version']}": ollama_tag(str(model["ollamaModel"]))
-            for model in models
-            if isinstance(model, dict)
-            and model.get("courseId")
-            and model.get("version")
-            and model.get("ollamaModel")
-            and model.get("available") is not False
-        }
-        value: dict[str, Any] | None = {"ollamaUrl": ollama_url.strip().rstrip("/"), "models": mapping}
-    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
-        logger.warning("answer identity: the fine-tuned service could not be read (%s)", exc.__class__.__name__)
-        value = None
-    return _remember(key, value)
+    async def fetch() -> dict[str, Any] | None:
+        try:
+            health = await _get_json(f"{base_url}/health")
+            if not isinstance(health, dict) or health.get("status") != "ok":
+                raise ValueError("not ok")
+            ollama_url = health.get("ollamaUrl")
+            models = health.get("models")
+            if not isinstance(ollama_url, str) or not ollama_url.strip() or not isinstance(models, list):
+                # An older or a Tillicum build: nothing to verify a digest against.
+                raise ValueError("no ollamaUrl or models")
+            mapping = {
+                f"{model['courseId']}@{model['version']}": ollama_tag(str(model["ollamaModel"]))
+                for model in models
+                if isinstance(model, dict)
+                and model.get("courseId")
+                and model.get("version")
+                and model.get("ollamaModel")
+                and model.get("available") is not False
+            }
+            value: dict[str, Any] | None = {"ollamaUrl": ollama_url.strip().rstrip("/"), "models": mapping}
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            logger.warning("answer identity: the fine-tuned service could not be read (%s)", exc.__class__.__name__)
+            value = None
+        return _remember(key, value)
+
+    return await (fetch() if fresh else _coalesced(key, fetch))
 
 
 async def current_course_model_version(course_id: str) -> str | None:
@@ -403,11 +461,57 @@ async def _retrieval_fields(course_id: str, top_k: int, *, fresh: bool) -> tuple
 
 
 async def build_identity(
-    condition: str, course_id: str, *, top_k: int, fresh: bool = False
+    condition: str,
+    course_id: str,
+    *,
+    top_k: int,
+    fresh: bool = False,
+    allow_stale: bool = False,
 ) -> IdentityResult:
-    """The identity of `condition` for `course_id` right now, or why there is none."""
+    """The identity of `condition` for `course_id` right now, or why there is none.
+
+    `allow_stale` is for display only (see "Cost" above): it may answer with
+    the last identity computed instead of waiting for Ollama.
+    """
     if condition not in CONDITIONS:
         raise ValueError(f"Unknown condition {condition!r}.")
+    memo_key = (condition, course_id, int(top_k))
+    if allow_stale and not fresh:
+        remembered = _display_memo.get(memo_key)
+        if remembered is not None:
+            computed_at, result = remembered
+            ttl = IDENTITY_TTL_SECONDS if result.identity is not None else IDENTITY_FAILURE_TTL_SECONDS
+            if _clock() - computed_at > ttl:
+                _refresh_display_in_background(memo_key)
+            return result
+    result = await _compute_identity(condition, course_id, top_k=top_k, fresh=fresh)
+    _display_memo[memo_key] = (_clock(), result)
+    return result
+
+
+def _refresh_display_in_background(memo_key: tuple[str, str, int]) -> None:
+    task = _display_refresh.get(memo_key)
+    if task is not None and not task.done():
+        return
+    condition, course_id, top_k = memo_key
+
+    async def refresh() -> None:
+        try:
+            await build_identity(condition, course_id, top_k=top_k)
+        except Exception:  # noqa: BLE001 - display only; the next request tries again
+            logger.warning("answer identity: background refresh failed for %s/%s", course_id, condition, exc_info=True)
+
+    task = asyncio.ensure_future(refresh())
+    _display_refresh[memo_key] = task
+
+    def _forget(done: "asyncio.Task[Any]") -> None:
+        if _display_refresh.get(memo_key) is done:
+            del _display_refresh[memo_key]
+
+    task.add_done_callback(_forget)
+
+
+async def _compute_identity(condition: str, course_id: str, *, top_k: int, fresh: bool) -> IdentityResult:
 
     fields: dict[str, Any] = {
         "v": IDENTITY_VERSION,

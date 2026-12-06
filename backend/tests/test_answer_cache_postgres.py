@@ -297,6 +297,27 @@ class AnswerCachePostgresTests(unittest.TestCase):
         self.assertEqual((row["state"], row["reason"], row["generated"], row["failed"]), ("stopped", "stopped_by_staff", 6, 1))
         self.assertTrue(row["finishedAt"])
 
+    def test_a_late_write_from_an_ended_run_leaves_the_next_runs_row_alone(self) -> None:
+        first = datetime(2026, 12, 6, 11, 0, 0, 123456, tzinfo=timezone.utc)
+        second = datetime(2026, 12, 6, 11, 5, 0, 654321, tzinfo=timezone.utc)
+        db_classroom_preparation.begin_run(self.conn, COURSE_A, boot_id="boot-1", now=first)
+        db_classroom_preparation.begin_run(self.conn, COURSE_A, boot_id="boot-1", now=second)
+        # Same process, earlier run: refused.
+        self.assertFalse(db_classroom_preparation.record_progress(
+            self.conn, COURSE_A, boot_id="boot-1", started_at=first, generated=9, failed=9))
+        self.assertFalse(db_classroom_preparation.mark_stopping(self.conn, COURSE_A, boot_id="boot-1", started_at=first))
+        self.assertFalse(db_classroom_preparation.finish_run(
+            self.conn, COURSE_A, boot_id="boot-1", started_at=first, state="failed",
+            reason="late", message=None, generated=9, failed=9))
+        row = db_classroom_preparation.get_run(self.conn, COURSE_A)
+        self.assertEqual((row["state"], row["generated"]), ("running", 0))
+        # The current run's own writes land (the timestamp round-trips exactly).
+        self.assertTrue(db_classroom_preparation.record_progress(
+            self.conn, COURSE_A, boot_id="boot-1", started_at=second, generated=2, failed=0))
+        self.assertTrue(db_classroom_preparation.finish_run(
+            self.conn, COURSE_A, boot_id="boot-1", started_at=second, state="completed",
+            reason=None, message=None, generated=2, failed=0))
+
     def test_a_new_run_replaces_the_previous_runs_row(self) -> None:
         db_classroom_preparation.begin_run(self.conn, COURSE_A, boot_id="boot-1")
         db_classroom_preparation.finish_run(

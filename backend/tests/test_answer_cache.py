@@ -17,6 +17,7 @@ from fastapi import HTTPException
 
 from app import answer_cache, answer_flights
 from app.answer_cache import normalize_question, question_key, serve, serve_detailed
+from app.answer_identity import IdentityResult
 from app.generation_mode import GenerationMode
 from app.generation_queue import (
     background_generation,
@@ -273,6 +274,35 @@ class NeverStoredTests(CacheTestCase):
     async def test_the_identity_is_read_fresh_before_storing(self) -> None:
         await serve("base", COURSE, QUESTION)
         self.assertEqual([fresh for *_rest, fresh in self.cache.identity_calls], [False, True])
+
+    async def test_preparation_looks_once_more_when_the_post_check_cannot_read(self) -> None:
+        original = self.cache._build_identity
+        failures = {"left": 1}
+
+        async def flaky(condition: str, course_id: str, *, top_k: int, fresh: bool = False):
+            if fresh and failures["left"]:
+                failures["left"] -= 1
+                return IdentityResult(None, "finetuned_service_unavailable")
+            return await original(condition, course_id, top_k=top_k, fresh=fresh)
+
+        with patch("app.answer_cache.build_identity", new=flaky), \
+                patch("app.answer_cache.STORE_IDENTITY_RETRY_SECONDS", 0):
+            with background_generation():
+                served = await serve_detailed("base", COURSE, QUESTION, source="prepared")
+        self.assertEqual(served.outcome, "stored")
+
+    async def test_a_student_is_not_held_up_by_that_second_look(self) -> None:
+        original = self.cache._build_identity
+
+        async def failing(condition: str, course_id: str, *, top_k: int, fresh: bool = False):
+            if fresh:
+                return IdentityResult(None, "finetuned_service_unavailable")
+            return await original(condition, course_id, top_k=top_k, fresh=fresh)
+
+        with patch("app.answer_cache.build_identity", new=failing), \
+                patch("app.answer_cache.STORE_IDENTITY_RETRY_SECONDS", 30):
+            served = await asyncio.wait_for(serve_detailed("base", COURSE, QUESTION), 2)
+        self.assertEqual(served.outcome, "generated")
 
     async def test_an_unknown_identity_reads_and_writes_nothing(self) -> None:
         self.cache.set_identity("base", COURSE, "base_model_unavailable")

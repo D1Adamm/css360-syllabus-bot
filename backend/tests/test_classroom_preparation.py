@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import threading
 import unittest
 from typing import Any
 from unittest.mock import patch
@@ -18,6 +19,7 @@ from fastapi import HTTPException
 from app import answer_cache, classroom_preparation as prep
 from app.answer_cache import serve_detailed
 from app.answer_identity import (
+    IdentityResult,
     REASON_FINETUNED_SERVICE,
     REASON_NO_COURSE_MODEL,
     REASON_NO_INDEX,
@@ -228,6 +230,126 @@ class FullRunTests(PreparationTestCase):
         self.assertEqual(len(self.pipes.finished), 12)
 
 
+class SlowDatabaseTests(PreparationTestCase):
+    """The VM's disk can make one commit take seconds. Nothing about a run may
+    depend on a write being quick."""
+
+    def slow_begin(self) -> "threading.Event":
+        release = threading.Event()
+        original = self.cache._begin
+
+        def slow(run: Any) -> None:
+            release.wait(5)
+            original(run)
+
+        patcher = patch("app.classroom_preparation._begin", new=slow)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(release.set)
+        return release
+
+    async def test_a_status_read_while_the_run_row_is_being_written_sees_the_run(self) -> None:
+        # The previous run's row says completed, as it did on the VM.
+        self.cache.runs[COURSE] = {
+            "courseId": COURSE, "state": "completed", "bootId": prep.BOOT_ID,
+            "startedAt": "2026-12-06T11:00:00+00:00", "finishedAt": "2026-12-06T11:01:00+00:00",
+            "reason": None, "message": None, "generated": 1, "failed": 0, "stopRequestedAt": None,
+        }
+        release = self.slow_begin()
+        self.pipes.gate = asyncio.Event()
+        starting = asyncio.ensure_future(prep.start(COURSE))
+        await asyncio.sleep(0.02)
+        self.assertFalse(starting.done())
+
+        # Before: this read forgot the run (it had no task yet), so the page
+        # said "interrupted when the server restarted" while it carried on.
+        for _ in range(3):
+            status = await prep.course_status(COURSE)
+            self.assertEqual((status["state"], status["running"]), ("preparing", True))
+        # And a second Start cannot launch a second worker meanwhile.
+        second = asyncio.ensure_future(prep.start(COURSE))
+        await asyncio.sleep(0.01)
+        self.assertTrue(second.done())
+        run = second.result()
+
+        release.set()
+        self.assertIs(await starting, run)
+        self.pipes.gate.set()
+        status = await self.finish()
+        self.assertEqual(status["state"], "ready")
+        self.assertEqual(len(self.pipes.finished), 12)
+
+    async def test_a_run_whose_row_cannot_be_written_is_not_left_behind(self) -> None:
+        def broken(run: Any) -> None:
+            raise RuntimeError("database down")
+
+        with patch("app.classroom_preparation._begin", new=broken):
+            with self.assertRaises(RuntimeError):
+                await prep.start(COURSE)
+        self.assertIsNone(prep.active_run())
+        self.assertEqual(self.pipes.started, [])
+        # A later start works normally.
+        await prep.start(COURSE)
+        self.assertEqual((await self.finish())["state"], "ready")
+
+    async def test_a_late_write_from_an_ended_run_does_not_touch_the_next_runs_row(self) -> None:
+        await prep.start(COURSE)
+        await self.finish()
+        old = prep.Run(course_id=COURSE, started_by=None, started_at=prep.datetime(2026, 1, 1, tzinfo=prep.timezone.utc))
+        self.cache.select(COURSE, "A new question")
+        self.pipes.gate = asyncio.Event()
+        await prep.start(COURSE)
+        old.generated, old.failed = 99, 99
+        self.cache._write_progress(old)
+        self.cache._write_finish(old, "failed", "late", "late")
+        row = self.cache.runs[COURSE]
+        self.assertEqual((row["state"], row["generated"]), ("running", 0))
+        self.pipes.gate.set()
+        await self.finish()
+
+
+class TransientOutageTests(PreparationTestCase):
+    async def test_a_lookup_that_fails_once_does_not_end_the_run_early(self) -> None:
+        """What the VM showed: a run "completed" after one answer because one
+        slow lookup made the fine-tuned approaches look unavailable."""
+        self.cache.select(COURSE, QUESTIONS[0])
+        original = self.cache._build_identity
+        flaky = {"left": 2}
+
+        async def build(condition, course_id, *, top_k, fresh=False, allow_stale=False):
+            # Only once Base and RAG are stored, i.e. inside the run.
+            inside_run = len(self.cache.stored(COURSE)) >= 2
+            if condition in ("fineTuned", "fineTunedRag") and inside_run and not fresh and flaky["left"] > 0:
+                flaky["left"] -= 1
+                self.cache.identity_calls.append((condition, course_id, top_k, fresh))
+                return IdentityResult(None, REASON_FINETUNED_SERVICE)
+            return await original(condition, course_id, top_k=top_k, fresh=fresh, allow_stale=allow_stale)
+
+        with patch("app.classroom_preparation.build_identity", new=build):
+            # Base and RAG first; then the FT lookups fail once, inside the run.
+            self.pipes.failures = {}
+            await prep.start(COURSE)
+            status = await self.finish()
+        self.assertEqual(flaky["left"], 0)
+        self.assertEqual(status["state"], "ready")
+        self.assertEqual(len(self.cache.stored(COURSE)), 4)
+
+
+class StatusCostTests(PreparationTestCase):
+    async def test_a_status_read_is_one_database_read_and_waits_on_no_model(self) -> None:
+        await prep.course_status(COURSE)
+        self.assertEqual(self.cache.plan_reads, 1)
+        self.assertEqual(self.cache.display_identity_calls, 4)
+        self.assertFalse(any(fresh for _c, _course, _k, fresh in self.cache.identity_calls))
+
+    async def test_the_run_itself_never_plans_with_display_identities(self) -> None:
+        await prep.start(COURSE)
+        before = self.cache.display_identity_calls
+        await self.finish()
+        # Only the final `course_status` in `finish` used display lookups.
+        self.assertEqual(self.cache.display_identity_calls - before, 4)
+
+
 class CountsTests(PreparationTestCase):
     async def test_fully_prepared_questions_are_counted_not_inferred(self) -> None:
         self.cache.select(COURSE, QUESTIONS[0], QUESTIONS[1])
@@ -267,11 +389,17 @@ class CountsTests(PreparationTestCase):
     async def test_a_model_that_is_down_is_expected_but_unavailable(self) -> None:
         for condition in ("fineTuned", "fineTunedRag"):
             self.cache.set_identity(condition, COURSE, REASON_FINETUNED_SERVICE)
-        await prep.start(COURSE)
-        status = await self.finish()
+        with patch("app.classroom_preparation.build_plan", wraps=prep.build_plan) as planned:
+            await prep.start(COURSE)
+            status = await self.finish()
+        self.assertTrue(any(call.kwargs.get("fresh") for call in planned.call_args_list))
         counts = status["counts"]
         self.assertEqual((counts["expectedAnswers"], counts["readyAnswers"], counts["unavailableAnswers"]), (12, 6, 6))
-        self.assertEqual(status["state"], "partially_ready")
+        # Not "completed": the run says it stopped short and why, after one
+        # fresh look to rule out a lookup that was merely slow.
+        self.assertEqual(status["state"], "stopped")
+        self.assertEqual(status["lastRun"]["reason"], "approach_unavailable")
+        self.assertIn("Fine-Tuned and Fine-Tuned + RAG were unavailable", status["message"])
         self.assertEqual({c for c, _q in self.pipes.started}, {"base", "rag"})
         self.assertTrue(any("fine-tuned model is unavailable" in notice for notice in status["notices"]))
         # Nothing that can be prepared is left, so there is no button to press.
