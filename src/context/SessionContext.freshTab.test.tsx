@@ -12,12 +12,13 @@
  * the queue). A stub that ignored it could not show the client giving up.
  */
 import { StrictMode } from 'react';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 
 import { AppRoutes } from '../App';
+import { SESSION_UNAVAILABLE_TITLE } from '../components/auth/SessionUnavailable';
 import { ComparisonRunProvider } from './ComparisonRunContext';
 import { SessionProvider } from './SessionContext';
 import { SESSION_CHECK_RETRY_DELAYS_MS, SESSION_CHECK_TIMEOUT_MS } from './session';
@@ -58,6 +59,7 @@ const COURSE_LIST = {
 };
 
 const CHECKING = 'Checking your session…';
+const UNAVAILABLE = SESSION_UNAVAILABLE_TITLE;
 
 function json(status: number, body: unknown): Response {
   return {
@@ -226,14 +228,23 @@ describe('fresh tab with a valid backend session', () => {
 });
 
 describe('fresh tab when /api/auth/session does not answer normally', () => {
+  it('401 → the backend says nobody is signed in: lands on sign-in', async () => {
+    installFetch((path) =>
+      path === '/auth/session' ? Promise.resolve(json(401, { detail: 'Sign in to continue.' })) : signedInBackend(path),
+    );
+    openTab('/professor/courses');
+    await waitFor(() => expect(screen.getByTestId('pathname')).toHaveTextContent('/login'));
+    expect(screen.queryByText(CHECKING)).not.toBeInTheDocument();
+  });
+
   it.each([
     ['500', async () => json(500, { detail: 'boom' })],
     ['503 with non-JSON body', async () => ({ ok: false, status: 503, json: async () => { throw new Error('html'); } }) as unknown as Response],
-    ['401', async () => json(401, { detail: 'Sign in to continue.' })],
-  ])('%s → an answer is final: leaves the loader and lands on sign-in', async (_label, sessionResponse) => {
+  ])('%s → leaves the loader, stays on the page and offers a retry instead of sign-in', async (_label, sessionResponse) => {
     installFetch((path) => (path === '/auth/session' ? sessionResponse() : signedInBackend(path)));
     openTab('/professor/courses');
-    await waitFor(() => expect(screen.getByTestId('pathname')).toHaveTextContent('/login'));
+    expect(await screen.findByText(UNAVAILABLE)).toBeInTheDocument();
+    expect(screen.getByTestId('pathname')).toHaveTextContent('/professor/courses');
     expect(screen.queryByText(CHECKING)).not.toBeInTheDocument();
   });
 
@@ -247,7 +258,7 @@ describe('fresh tab when /api/auth/session does not answer normally', () => {
     await expectProfessorCourses();
   });
 
-  it('network error → retried, then leaves the loader and lands on sign-in', async () => {
+  it('network error → retried, then leaves the loader and offers a retry, not sign-in', async () => {
     vi.useFakeTimers();
     const fetchMock = installFetch((path) =>
       path === '/auth/session' ? Promise.reject(new TypeError('Failed to fetch')) : signedInBackend(path),
@@ -256,10 +267,27 @@ describe('fresh tab when /api/auth/session does not answer normally', () => {
     await advance(SESSION_CHECK_BUDGET_MS);
     vi.useRealTimers();
 
-    await waitFor(() => expect(screen.getByTestId('pathname')).toHaveTextContent('/login'));
+    expect(await screen.findByText(UNAVAILABLE)).toBeInTheDocument();
+    expect(screen.getByTestId('pathname')).toHaveTextContent('/professor/courses');
     expect(screen.queryByText(CHECKING)).not.toBeInTheDocument();
     const sessionCalls = fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/auth/session'));
     expect(sessionCalls).toHaveLength(SESSION_CHECK_RETRY_DELAYS_MS.length + 1);
+  });
+
+  it('after a check that never got an answer, Try again reaches the page once the server answers', async () => {
+    vi.useFakeTimers();
+    let down = true;
+    installFetch((path) =>
+      path === '/auth/session' && down ? Promise.reject(new TypeError('Failed to fetch')) : signedInBackend(path),
+    );
+    openTab('/professor/courses');
+    await advance(SESSION_CHECK_BUDGET_MS);
+    vi.useRealTimers();
+    await screen.findByText(UNAVAILABLE);
+
+    down = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await expectProfessorCourses();
   });
 
   it('a network error once, then an answer → reaches the course list without a detour', async () => {
@@ -306,7 +334,9 @@ describe('fresh tab when /api/auth/session does not answer normally', () => {
     // occupying a connection the page will need.
     expect(signals).toHaveLength(SESSION_CHECK_RETRY_DELAYS_MS.length + 1);
     expect(signals.every((signal) => signal.aborted)).toBe(true);
-    await waitFor(() => expect(screen.getByTestId('pathname')).toHaveTextContent('/login'));
+    // Timed out is not signed out: the tab stays where it was.
+    expect(await screen.findByText(UNAVAILABLE)).toBeInTheDocument();
+    expect(screen.getByTestId('pathname')).toHaveTextContent('/professor/courses');
     expect(screen.queryByText(CHECKING)).not.toBeInTheDocument();
   });
 });
@@ -420,7 +450,9 @@ describe('two tabs sharing one HTTP/1.1 connection pool', () => {
     vi.useRealTimers();
 
     await waitFor(() => expect(screen.queryByText(CHECKING)).not.toBeInTheDocument());
-    expect(screen.getByTestId('pathname')).toHaveTextContent('/login');
+    // It gives up waiting, but does not pretend the professor signed out.
+    expect(screen.getByText(UNAVAILABLE)).toBeInTheDocument();
+    expect(screen.getByTestId('pathname')).toHaveTextContent('/professor/courses');
     expect(pool.queued).toBe(0);
     finishTab1.forEach((finish) => finish());
   });

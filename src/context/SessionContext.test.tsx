@@ -12,7 +12,7 @@ vi.mock('../lib/authApi', async () => {
 });
 
 import { SessionProvider, useSession } from './SessionContext';
-import { getJson } from '../lib/httpClient';
+import { ApiError, getJson } from '../lib/httpClient';
 
 const PROFESSOR = {
   user: {
@@ -82,6 +82,30 @@ describe('SessionProvider', () => {
       </SessionProvider>,
     );
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('unavailable'));
+    expect(screen.getByTestId('who')).toHaveTextContent('nobody');
+  });
+
+  it('keeps a known session when a re-check gets no answer, and drops it only on a real answer', async () => {
+    let refresh: () => Promise<void> = async () => undefined;
+    function Grab() {
+      refresh = useSession().refresh;
+      return null;
+    }
+    render(
+      <SessionProvider initialSession={PROFESSOR}>
+        <Probe />
+        <Grab />
+      </SessionProvider>,
+    );
+    // An answer that is not about the session (the server failing).
+    fetchSessionMock.mockRejectedValue(new ApiError('PostgreSQL is unavailable.', 503));
+    await act(async () => refresh());
+    expect(screen.getByTestId('status')).toHaveTextContent('ready');
+    expect(screen.getByTestId('who')).toHaveTextContent('prof@uw.edu');
+
+    // The backend saying nobody is signed in is final.
+    fetchSessionMock.mockRejectedValue(new ApiError('Sign in to continue.', 401));
+    await act(async () => refresh());
     expect(screen.getByTestId('who')).toHaveTextContent('nobody');
   });
 

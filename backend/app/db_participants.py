@@ -73,10 +73,13 @@ def get_participant(conn: Any, participant_id: str) -> dict[str, Any] | None:
 
 
 def touch_participant(conn: Any, participant_id: str, now: datetime | None = None) -> None:
+    """Move `last_seen_at` forward, never back (touches may arrive out of order)."""
+    moment = (now or datetime.now(timezone.utc)).isoformat()
     with conn.cursor() as cursor:
         cursor.execute(
-            "UPDATE participants SET last_seen_at = %s WHERE participant_id = %s",
-            ((now or datetime.now(timezone.utc)).isoformat(), participant_id),
+            "UPDATE participants SET last_seen_at = %s "
+            "WHERE participant_id = %s AND (last_seen_at IS NULL OR last_seen_at < %s)",
+            (moment, participant_id, moment),
         )
 
 

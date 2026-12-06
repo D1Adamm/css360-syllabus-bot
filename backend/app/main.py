@@ -22,6 +22,7 @@ from app.auth.dependencies import (
     require_course_access,
     require_course_staff,
 )
+from app.auth import session_touch
 from app.auth.principal import Principal
 from app.config import app_env, is_test_mode
 from app.course_id import assert_valid_course_id
@@ -208,6 +209,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         await classroom_preparation.shutdown()
+        # Session activity noted by the last requests; bounded, never blocks shutdown for long.
+        await run_in_threadpool(session_touch.flush, 2.0)
         if monitor is not None:
             monitor.cancel()
             try:

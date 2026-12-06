@@ -1,4 +1,5 @@
 import { Navigate, useLocation, useParams } from 'react-router-dom';
+import { SessionUnavailable } from '../components/auth/SessionUnavailable';
 import { useSession } from '../context/SessionContext';
 import { isAnonymous, roleForSession } from '../context/session';
 import { DEFAULT_COURSE_ID, isValidCourseId } from '../lib/courseId';
@@ -38,6 +39,9 @@ export function RoleLanding() {
         Checking your session…
       </p>
     );
+  }
+  if (state.status === 'unavailable') {
+    return <SessionUnavailable />;
   }
   // A browser with no staff session and no joined course is a new student:
   // the class-code page is where they start. Staff sign in from there.
