@@ -39,6 +39,7 @@ from app import (
     db_evaluations,
     db_invitations,
     db_memberships,
+    db_models,
     db_participants,
     db_seeds,
     db_sessions,
@@ -319,6 +320,30 @@ class PostgresIntegrationTests(unittest.TestCase):
         self.assertEqual(db_courses.list_courses(self.conn, set()), [])
         both = {c["courseId"] for c in db_courses.list_courses(self.conn, None)}
         self.assertEqual(both, {COURSE_A, COURSE_B})
+
+    def test_the_readiness_registry_read_runs_and_carries_course_names(self) -> None:
+        # `courses` shares course_id and created_at with the version table; the
+        # read once selected them unqualified, which PostgreSQL refuses.
+        for version, created_at in (("v1", "2026-01-01T00:00:00Z"), ("v2", "2026-02-01T00:00:00Z")):
+            db_models.upsert_model_version(
+                self.conn,
+                COURSE_A,
+                {
+                    "version": version,
+                    "baseModel": "llama3.2:3b",
+                    "status": "ready",
+                    "artifactRef": f"adapters/{version}",
+                    "createdAt": created_at,
+                },
+            )
+
+        registered = [
+            item for item in db_models.list_registered_courses(self.conn) if item["courseId"] == COURSE_A
+        ]
+
+        self.assertEqual(len(registered), 1)
+        self.assertEqual(registered[0]["courseName"], "CSS 360")
+        self.assertEqual([v["version"] for v in registered[0]["versions"]], ["v2", "v1"])
 
     def test_the_audit_trail_accepts_every_recorded_action_shape(self) -> None:
         admin = self._user("admin@uw.edu", "admin")
