@@ -247,16 +247,18 @@ def list_registered_courses(conn: Any) -> list[dict[str, Any]]:
     For the readiness check (`finetuned_readiness`): one read across courses
     rather than one registry read per course. Newest version first within a
     course; the course name travels along for the operator's eyes.
+
+    The version columns are selected in a subquery because `courses` also has
+    `course_id` and `created_at`: left unqualified beside the join, PostgreSQL
+    rejects them as ambiguous.
     """
     with conn.cursor() as cursor:
         cursor.execute(
             f"""
-            SELECT {VERSION_COLUMNS}, c.name AS course_name
-            FROM course_model_versions
-            LEFT JOIN courses AS c ON c.course_id = course_model_versions.course_id
-            ORDER BY course_model_versions.course_id ASC,
-                     course_model_versions.created_at DESC,
-                     course_model_versions.version DESC
+            SELECT v.*, c.name AS course_name
+            FROM (SELECT {VERSION_COLUMNS} FROM course_model_versions) AS v
+            LEFT JOIN courses AS c ON c.course_id = v.course_id
+            ORDER BY v.course_id ASC, v.created_at DESC, v.version DESC
             """
         )
         rows = cursor.fetchall()
