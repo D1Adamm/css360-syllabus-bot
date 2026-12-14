@@ -118,7 +118,7 @@ ss -ltn | grep -E ':(8011|5180)\b' || echo free
 Backend, on loopback port 8011:
 
 ```bash
-cd ~/css360-cache-test/backend && nohup .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8011 > ~/cachetest/backend.log 2>&1 & echo $! > ~/cachetest/backend.pid; sleep 5; curl -s http://127.0.0.1:8011/api/health; echo; grep -iE 'traceback|error|startup complete' ~/cachetest/backend.log | tail -3
+cd ~/css360-cache-test/backend && nohup sh -c 'exec .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8011' > ~/cachetest/backend.log 2>&1 & echo $! > ~/cachetest/backend.pid; sleep 5; curl -s http://127.0.0.1:8011/api/health; echo; grep -iE 'traceback|error|startup complete' ~/cachetest/backend.log | tail -3
 ```
 
 Frontend: build it, then serve the build on loopback port 5180 with `/api`
