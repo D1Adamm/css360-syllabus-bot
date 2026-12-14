@@ -100,6 +100,19 @@ class QuestionTests(unittest.TestCase):
         asked = {load_test.question_for(i, level=20, unique=False, same=True) for i in range(20)}
         self.assertEqual(asked, {load_test.QUESTIONS[0]})
 
+    def test_prepared_share_splits_students_between_prepared_and_typed(self) -> None:
+        prepared = ["P1?", "P2?", "P3?"]
+        asked = [
+            load_test.question_for(i, level=20, unique=False, prepared=prepared, prepared_share=0.7)
+            for i in range(20)
+        ]
+        clicked = [q for q in asked if q in prepared]
+        typed = [q for q in asked if q not in prepared]
+        self.assertEqual(len(clicked), 14)
+        self.assertEqual(len(typed), len(set(typed)))
+        everyone = [load_test.question_for(i, level=5, unique=False, prepared=prepared, prepared_share=1.0) for i in range(5)]
+        self.assertTrue(all(q in prepared for q in everyone))
+
     def test_same_and_unique_together_are_refused_before_anything_runs(self) -> None:
         backend = FakeBackend()
         with redirect_stdout(io.StringIO()):
