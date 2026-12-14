@@ -198,3 +198,44 @@ def replace_selection(
                 (safe_course_id, seed_id, moment + timedelta(microseconds=position), selected_by),
             )
     return wanted
+
+
+def add_to_selection(
+    conn: Any,
+    course_id: str,
+    seed_ids: Iterable[str],
+    *,
+    now: datetime | None = None,
+) -> int:
+    """Select these questions too, leaving every existing selection as it is.
+
+    For automatic preparation (`classroom_autoprepare`): `selected_by` stays
+    NULL, which is how an automatic selection is told apart from a staff one.
+    The caller has already checked eligibility against a fresh listing; a
+    question deleted since is skipped by the join rather than failing the rest.
+    Returns how many rows were added.
+    """
+    safe_course_id = assert_valid_course_id(course_id)
+    moment = now or datetime.now(timezone.utc)
+    added = 0
+    with conn.cursor() as cursor:
+        for position, seed_id in enumerate(seed_ids):
+            cursor.execute(
+                """
+                INSERT INTO classroom_questions (course_id, seed_id, selected_at, selected_by)
+                SELECT s.course_id, s.seed_id, %s, NULL
+                FROM seed_examples s
+                WHERE s.course_id = %s AND s.seed_id = %s
+                ON CONFLICT (course_id, seed_id) DO NOTHING
+                """,
+                (moment + timedelta(microseconds=position), safe_course_id, seed_id),
+            )
+            added += max(0, cursor.rowcount or 0)
+    return added
+
+
+def list_course_ids(conn: Any) -> list[str]:
+    """Every course id, newest course first."""
+    with conn.cursor() as cursor:
+        cursor.execute("SELECT course_id FROM courses ORDER BY created_at DESC, course_id ASC")
+        return [row["course_id"] for row in cursor.fetchall()]

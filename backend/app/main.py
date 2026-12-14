@@ -33,9 +33,11 @@ from app.course_model_resolution import (
     resolve_current_course_model,
 )
 from app.course_rag import generate_course_rag_answer
-from app import answer_cache, classroom_preparation
+from app import answer_cache, classroom_autoprepare, classroom_preparation
 from app.admin_routes import router as admin_router
 from app.classroom_preparation_routes import router as classroom_preparation_router
+from app.classroom_preparation_routes import student_router as instant_questions_router
+from app.seed_import_routes import router as seed_import_router
 from app.auth_routes import router as auth_router
 from app.db_routes import router as db_router
 from app.student_invite_routes import router as student_invite_router
@@ -200,14 +202,24 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     does not start under tests, without a database, or when
     `FINETUNED_READINESS_CHECK_SECONDS=0`.
 
-    Nothing is started for classroom preparation: a run begins only when staff
-    start one. On shutdown a run in progress is ended, so its status row says
-    it was interrupted rather than claiming to be running.
+    Automatic classroom preparation (`classroom_autoprepare`): a check every
+    few minutes that, during the night-time preparation hours, prepares each
+    course's approved questions. Same conditions as the readiness monitor, and
+    it does nothing unless the answer cache is on. On shutdown a run in
+    progress is ended, so its status row says it was interrupted rather than
+    claiming to be running.
     """
     monitor = start_readiness_monitor()
+    auto_prepare = classroom_autoprepare.start_auto_prepare_monitor()
     try:
         yield
     finally:
+        if auto_prepare is not None:
+            auto_prepare.cancel()
+            try:
+                await auto_prepare
+            except (asyncio.CancelledError, Exception):  # noqa: BLE001 - shutdown must not fail
+                pass
         await classroom_preparation.shutdown()
         # Session activity noted by the last requests; bounded, never blocks shutdown for long.
         await run_in_threadpool(session_touch.flush, 2.0)
@@ -280,6 +292,8 @@ app.include_router(student_invite_router)
 # prepare the four approaches' real answers before class. See
 # app/classroom_preparation.py and app/classroom_preparation_routes.py.
 app.include_router(classroom_preparation_router)
+app.include_router(instant_questions_router)
+app.include_router(seed_import_router)
 
 # The CSS 360 controlled benchmark: a bearer-token research route that answers
 # one question with the base model and the fixed experiment adapters through

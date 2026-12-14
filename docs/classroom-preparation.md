@@ -47,9 +47,39 @@ Selecting a question is separate from everything else about it:
 - only the question's wording is used. Its example answer is never copied
   anywhere; every stored answer comes from the model pipelines.
 
+## Automatic preparation (added 2026-12-13)
+
+No professor has to do anything. During the preparation hours (default 22:00
+to 06:00, server time), a check every 10 minutes:
+
+1. adds each course's **approved** questions to its selection, newest first
+   (the order the Compare page takes its suggestions from), until the course
+   has 50 selected. Staff selections are kept; automatic ones have no
+   `selected_by`. Drafts and unreviewed student contributions are never added;
+2. starts an ordinary run for the first course with an answer missing or out of
+   date. One course at a time; a course whose automatic run did not finish is
+   retried after an hour;
+3. stops an automatic run still going when the hours end. A run staff started
+   is never touched.
+
+A new approved question, a new model version, a re-indexed syllabus or a
+changed prompt is therefore picked up the next night. The code is
+`backend/app/classroom_autoprepare.py`.
+
+**Importing questions.** The Classroom answers page has an **Import questions**
+file picker: a JSON list of `{"question", "answer"}` pairs (optionally
+`category`, `sourceSection`), the format of `scripts/import_manual_seeds.py`.
+Pairs are stored approved and staff-authored, so the questions are prepared
+that night. The answers are training data only: Compare shows only the four
+models' own answers, and since this change a student's copy of the course's
+examples has every answer but their own blanked.
+
 ## What students see
 
-Nothing new. They type any question, or use the existing suggestions. If the
+Prepared approved questions come first among the Compare suggestions (up to
+12, then the usual ones), and when the server answers "busy" the page offers
+them as buttons under the answers (`GET /api/courses/{id}/instant-questions`).
+Otherwise nothing new. They type any question, or use the suggestions. If the
 question matches a prepared one, each approach that has a stored answer
 returns it in milliseconds; the others generate as usual. The four cards fill
 in order, about 0.4 s apart, rather than all at once. Nothing says an answer
@@ -163,6 +193,10 @@ All in `backend/.env`; the backend reads them at start.
 | `CLASSROOM_PREP_QUIET_SECONDS` | 120 | How long the site must be quiet before the next preparation generation |
 | `CLASSROOM_PREP_STOP_GRACE_SECONDS` | 180 | How long after Stop before a run that has not ended is cancelled |
 | `CLASSROOM_PREP_BATCH_SIZE` | 1 | Questions per batch; above 1, each approach is grouped within the batch |
+| `CLASSROOM_AUTO_PREPARE` | on (when the cache is on) | `false` turns off automatic preparation only |
+| `CLASSROOM_AUTO_PREPARE_HOURS` | `22-6` | Local hours, `start-end`, when automatic runs may start; one still going at the end is stopped. `0-0` means any hour (testing only) |
+| `CLASSROOM_AUTO_PREPARE_MAX_QUESTIONS` | 50 | Automatic selection stops adding once a course has this many selected |
+| `CLASSROOM_AUTO_PREPARE_CHECK_SECONDS` | 600 | How often the automatic check runs; `0` disables it |
 
 The backend must run as one worker, as it already must
 ([deployment.md](deployment.md)): the queue, the shared generations and the

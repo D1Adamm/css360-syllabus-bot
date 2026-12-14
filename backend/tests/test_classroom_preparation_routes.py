@@ -102,6 +102,18 @@ class PreparationRouteTests(unittest.TestCase):
 
     # -- status -------------------------------------------------------------------
 
+    def test_a_student_gets_only_approved_fully_prepared_questions(self) -> None:
+        from app.classroom_preparation_routes import reset_instant_memo
+
+        reset_instant_memo()
+        self.addCleanup(reset_instant_memo)
+        self.cache.add_question(COURSE, "Approved but not prepared?", review_status="approved", selected=True)
+        self.act_as(participant(COURSE))
+        response = self.client.get(f"/api/courses/{COURSE}/instant-questions")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"questions": []})
+        self.assertEqual(self.client.get(f"/api/courses/{OTHER}/instant-questions").status_code, 403)
+
     def test_status_says_everything_the_page_shows(self) -> None:
         status = self.status()
         self.assertEqual(

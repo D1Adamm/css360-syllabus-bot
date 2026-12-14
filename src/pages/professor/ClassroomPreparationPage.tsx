@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from 'react';
 import { Button, LinkButton } from '../../components/ui/Button';
 import { Callout } from '../../components/ui/Callout';
+import { QuestionImportPanel } from '../../components/preparation/QuestionImportPanel';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -440,6 +441,8 @@ export function ClassroomPreparationPage({
           </>
         )}
       </section>
+
+      <QuestionImportPanel courseId={courseId} onImported={retry} />
     </div>
   );
 }

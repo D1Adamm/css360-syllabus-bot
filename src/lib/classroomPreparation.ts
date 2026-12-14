@@ -259,3 +259,45 @@ export function filterQuestions(
     return !needle || question.question.toLowerCase().includes(needle);
   });
 }
+
+/**
+ * Approved questions of this course whose four answers are all prepared, so
+ * they answer at once. Any signed-in member of the course may ask. Never
+ * throws: an empty list just means nothing is offered.
+ */
+export async function fetchInstantQuestions(courseId: string): Promise<string[]> {
+  try {
+    const result = await getJson<{ questions?: unknown }>(
+      `/courses/${courseId}/instant-questions`,
+      'Instant questions could not be loaded.',
+      UNREACHABLE,
+    );
+    return Array.isArray(result.questions)
+      ? result.questions.filter((item): item is string => typeof item === 'string' && item.trim() !== '')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export interface SeedImportResult {
+  inserted: number;
+  skipped: number;
+  failed: number;
+  approvedCourseSeeds: number;
+}
+
+/**
+ * Upload a JSON file of `{question, answer}` pairs. They are stored approved:
+ * the questions are prepared for class automatically, the answers are only
+ * training data.
+ */
+export function importSeedFile(courseId: string, fileText: string): Promise<SeedImportResult> {
+  return sendJson<SeedImportResult>(
+    'POST',
+    `/courses/${courseId}/seeds/import`,
+    { fileText },
+    'The file could not be imported.',
+    UNREACHABLE,
+  );
+}
