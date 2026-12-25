@@ -392,11 +392,11 @@ describe('AdminCourseDetailPage examples row', () => {
     renderPage();
     expect(screen.getByRole('link', { name: 'Open dataset' })).toHaveAttribute(
       'href',
-      `/admin/courses/${COURSE}/examples`,
+      `/professor/course/${COURSE}/examples`,
     );
     expect(screen.getByRole('link', { name: 'Review examples' })).toHaveAttribute(
       'href',
-      `/admin/courses/${COURSE}/review`,
+      `/professor/course/${COURSE}/examples`,
     );
   });
 });
