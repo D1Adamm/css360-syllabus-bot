@@ -465,32 +465,6 @@ class StarterSeedGenerateRequest(BaseModel):
     )
 
 
-class StarterSeedTopUpRequest(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    target_count: int = Field(
-        default=50,
-        alias="targetCount",
-        ge=1,
-        le=50,
-        description="Desired total saved seeds after top-up (default 50).",
-    )
-    save: bool = Field(
-        default=True,
-        description=(
-            "When true (default), persist only newly accepted seeds. "
-            "Existing seeds are never deleted."
-        ),
-    )
-    force_refresh: bool = Field(
-        default=False,
-        alias="forceRefresh",
-        description=(
-            "When true, rebuild the fact inventory instead of reusing a valid cache."
-        ),
-    )
-
-
 class StarterSeedPersistence(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 

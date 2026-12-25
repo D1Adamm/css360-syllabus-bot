@@ -110,7 +110,6 @@ from app.schemas import (
     StarterSeedGenerateResponse,
     StarterSeedPersistence,
     StarterSeedProgress,
-    StarterSeedTopUpRequest,
     StarterGenerationStatusResponse,
     SyllabusTextResponse,
     SyllabusUploadResponse,
@@ -1024,59 +1023,6 @@ async def generate_course_starter_seeds(
     # record from the course's real seed count instead. Best-effort: a status
     # write that fails must not fail a request whose seeds are already saved.
     if request.save:
-        await reconcile_starter_seed_generation(
-            safe_course_id,
-            target_count=result["targetCount"],
-        )
-
-    persistence = None
-    if result.get("persistence") is not None:
-        persistence = StarterSeedPersistence(**result["persistence"])
-
-    return StarterSeedGenerateResponse(
-        courseId=result["courseId"],
-        model=result["model"],
-        targetCount=result["targetCount"],
-        seeds=[GeneratedSeedExample(**seed) for seed in result["seeds"]],
-        progress=StarterSeedProgress(**result["progress"]),
-        persistence=persistence,
-        localSnapshotPath=public_snapshot_ref(result.get("localSnapshotPath")),
-    )
-
-
-@app.post(
-    "/api/courses/{course_id}/seeds/top-up",
-    response_model=StarterSeedGenerateResponse,
-)
-async def top_up_course_starter_seeds(
-    course_id: str,
-    request: StarterSeedTopUpRequest | None = None,
-    principal: Principal = Depends(require_admin),
-) -> StarterSeedGenerateResponse:
-    """Fill the gap to targetCount without regenerating the course's seeds.
-
-    Reads the course's stored seeds, computes missingCount, generates only that
-    many new accepted seeds, dedupes against existing questions, and saves only
-    the new ones when save=true (default).
-    """
-    try:
-        safe_course_id = assert_valid_course_id(course_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    body = request or StarterSeedTopUpRequest()
-    async with starter_job_slot(safe_course_id, "top_up"):
-        result = await generate_starter_seeds_for_course(
-            course_id=safe_course_id,
-            target_count=body.target_count,
-            save=body.save,
-            force_refresh=body.force_refresh,
-            top_up=True,
-        )
-
-    # The gap this route just closed is exactly what went unrecorded before: a
-    # course topped up to its target kept reporting the first run's shortfall.
-    if body.save:
         await reconcile_starter_seed_generation(
             safe_course_id,
             target_count=result["targetCount"],

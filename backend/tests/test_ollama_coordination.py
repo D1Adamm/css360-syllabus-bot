@@ -207,27 +207,6 @@ class StarterJobSlotTests(CoordinationResetMixin, unittest.IsolatedAsyncioTestCa
         self.assertEqual(response.json()["detail"]["courseId"], "css-360-auto-aaaa")
         mock_generate.assert_not_awaited()
 
-    async def test_top_up_cannot_run_during_another_job(self) -> None:
-        began = await try_begin_starter_job("css-360-owner-aaaa", "manual")
-        self.assertTrue(began)
-
-        client = TestClient(app)
-        with patch(
-            "app.main.generate_starter_seeds_for_course",
-            new=AsyncMock(),
-        ) as mock_generate:
-            response = client.post(
-                "/api/courses/css-360-topup-bbbb/seeds/top-up",
-                json={"targetCount": 3, "save": False},
-            )
-        self.assertEqual(response.status_code, 409)
-        detail = response.json()["detail"]
-        self.assertEqual(detail["code"], "generation_in_progress")
-        self.assertEqual(detail["courseId"], "css-360-owner-aaaa")
-        mock_generate.assert_not_awaited()
-
-        await end_starter_job(course_id="css-360-owner-aaaa")
-
 
 class StarterStatusEndpointTests(
     CoordinationResetMixin,

@@ -105,7 +105,6 @@ CLASSIFICATION: dict[tuple[str, str], str] = {
     ("GET", f"{_C}/seeds"): REQUIRE_COURSE_ACCESS,
     ("POST", f"{_C}/seeds/{{seed_id}}/review"): REQUIRE_COURSE_STAFF,
     ("POST", f"{_C}/seeds/generate-starter"): REQUIRE_ADMIN,
-    ("POST", f"{_C}/seeds/top-up"): REQUIRE_ADMIN,
     ("POST", f"{_C}/seeds/quality-check"): REQUIRE_ADMIN,
     ("POST", f"{_C}/seeds/export-approved"): REQUIRE_ADMIN,
     ("GET", f"{_C}/seeds/approved-export-status"): REQUIRE_ADMIN,
