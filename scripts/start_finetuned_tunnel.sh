@@ -369,7 +369,7 @@ done
 # 2026-10-31 it tried anyway, got 401, and undid a fallback that was working.
 # What it can prove without a session, and does: the backend is up again
 # (above), backend/.env names this tunnel, and the tunnel still answers /health
-# after the restart. The authenticated end-to-end check is Admin → Models in a
+# after the restart. The authenticated end-to-end check is the course's Model page in a
 # browser, which calls that route and lists the courses the backend now serves.
 if ! health_ready "${FINETUNED_LOCAL_URL}/health"; then
   # Give a slow node a moment before declaring the tunnel dead.
@@ -390,7 +390,7 @@ echo "Adapter loaded: true"
 echo "FastAPI: OK"
 echo "backend/.env: FINETUNED_SERVICE_URL=${FINETUNED_LOCAL_URL}"
 echo "Fine-Tuned + RAG uses the same service and is now available."
-echo "Confirm end to end from Admin → Models (signed in as an administrator): it calls"
+echo "Confirm end to end from the course's Model page (signed in as an administrator): it calls"
 echo "the backend's /api/fine-tuned/health, which needs a session this script does not have."
 echo
 echo "Status: ./scripts/status_finetuned_tunnel.sh"

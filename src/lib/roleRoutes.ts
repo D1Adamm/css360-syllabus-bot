@@ -1,5 +1,4 @@
 import type { Role } from '../context/role';
-import { isValidCourseId } from './courseId';
 
 /**
  * Path builders for the role-scoped route trees.
@@ -94,23 +93,6 @@ export function getRoleAreaFromPathname(pathname: string): Role | null {
   }
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
     return 'admin';
-  }
-  return null;
-}
-
-const COURSE_PATH_PATTERNS = [
-  /^\/student\/course\/([^/]+)/,
-  /^\/professor\/course\/([^/]+)/,
-];
-
-/** Resolve a courseId from any role-scoped course URL. */
-export function getCourseIdFromRolePathname(pathname: string): string | null {
-  for (const pattern of COURSE_PATH_PATTERNS) {
-    const match = pathname.match(pattern);
-    if (match) {
-      const courseId = match[1];
-      return isValidCourseId(courseId) ? courseId : null;
-    }
   }
   return null;
 }

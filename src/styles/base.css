@@ -46,40 +46,6 @@ body {
   outline-offset: 2px;
 }
 
-/* ---- Opt-in prose defaults ---- */
-
-.ui-prose {
-  max-width: var(--measure);
-}
-
-.ui-prose h2,
-.ui-prose h3 {
-  margin: var(--space-6) 0 var(--space-2);
-  line-height: var(--leading-tight);
-  letter-spacing: var(--tracking-tight);
-}
-
-.ui-prose h2 {
-  font-size: var(--text-xl);
-}
-
-.ui-prose h3 {
-  font-size: var(--text-lg);
-}
-
-.ui-prose p {
-  margin: 0 0 var(--space-4);
-  line-height: var(--leading-relaxed);
-}
-
-.ui-prose > :first-child {
-  margin-top: 0;
-}
-
-.ui-prose > :last-child {
-  margin-bottom: 0;
-}
-
 /* The words of the syllabus an answer rests on. */
 mark {
   background-color: var(--c-mark);

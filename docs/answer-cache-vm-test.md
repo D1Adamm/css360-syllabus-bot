@@ -149,9 +149,7 @@ password work. The address is `localhost`, so its cookies are separate from
 the real site's and signing in or out here does not affect your production
 session.
 
-Admin → Courses → a course → **Record** → **Classroom answers** opens the
-page. In Professor view it is the **Classroom answers** row on the course
-overview.
+Courses → a course → **Class** opens the page the answers are prepared on.
 
 ## 7. What to try
 
@@ -172,8 +170,7 @@ tail -f ~/cachetest/backend.log | grep --line-buffered -E 'generation condition=
 3. **Stop mid-way.** Press **Stop preparation** while it is running. The run
    ends after the current answer; the page says the completed answers are
    saved and offers **Prepare remaining answers**.
-4. **Use a partly prepared question.** Admin → the course → **Preview Student
-   Experience** → Compare. Ask a question whose indicators show some ✓ and
+4. **Use a partly prepared question.** The student page of the course (**Ask and rate**). Ask a question whose indicators show some ✓ and
    some ○ (type it with different capitals if you like). The ✓ approaches fill
    in order without a log line; the ○ ones generate and log.
 5. **Resume.** Back on Classroom answers, press **Prepare remaining answers**.
@@ -210,7 +207,7 @@ cd ~/css360-cache-test && ( set -a; source backend/.env; set +a; psql "$DATABASE
 
 ## 8. The fine-tuned approaches
 
-Use a course whose model is activated (Admin → Models).
+Use a course whose model is activated (the course's Model page).
 
 First, what the fine-tuned service reports about itself. The cache needs
 `ok`, an Ollama address, and one line per course version with its

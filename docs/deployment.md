@@ -238,9 +238,9 @@ and every step before the bootstrap link is safe to do ahead of time.
    Choose an email address, a display name and a password on the page it prints.
    The script refuses once an administrator exists; `--force` is for lockout
    recovery only, and both are recorded in `admin_actions`.
-5. In **Admin → People**, create an instructor invitation per professor with
+5. On **People**, invite each professor with
    their courses ticked, and send each link yourself. Links are shown once.
-6. On each course's **Invite students** page, create the class code and put
+6. On each course's **Class** page, create the class code and put
    the join page and the code on the board (or the direct link in Canvas).
 7. Verify from the VM:
 
@@ -500,19 +500,19 @@ Read-only unless marked. The deployment of `568a480` passed every one of these.
    answers `"mode":"vm"` with the fine-tuned routes on `http://127.0.0.1:9001`;
    `/api/admin/generation-queue` answers `maxConcurrency 1`, `maxWaiting 160`,
    `queueTimeoutSeconds 150`.
-6. Admin → Models shows the activated version of each taught course. Pressing
+6. the course's Model page shows the activated version of each taught course. Pressing
    **Activate** on the version that is already active answers `unchanged` and
    moves nothing; the servability probe ran.
-7. Admin → student preview: one Compare for each taught course, all four
+7. The student page: one question for each taught course, all four
    answers. Then confirm each course answered with its own model:
    ```bash
    journalctl --user-unit aiswe-finetuned --since '-15 min' --no-pager -o cat | grep -oE 'css360[de]-v1:latest' | sort | uniq -c
    ```
-8. Switch Admin ↔ Professor view; the My courses filter; the Ask questions tab.
+8. Open Courses with the My courses filter; ask a question from a course's Home.
    In preview, submit one rating: it is accepted with a `preview-…` id and
-   Admin → Research counts do not change.
+   the course's Results counts do not change.
 9. Worker callbacks (writes nothing): pick a run in state `succeeded` from
-   Admin → Training jobs and post a submission report for it with the worker
+   the course's Model page and post a submission report for it with the worker
    token read from the env file, never echoed. Expect `HTTP 409`, "already
    succeeded … Nothing was recorded" (or the "superseded" refusal if an admin
    retry has moved the request on), and the run unchanged.
@@ -530,7 +530,7 @@ briefly move where the fine-tuned conditions are served; schedule them.
 
 Installing and mapping a version makes it *servable*; the backend still sends
 the course's *active* (published) version. Install and map first, restart,
-then in **Admin → Models** press **Activate** on that version and confirm.
+then press **Give to class** for that version on the course's **Model** page and confirm.
 Activation asks the fine-tuned service's `/health` first and refuses (nothing
 written) unless it lists that exact course and version, so the wrong order
 fails safely. Rollback is the same button on the earlier version, which must
@@ -585,7 +585,7 @@ required an administrator session since the authorization work (2026-09-04);
 until 2026-10-31 both scripts still probed it bare, so a correct fallback
 start failed at its last step and undid itself, and `status` reported a
 healthy service as unavailable. The authenticated end-to-end check is
-Admin → Models, which calls that route.
+the course's Model page, which calls that route.
 
 The two never compete for the port: `start_finetuned_tunnel.sh` refuses while
 `aiswe-finetuned` is active unless given `--stop-local`, `aiswe_finetuned.sh
@@ -655,7 +655,7 @@ Neither `.env` file is in the repository. Copy the example and fill it in.
 | `AUTH_*` lifetimes | no | Session and invitation lifetimes; defaults documented in `backend/.env.example` |
 | `AUTO_STARTER_SEED_GENERATION` | yes | Set `false` explicitly. The code default is `true` (`backend/app/starter_jobs.py`), and a starter seed job holds the single generation slot for minutes; `backend/.env.example` ships `false` |
 | `GENERATION_MAX_CONCURRENCY`, `GENERATION_MAX_WAITING`, `GENERATION_QUEUE_TIMEOUT_SECONDS` | no | The generation queue. Defaults `1`, `160`, `150` (`backend/app/generation_queue.py`), sized for Nginx's `proxy_read_timeout 300` |
-| `FINETUNED_READINESS_CHECK_SECONDS` | no | How often the backend re-checks that every course's activated model version is one the fine-tuned service serves, logging a journal WARNING when it is not and INFO when it recovers (`backend/app/finetuned_readiness.py`). Default `300`; `0` disables the background check. The same assessment is `GET /api/admin/model-readiness` (Admin → Overview) |
+| `FINETUNED_READINESS_CHECK_SECONDS` | no | How often the backend re-checks that every course's activated model version is one the fine-tuned service serves, logging a journal WARNING when it is not and INFO when it recovers (`backend/app/finetuned_readiness.py`). Default `300`; `0` disables the background check. The same assessment is `GET /api/admin/model-readiness` (the To do page) |
 | `OLLAMA_*` | yes | Base and RAG generation |
 
 **UWB VM** — `.env.local` for the frontend build: `VITE_API_BASE_URL` must be the
@@ -690,7 +690,7 @@ these are the places to look.
   every condition's destination, both Ollama servers, the watchdog),
   `./scripts/status_finetuned_tunnel.sh` (the emergency fallback). The
   backend's own `/api/fine-tuned/health` needs an administrator session;
-  Admin → Models shows it.
+  the course's Model page shows it.
 - **GPU mode and failback:** `./scripts/gpu_failback_watchdog.sh status`, and
   [classroom-gpu-mode.md §12–§13](classroom-gpu-mode.md#12-monitoring) for
   Tillicum job, node and VM resource checks and the symptom-by-symptom
@@ -729,7 +729,7 @@ history.
 **Model versions do not roll back with code.** They are data. To return a course
 to an earlier adapter, make sure the VM still maps that version
 (`./scripts/aiswe_finetuned.sh set-mapping`, then `restart`), then press
-**Activate** on it in Admin → Models; the previously active version moves to
+**Give to class** on it on the course's Model page; the previously active version moves to
 `offline`. The legacy alternative is publishing it again on Tillicum
 (idempotent, and refused unless the fine-tuned service can serve that version,
 exactly as activation is):

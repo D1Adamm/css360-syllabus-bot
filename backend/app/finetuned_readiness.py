@@ -10,7 +10,7 @@ This module answers one question per course — is the version students are
 routed to listed by the fine-tuned service's `/health`? — and reports it two
 ways:
 
-- `GET /api/admin/model-readiness` for the Admin → Overview page, on demand;
+- `GET /api/admin/model-readiness` for the the To do page page, on demand;
 - a background check every `FINETUNED_READINESS_CHECK_SECONDS` (default 300,
   `0` disables) that writes a WARNING to the backend's journal when a problem
   appears and an INFO line when it clears. The journal is where every other

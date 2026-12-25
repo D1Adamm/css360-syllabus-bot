@@ -35,7 +35,6 @@ import {
   parseCourseList,
   sortCoursesNewestFirst,
   subscribeToCourses,
-  updateCourseMetadata,
 } from './coursesDb';
 import {
   createEvaluation,
@@ -134,20 +133,6 @@ describe('course metadata through the API', () => {
     dbApiMock.getCourse.mockRejectedValue(new ApiError('Service unavailable', 503));
 
     await expect(getCourseMetadata(COURSE_A)).rejects.toThrow();
-  });
-
-  it('updates metadata through the course endpoint', async () => {
-    await updateCourseMetadata(COURSE_A, { chunkCount: 12 });
-
-    expect(dbApiMock.updateCourse).toHaveBeenCalledWith(COURSE_A, { chunkCount: 12 });
-  });
-
-  it('rejects invalid course ids before any request', async () => {
-    await expect(createCourseMetadata('Bad Id', sampleMetadata)).rejects.toThrow();
-    await expect(updateCourseMetadata('Bad Id', {})).rejects.toThrow();
-
-    expect(dbApiMock.createCourse).not.toHaveBeenCalled();
-    expect(dbApiMock.updateCourse).not.toHaveBeenCalled();
   });
 });
 

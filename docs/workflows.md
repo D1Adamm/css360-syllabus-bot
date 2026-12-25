@@ -133,7 +133,7 @@ reconciles lost submissions, claims the run, syncs the dataset from the VM,
 launches the QLoRA job, and records the Slurm job id. The job reports its own
 completion from the compute node; the backend registers the version
 `ready`/`offline`. Serving it is a separate decision: install and map on the
-VM, then activate from Admin → Models. `promote_qlora_adapter.sh` is the legacy
+VM, then activate from the course's Model page. `promote_qlora_adapter.sh` is the legacy
 publication path and is now held to the same servability check. See
 [tillicum-operations.md](tillicum-operations.md),
 [training/README.md](../training/README.md),

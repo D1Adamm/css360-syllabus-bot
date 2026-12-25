@@ -31,17 +31,3 @@ export function formatCourseCode(name: string | undefined | null): string {
   const [, letters, digits] = match;
   return `${letters.toUpperCase()} ${digits.toUpperCase()}`;
 }
-
-/** Course name and title as one line, skipping whichever is missing. */
-export function formatCourseHeading(
-  name: string | undefined | null,
-  title: string | undefined | null,
-): string {
-  const code = formatCourseCode(name);
-  const subject = (title ?? '').trim();
-
-  if (code && subject) {
-    return `${code} — ${subject}`;
-  }
-  return code || subject || 'Course';
-}

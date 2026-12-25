@@ -3,7 +3,7 @@
 `course_model_versions.deployment = online` is what inference resolves
 (`course_model_resolution`). Two writers can set it:
 
-- Admin → Models → Activate (`db_routes.activate_course_model_version`);
+- Give to class on the course's Model page (`db_routes.activate_course_model_version`);
 - the cluster's publication report
   (`training_queue_routes.record_model_version_published`, sent by
   `training/promote_qlora_adapter.sh` through `scripts/report_model_published.py`).

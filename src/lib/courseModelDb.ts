@@ -1,5 +1,4 @@
 import * as dbApi from './dbApi';
-import { pollingSubscription, type Unsubscribe } from './pollingSubscription';
 import type {
   CourseModelDeploymentStatus,
   CourseModelProvenance,
@@ -128,17 +127,6 @@ export function sortVersionsNewestFirst(
 }
 
 /**
- * The registry's own pointer. Written as the newest registered version by the
- * run that registers it, which is why professor pages no longer describe it:
- * see `getDisplayVersion`.
- */
-export function getCurrentVersion(
-  registry: CourseModelRegistry,
-): CourseModelVersion | null {
-  return registry.versions[registry.currentVersion] ?? null;
-}
-
-/**
  * `v10` after `v9`, not before `v2`: the backend's `_version_sort_key` order,
  * so the browser and the backend agree on which activated version wins.
  */
@@ -172,25 +160,6 @@ export function getServingVersion(registry: CourseModelRegistry): CourseModelVer
   return activated[0] ?? null;
 }
 
-/** The most recently registered version, whatever its state. */
-export function getNewestVersion(registry: CourseModelRegistry): CourseModelVersion | null {
-  return sortVersionsNewestFirst(registry.versions)[0] ?? null;
-}
-
-/**
- * The version a professor's pages describe.
- *
- * The activated version when there is one — that is what their students get —
- * and otherwise the newest registered version, whose state (ready but not
- * published, training, failed) is then the whole story. Until 2026-11-03 these
- * pages described `currentVersion`, which the registering run sets to the
- * newest version: after a retrain the Model page announced a version nobody
- * was being served, and said nothing about the one that was (audit B4).
- */
-export function getDisplayVersion(registry: CourseModelRegistry): CourseModelVersion | null {
-  return getServingVersion(registry) ?? getNewestVersion(registry);
-}
-
 /**
  * The registry for one course, or null when it has none.
  *
@@ -210,22 +179,6 @@ export async function fetchCourseModel(
     }
     throw error;
   }
-}
-
-export function subscribeToCourseModel(
-  courseId: string,
-  onData: (registry: CourseModelRegistry | null) => void,
-  onError?: (message: string) => void,
-): Unsubscribe {
-  assertValidCourseId(courseId);
-
-  // A registered model changes when someone trains and promotes one, which is
-  // not something that happens while a professor watches this page.
-  return pollingSubscription<CourseModelRegistry | null>({
-    fetcher: () => fetchCourseModel(courseId),
-    onData,
-    onError,
-  });
 }
 
 export interface CourseModelActivation {

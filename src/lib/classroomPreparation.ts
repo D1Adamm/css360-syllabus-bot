@@ -13,16 +13,6 @@ import { getJson, sendJson } from './httpClient';
 
 export type ApproachKey = 'base' | 'rag' | 'fineTuned' | 'fineTunedRag';
 
-export const APPROACH_KEYS: ApproachKey[] = ['base', 'rag', 'fineTuned', 'fineTunedRag'];
-
-/** Short labels for the per-question indicators, where the full name will not fit. */
-export const APPROACH_SHORT_LABELS: Record<ApproachKey, string> = {
-  base: 'Base',
-  rag: 'RAG',
-  fineTuned: 'FT',
-  fineTunedRag: 'FT+RAG',
-};
-
 export type PreparationState =
   | 'not_started'
   | 'preparing'

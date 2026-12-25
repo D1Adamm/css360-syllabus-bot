@@ -39,7 +39,7 @@ production traffic on its own (a course with nothing published would start
 asking for the newly registered version before the VM had it). It was removed
 once every served course had an explicitly activated version. A course with no
 active version now gets the ordinary "not available yet" refusal, and a version
-becomes active only through activation (Admin → Models), which first checks
+becomes active only through activation (the course's Model page), which first checks
 that the fine-tuned service can serve it — or Tillicum's legacy publication
 report.
 
@@ -234,14 +234,14 @@ def resolve_current_course_model(course_id: str) -> dict[str, Any]:
                 safe_course_id,
                 f'Course "{safe_course_id}" has no ready activated model version: '
                 f'activated version "{key}" is "{status}". Activate a ready '
-                "version in Admin → Models.",
+                "version on the course's Model page.",
             )
         raise _unavailable(
             safe_course_id,
             f'Course "{safe_course_id}" has no activated model version (newest '
             f'registered: "{registry.get("currentVersion") or "none"}"). Install '
-            "and map a ready version on the VM, then activate it in Admin → "
-            "Models.",
+            "and map a ready version on the VM, then activate it on the "
+            "course's Model page.",
         )
 
     version_record = versions.get(resolved_version)

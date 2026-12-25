@@ -1,0 +1,111 @@
+/* The box a syllabus file is dropped on: New course and Settings. */
+
+.dropzone-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dropzone {
+  position: relative;
+  border: 1.5px dashed var(--c-field);
+  border-radius: var(--radius-lg);
+  background-color: var(--c-surface);
+  padding: var(--space-8) var(--space-5);
+  text-align: center;
+  transition:
+    border-color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
+}
+
+/* The real input covers the whole area, so keyboard and pointer users share
+   one control rather than a div pretending to be a button. */
+.dropzone__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.dropzone__input:disabled {
+  cursor: not-allowed;
+}
+
+.dropzone:has(.dropzone__input:focus-visible) {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+}
+
+.dropzone--dragging {
+  border-color: var(--c-action);
+  background-color: var(--c-soft);
+}
+
+.dropzone--selected {
+  border-style: solid;
+  border-color: var(--c-line);
+  padding-block: var(--space-5);
+}
+
+.dropzone--invalid {
+  border-color: var(--c-alert);
+}
+
+.dropzone--disabled {
+  opacity: 0.6;
+}
+
+.dropzone__prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--c-muted);
+}
+
+.dropzone__title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--c-text);
+}
+
+.dropzone__hint {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.dropzone__selected {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  color: var(--c-text);
+}
+
+.dropzone__filename {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.dropzone__filesize {
+  font-size: var(--text-xs);
+  color: var(--c-muted);
+}
+
+/* Sits above the covering input so it stays clickable. */
+.dropzone__clear {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: var(--text-xs);
+  color: var(--c-action);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}

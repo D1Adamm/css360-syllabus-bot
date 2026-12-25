@@ -20,7 +20,7 @@ Two facts are stored separately and must stay that way:
               ``ready`` whether or not anything is serving it.
   deployment  whether that version is the one the course serves. Registration
               only ever records ``offline`` (or ``unknown``); a version becomes
-              ``online`` when an administrator activates it from Admin → Models,
+              ``online`` when an administrator activates it from the course's Model page,
               after the VM can serve it. The backend refuses ``online`` here.
 
 The artifact reference is stored relative (``css-360-qlora/adapter``) rather
@@ -68,7 +68,7 @@ VERSION_PATTERN = re.compile(r"^v(\d+)$")
 
 MODEL_STATUSES = ("ready", "training", "failed")
 #: `online` is deliberately absent: the backend refuses it on registration, and
-#: activation (Admin → Models) is the only way a version starts serving.
+#: activation (the course's Model page) is the only way a version starts serving.
 DEPLOYMENT_STATUSES = ("offline", "unknown")
 
 

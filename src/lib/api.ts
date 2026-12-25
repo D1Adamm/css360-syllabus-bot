@@ -317,14 +317,6 @@ export interface SeedExportApprovedResponse {
   };
 }
 
-export interface ApprovedExportStatusResponse {
-  courseId: string;
-  exists: boolean;
-  exportPath: string;
-  exampleCount: number;
-  sourceFile: string;
-}
-
 export interface PrepareTrainingSplitResponse {
   courseId: string;
   summary: {
@@ -402,16 +394,6 @@ export async function exportApprovedCourseSeeds(
     `/courses/${courseId}/seeds/export-approved`,
     {},
     'The backend could not export approved seeds.',
-    'The service could not be reached.',
-  );
-}
-
-export async function getApprovedExportStatus(
-  courseId: string,
-): Promise<ApprovedExportStatusResponse> {
-  return getJson<ApprovedExportStatusResponse>(
-    `/courses/${courseId}/seeds/approved-export-status`,
-    'The backend could not check the approved export status.',
     'The service could not be reached.',
   );
 }

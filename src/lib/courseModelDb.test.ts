@@ -2,9 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { CourseModelRegistry, CourseModelVersion } from '../types';
 
 import {
-  getCurrentVersion,
-  getDisplayVersion,
-  getNewestVersion,
   getServingVersion,
   parseCourseModelRegistry,
   parseCourseModelVersion,
@@ -69,7 +66,7 @@ describe('parseCourseModelRegistry', () => {
     });
 
     expect(registry?.currentVersion).toBe('v1');
-    expect(getCurrentVersion(registry!)?.trainingExampleCount).toBe(54);
+    expect(registry?.versions.v1?.trainingExampleCount).toBe(54);
   });
 
   it('returns null when a course has no model', () => {
@@ -126,7 +123,7 @@ describe('sortVersionsNewestFirst', () => {
  * registers it. The version students actually get is the activated one —
  * `deployment = online`, `status = ready` — which after a retrain is older.
  */
-describe('getServingVersion / getNewestVersion / getDisplayVersion', () => {
+describe('getServingVersion', () => {
   function version(
     name: string,
     status: CourseModelVersion['status'],
@@ -151,17 +148,14 @@ describe('getServingVersion / getNewestVersion / getDisplayVersion', () => {
   it('serves the activated version, not the newest registered one', () => {
     const registry: CourseModelRegistry = { currentVersion: 'v2', versions: { v1, v2 } };
     expect(getServingVersion(registry)?.version).toBe('v1');
-    expect(getNewestVersion(registry)?.version).toBe('v2');
-    expect(getDisplayVersion(registry)?.version).toBe('v1');
   });
 
-  it('serves nothing when no version is activated, and then describes the newest', () => {
+  it('serves nothing when no version is activated', () => {
     const registry: CourseModelRegistry = {
       currentVersion: 'v3',
       versions: { v2, v3: v3training },
     };
     expect(getServingVersion(registry)).toBeNull();
-    expect(getDisplayVersion(registry)?.version).toBe('v3');
   });
 
   it('does not count an online row that is not ready as serving', () => {
@@ -173,8 +167,6 @@ describe('getServingVersion / getNewestVersion / getDisplayVersion', () => {
       },
     };
     expect(getServingVersion(registry)).toBeNull();
-    // Nothing activated: the newest registered version is what is described.
-    expect(getDisplayVersion(registry)?.version).toBe('v2');
   });
 
   it('takes the highest activated version when more than one row claims it, v10 after v9', () => {

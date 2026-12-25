@@ -162,14 +162,6 @@ export function subscribeToCourseMetadata(
   });
 }
 
-export async function updateCourseMetadata(
-  courseId: string,
-  updates: Partial<CourseMetadata>,
-): Promise<void> {
-  assertValidCourseId(courseId);
-  await dbApi.updateCourse(courseId, updates);
-}
-
 /**
  * All courses for the picker.
  *

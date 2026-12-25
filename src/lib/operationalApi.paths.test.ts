@@ -96,11 +96,6 @@ const OPERATIONAL_CASES: Array<{
     backendRoute: `/api/courses/${COURSE}/seeds/export-approved`,
   },
   {
-    name: 'getApprovedExportStatus',
-    call: async () => (await import('./api')).getApprovedExportStatus(COURSE),
-    backendRoute: `/api/courses/${COURSE}/seeds/approved-export-status`,
-  },
-  {
     name: 'prepareTrainingSplit',
     call: async () => (await import('./api')).prepareTrainingSplit(COURSE),
     backendRoute: `/api/courses/${COURSE}/seeds/prepare-training-split`,
@@ -124,16 +119,6 @@ const OPERATIONAL_CASES: Array<{
     name: 'fetchCourseChunks',
     call: async () => (await import('./adminApi')).fetchCourseChunks(COURSE),
     backendRoute: `/api/courses/${COURSE}/chunks`,
-  },
-  {
-    name: 'requestFactInventory',
-    call: async () => (await import('./adminApi')).requestFactInventory(COURSE),
-    backendRoute: `/api/courses/${COURSE}/facts/inventory`,
-  },
-  {
-    name: 'runSeedQualityCheck',
-    call: async () => (await import('./adminApi')).runSeedQualityCheck(COURSE),
-    backendRoute: `/api/courses/${COURSE}/seeds/quality-check`,
   },
 ];
 

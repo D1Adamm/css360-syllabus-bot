@@ -446,7 +446,7 @@ on_mode_change(lambda _old, _new: get_generation_queue().reset_estimate())
 async def model_readiness(principal: Principal = Depends(require_admin)) -> dict[str, Any]:
     """Every course's activated version against what the fine-tuned service serves.
 
-    Admin → Overview reads this; the same assessment runs in the background
+    the To do page reads this; the same assessment runs in the background
     and writes to the journal when it changes (`finetuned_readiness`).
     """
     return await collect_readiness()

@@ -71,41 +71,4 @@ describe('seed review API helpers', () => {
     );
     expect(result.summary.approvedCount).toBe(2);
   });
-
-  it('checks approved export status and prepares training splits', async () => {
-    fetchMock
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          courseId: 'css-360-winter-2026-a7rp',
-          exists: true,
-          exportPath: 'data/exports/css-360-winter-2026-a7rp/approved-finetune.jsonl',
-          exampleCount: 54,
-          sourceFile: 'approved-finetune.jsonl',
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          courseId: 'css-360-winter-2026-a7rp',
-          summary: { trainExamples: 48, validationExamples: 6 },
-        }),
-      });
-
-    const { getApprovedExportStatus, prepareTrainingSplit } = await import('./api');
-    const status = await getApprovedExportStatus('css-360-winter-2026-a7rp');
-    expect(fetchMock).toHaveBeenCalledWith(
-      'http://localhost:8000/courses/css-360-winter-2026-a7rp/seeds/approved-export-status',
-      expect.objectContaining({ method: 'GET' }),
-    );
-    expect(status.exists).toBe(true);
-
-    const split = await prepareTrainingSplit('css-360-winter-2026-a7rp');
-    expect(fetchMock).toHaveBeenCalledWith(
-      'http://localhost:8000/courses/css-360-winter-2026-a7rp/seeds/prepare-training-split',
-      expect.objectContaining({ method: 'POST' }),
-    );
-    expect(split.summary.trainExamples).toBe(48);
-    expect(split.summary.validationExamples).toBe(6);
-  });
 });

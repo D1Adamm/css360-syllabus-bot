@@ -1405,14 +1405,14 @@ def register_model_version(
     # students are answered by. `online` written here would skip both the
     # check that the VM can serve the version and the demotion of the version
     # that was serving — the newest registered row would simply win. A version
-    # becomes active through Admin → Models → Activate (or, as the legacy
+    # becomes active through Give to class on the course's Model page (or, as the legacy
     # fallback, Tillicum's publication report), never through registration.
     if request.deployment == "online":
         raise HTTPException(
             status_code=422,
             detail=(
                 "Registration cannot publish a version. Register it offline, "
-                "install and map it on the VM, then activate it from Admin → Models."
+                "install and map it on the VM, then activate it from the course's Model page."
             ),
         )
 
@@ -1608,7 +1608,7 @@ async def record_model_version_published(
     two machines: if the copy fails, nothing is reported and the database goes
     on naming the version that really is published.
 
-    The other half is the same check Admin → Models → Activate makes
+    The other half is the same check Give to class on the course's Model page makes
     (`app.model_publication`). Publication is what inference resolves from, and
     the adapter being in Tillicum's serving tree says nothing about whether the
     service students' questions actually reach — the VM-local one, normally —
@@ -1687,7 +1687,7 @@ async def record_model_version_published(
         version,
         probe=check_finetuned_service_health,
         action="published",
-        then="then activate it from Admin → Models or re-run this report.",
+        then="then activate it from the course's Model page or re-run this report.",
     )
 
     def work(connection: Any) -> tuple[str | None, str | None, str, bool]:

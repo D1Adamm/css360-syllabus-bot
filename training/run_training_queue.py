@@ -612,7 +612,7 @@ def run_once(
             queue.record_refusal(course_id, run, error=str(exc), now=moment)
             print(
                 "Marked failed; nothing was submitted. This run will not be "
-                "claimed again: retry it from Admin → Training to queue a "
+                "claimed again: retry it from the course's Model page to queue a "
                 "replacement for the current training data."
             )
             return 1

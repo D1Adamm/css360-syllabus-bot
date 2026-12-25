@@ -44,8 +44,8 @@ cd backend
 ```
 
 The sync step that used to follow is gone. An administrator can do the same
-thing from Admin → Training (**Create training dataset**, then **Prepare
-train/validation split**), and the worker fetches the result itself.
+thing from the course's Model page (**Start training** prepares
+the data and queues the run), and the worker fetches the result itself.
 
 `prepare_qlora_dataset.py` calls the existing approved-export + train/validation
 split logic (it does not reimplement them). The split now also records SHA-256
@@ -144,8 +144,8 @@ export TRAINING_WORKER_TOKEN=…   # same value as the backend's
 Registering a model and serving it are separate decisions. A finished run
 registers a version automatically with `status = ready` and
 `deployment = offline`. The normal way to make it the version students get is
-to install and map it on the VM (section D) and **Activate** it in Admin →
-Models, which checks the VM first. Publishing from Tillicum is the legacy
+to install and map it on the VM (section D) and press **Give to class** on the course's
+Model page, which checks the VM first. Publishing from Tillicum is the legacy
 alternative: it copies the adapter into the GPU fallback's serving tree and
 reports the version as the one the course serves (`deployment = online`). That
 report is checked against the fine-tuned service exactly as activation is, so
@@ -310,7 +310,7 @@ Prerequisites on the VM:
   a copy already in the Hugging Face cache;
 - the course's prepared split under `data/exports/<courseId>/`
   (`backend/.venv/bin/python scripts/prepare_qlora_dataset.py <courseId>`, or
-  Admin → Training).
+  the course's Model page).
 
 ```bash
 # on the VM, from the repository root
