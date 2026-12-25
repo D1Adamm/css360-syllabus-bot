@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from app.rag import build_rag_prompt
+from app.grounded_generation import build_grounded_prompt as build_rag_prompt
 from app.retrieval_diversity import (
     DEFAULT_TOP_K,
     MAX_CHUNK_CONTEXT_CHARS,
