@@ -9,6 +9,8 @@ export interface AnswersProps {
   states: ApproachStates;
   /** Shown under each answer, e.g. the rating choices. */
   below?: (approach: ApproachCopy) => React.ReactNode;
+  /** Answers from before: nothing is being waited for, so nothing counts them in. */
+  finished?: boolean;
 }
 
 function settled(state: ApproachState): boolean {
@@ -21,21 +23,23 @@ function settled(state: ApproachState): boolean {
  * On a phone one is shown at a time and the names above switch between them.
  * All four stay in the page, so a rating choice made on one is never lost.
  */
-export function Answers({ states, below }: AnswersProps) {
+export function Answers({ states, below, finished }: AnswersProps) {
   const [shown, setShown] = useState<ModelKey>('base');
   const ready = APPROACHES.filter((approach) => settled(states[approach.key])).length;
   const total = APPROACHES.length;
 
   return (
     <section aria-label="Answers">
-      <div className="ready">
-        <span className="ready__bars" aria-hidden="true">
-          {APPROACHES.map((approach, index) => (
-            <span key={approach.key} data-on={index < ready} />
-          ))}
-        </span>
-        <p role="status">{ready === total ? `All ${total} ready` : `${ready} of ${total} ready`}</p>
-      </div>
+      {!finished && (
+        <div className="ready">
+          <span className="ready__bars" aria-hidden="true">
+            {APPROACHES.map((approach, index) => (
+              <span key={approach.key} data-on={index < ready} />
+            ))}
+          </span>
+          <p role="status">{ready === total ? `All ${total} ready` : `${ready} of ${total} ready`}</p>
+        </div>
+      )}
 
       <Segmented
         className="seg--answers"
@@ -72,7 +76,7 @@ function Answer({ approach, state, shown, children }: AnswerProps) {
   return (
     <article className="answer" data-shown={shown} aria-busy={state.status === 'loading'}>
       <header>
-        <h2 id={`answer-${approach.key}`}>{approach.label}</h2>
+        <h2>{approach.label}</h2>
         <p className="answer__how">{approach.description}</p>
       </header>
 
