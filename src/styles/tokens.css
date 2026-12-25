@@ -53,7 +53,6 @@
   --danger-700: #9a2b2b;
   --danger-500: #c04141;
   --danger-100: #fbeaea;
-  --info-700: #4b2e83;
   --info-100: #ece7f3;
 
   --focus-ring: var(--purple-700);
@@ -112,7 +111,6 @@
   --radius-pill: 999px;
 
   --border-hairline: 1px solid var(--line-200);
-  --border-strong: 1px solid var(--line-300);
 
   --elev-1: 0 1px 2px rgb(28 29 33 / 0.06);
   --elev-2: 0 4px 16px rgb(28 29 33 / 0.08);

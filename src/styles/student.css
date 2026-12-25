@@ -262,26 +262,6 @@
   }
 }
 
-.compare__notes {
-  padding: var(--space-5);
-  border-radius: var(--radius-lg);
-  background-color: var(--canvas-sunken);
-}
-
-.compare__notes-title {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  color: var(--ink-900);
-}
-
-.compare__notes-text {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--ink-700);
-  line-height: var(--leading-relaxed);
-}
-
 .compare__actions {
   display: flex;
   justify-content: flex-start;
