@@ -467,7 +467,7 @@ export function QuestionsPage() {
           type="search"
           className="search"
           aria-label="Search questions, or type question numbers"
-          placeholder="Search or number"
+          placeholder="Search"
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);

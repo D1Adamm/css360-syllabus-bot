@@ -45,8 +45,8 @@ function rememberMenuClosed(closed: boolean) {
  * where staff see what a student sees. Nothing here is a permission: the route
  * guards decide what renders, and the backend decides what it can fetch.
  *
- * On a computer the menu is a panel that slides closed. On a phone the sections
- * are along the top, and staff have the same panel behind a button for the rest.
+ * The menu is one panel that slides closed, on a computer and on a phone. On a
+ * phone it starts closed, behind the one button in the bar at the top.
  */
 export function AppShell() {
   const { pathname } = useLocation();
@@ -135,7 +135,6 @@ export function AppShell() {
     term: metadata?.term,
     loading: metadataState.status === 'loading',
   };
-  const hasPanel = !phone || session.user !== null;
 
   return (
     <div
@@ -151,66 +150,55 @@ export function AppShell() {
             Syllabus Model Lab
             {courseId && identity.name && <small>{formatCourseCode(identity.name)}</small>}
           </Link>
-          {!courseId || !session.user ? (
-            <nav aria-label="Main">
-              <NavList items={top.slice(0, 2)} icons={false} />
-            </nav>
-          ) : null}
-          {hasPanel && (
-            <button
-              ref={openButton}
-              type="button"
-              className="menu-toggle"
-              aria-label="Open menu"
-              aria-expanded={open}
-              onClick={() => setOpen(true)}
-            >
-              <Icon name="panel" size={20} />
-            </button>
-          )}
+          <button
+            ref={openButton}
+            type="button"
+            className="menu-toggle"
+            aria-label="Open menu"
+            aria-expanded={open}
+            onClick={() => setOpen(true)}
+          >
+            <Icon name="panel" size={20} />
+          </button>
         </header>
       )}
 
-      {hasPanel && (
-        <>
-          <div className="menu-scrim" aria-hidden="true" onClick={() => setOpen(false)} />
-          <aside className="menu" inert={!open} aria-label="Menu">
-            <div className="menu__panel">
-              <div className="menu__head">
-                <Link to={home} className="brand">
-                  Syllabus Model Lab
-                </Link>
-                <button
-                  ref={closeButton}
-                  type="button"
-                  className="menu-toggle"
-                  aria-label="Close menu"
-                  onClick={() => setOpen(false)}
-                >
-                  <Icon name="panel" size={20} />
-                </button>
-              </div>
-              <div className="menu__items">
-                <SlidingHighlight watch={`${pathname} ${identity.loading}`} />
-                <nav aria-label="Main">
-                  <NavList items={top} />
+      <div className="menu-scrim" aria-hidden="true" onClick={() => setOpen(false)} />
+      <aside className="menu" inert={!open} aria-label="Menu">
+        <div className="menu__panel">
+          <div className="menu__head">
+            <Link to={home} className="brand">
+              Syllabus Model Lab
+            </Link>
+            <button
+              ref={closeButton}
+              type="button"
+              className="menu-toggle"
+              aria-label="Close menu"
+              onClick={() => setOpen(false)}
+            >
+              <Icon name="panel" size={20} />
+            </button>
+          </div>
+          <div className="menu__items">
+            <SlidingHighlight watch={`${pathname} ${identity.loading}`} />
+            <nav aria-label="Main">
+              <NavList items={top} />
+            </nav>
+            {course.length > 0 && (
+              <>
+                <CourseIdentity {...identity} />
+                <nav aria-label="This course">
+                  <NavList items={course} />
                 </nav>
-                {course.length > 0 && (
-                  <>
-                    <CourseIdentity {...identity} />
-                    <nav aria-label="This course">
-                      <NavList items={course} />
-                    </nav>
-                  </>
-                )}
-              </div>
-              {session.user && (
-                <AccountMenu user={session.user} onSignOut={() => void handleSignOut()} />
-              )}
-            </div>
-          </aside>
-        </>
-      )}
+              </>
+            )}
+          </div>
+          {session.user && (
+            <AccountMenu user={session.user} onSignOut={() => void handleSignOut()} />
+          )}
+        </div>
+      </aside>
 
       {!phone && (
         <button
@@ -226,12 +214,6 @@ export function AppShell() {
       )}
 
       <div className="shell-page">
-        {phone && course.length > 0 && (
-          <nav className="phone-tabs" aria-label="This course">
-            <SlidingHighlight watch={pathname} />
-            <NavList items={course} icons={false} />
-          </nav>
-        )}
         {asStudent && courseId && session.user && (
           <div className="as-student">
             <p>

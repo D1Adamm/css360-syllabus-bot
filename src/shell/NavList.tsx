@@ -3,7 +3,7 @@ import { Icon } from '../components/ui/Icon';
 import { isCurrent, type NavItem } from './navigation';
 
 /** Menu links. The highlight behind the current one belongs to the caller. */
-export function NavList({ items, icons = true }: { items: NavItem[]; icons?: boolean }) {
+export function NavList({ items }: { items: NavItem[] }) {
   const { pathname } = useLocation();
   return (
     <ul className="menu-list">
@@ -17,7 +17,7 @@ export function NavList({ items, icons = true }: { items: NavItem[]; icons?: boo
               data-current={current}
               aria-current={current ? 'page' : undefined}
             >
-              {icons && <Icon name={item.icon} size={20} />}
+              <Icon name={item.icon} size={20} />
               {item.label}
             </Link>
           </li>
