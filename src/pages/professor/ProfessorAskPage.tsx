@@ -23,6 +23,7 @@ export function ProfessorAskPage() {
   const { states, question, isRunning, ask } = useStaffComparison(
     courseId,
     isAdmin(session) ? 'admin' : 'professor',
+    session.user?.userId ?? '',
   );
 
   return (

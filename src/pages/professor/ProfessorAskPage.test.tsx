@@ -184,4 +184,89 @@ describe('ProfessorAskPage', () => {
     expect(api.generateBaseModel).toHaveBeenCalledTimes(1);
     expect(api.generateFineTunedRag).toHaveBeenCalledTimes(1);
   });
+
+  describe('one question at a time', () => {
+    const sent = () => api.generateBaseModel.mock.calls.length;
+
+    function holdBase() {
+      let release!: () => void;
+      api.generateBaseModel.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            release = () => resolve({ answer: 'Base answer.', model: 'llama3.2:3b', responseType: 'base' });
+          }),
+      );
+      return () => release();
+    }
+
+    it('ignores every other way to ask until the four answers are in', async () => {
+      api.listCourseSeeds.mockResolvedValue({
+        courseId: COURSE,
+        count: 1,
+        seeds: [{ id: 's1', question: 'Is there a textbook?', answer: 'a', reviewStatus: 'approved' }],
+      });
+      const release = holdBase();
+      renderAsk();
+      const suggestion = await screen.findByRole('button', { name: 'Is there a textbook?' });
+      ask();
+      const box = screen.getByLabelText('Your question about this course');
+      fireEvent.change(box, { target: { value: 'Another one?' } });
+      fireEvent.submit(box.closest('form')!);
+      fireEvent.click(suggestion);
+      expect(screen.getByRole('button', { name: 'Asking…' })).toBeDisabled();
+      expect(sent()).toBe(1);
+
+      release();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Ask' })).toBeEnabled());
+      fireEvent.submit(box.closest('form')!);
+      expect(sent()).toBe(2);
+      release();
+      expect(await screen.findByRole('heading', { level: 1, name: 'Another one?' })).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Ask' })).toBeInTheDocument());
+    });
+
+    it('stays locked on the same question after leaving the page and coming back', async () => {
+      const release = holdBase();
+      const page = renderAsk();
+      ask();
+      page.unmount();
+      renderAsk();
+      expect(await screen.findByRole('heading', { level: 1, name: 'When are office hours?' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Asking…' })).toBeDisabled();
+      expect(sent()).toBe(1);
+      release();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Ask' })).toBeInTheDocument());
+      expect(window.sessionStorage.length).toBe(0);
+    });
+
+    it('carries on after a reload, asking only for what is missing', async () => {
+      window.sessionStorage.setItem(
+        `sml.staffAsking.${COURSE}`,
+        JSON.stringify({
+          owner: 'u-prof',
+          question: 'When are office hours?',
+          responses: { rag: { text: 'Kept answer.', error: null, sources: [], model: 'llama3.2:3b' } },
+        }),
+      );
+      const release = holdBase();
+      renderAsk();
+      expect(await screen.findByText('Kept answer.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Asking…' })).toBeDisabled();
+      expect(sent()).toBe(1);
+      expect(api.generateRag).not.toHaveBeenCalled();
+      release();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Ask' })).toBeInTheDocument());
+    });
+
+    it('never shows one person the question of another', async () => {
+      window.sessionStorage.setItem(
+        `sml.staffAsking.${COURSE}`,
+        JSON.stringify({ owner: 'someone-else', question: 'A private question?', responses: {} }),
+      );
+      renderAsk();
+      expect(await screen.findByRole('button', { name: 'Ask' })).toBeInTheDocument();
+      expect(screen.queryByText('A private question?')).not.toBeInTheDocument();
+      expect(sent()).toBe(0);
+    });
+  });
 });

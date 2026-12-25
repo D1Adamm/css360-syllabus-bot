@@ -125,7 +125,7 @@ function passagesOf(sources: RagGenerateSource[], labels: string[]): SyllabusPas
   }));
 }
 
-function answeredBy(model: string, version?: string | null): string {
+export function answeredBy(model: string, version?: string | null): string {
   return version ? `${model} · ${version}` : model;
 }
 
