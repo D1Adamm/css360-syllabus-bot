@@ -103,34 +103,6 @@ class CourseUpdateRequest(BaseModel):
     chunk_count: int | None = Field(default=None, alias="chunkCount", ge=0)
 
 
-class StarterSeedGenerationUpdateRequest(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    status: str | None = None
-    target_count: int | None = Field(default=None, alias="targetCount", ge=0)
-    final_count: int | None = Field(default=None, alias="finalCount", ge=0)
-    saved_count: int | None = Field(default=None, alias="savedCount", ge=0)
-    failed_to_save_count: int | None = Field(
-        default=None, alias="failedToSaveCount", ge=0
-    )
-    error: str | None = None
-    started_at: str | None = Field(default=None, alias="startedAt")
-    completed_at: str | None = Field(default=None, alias="completedAt")
-    achievable_ceiling: int | None = Field(
-        default=None, alias="achievableCeiling", ge=0
-    )
-    limiting_factor: str | None = Field(default=None, alias="limitingFactor")
-
-
-class StarterSeedGenerationResponse(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    course_id: str = Field(alias="courseId")
-    starter_seed_generation: StarterSeedGenerationRecord | None = Field(
-        default=None, alias="starterSeedGeneration"
-    )
-
-
 # --------------------------------------------------------------------------- #
 # Seeds
 # --------------------------------------------------------------------------- #
@@ -191,13 +163,6 @@ class SeedCreateRequest(BaseModel):
     normalized_question_key: str | None = Field(
         default=None, alias="normalizedQuestionKey"
     )
-
-
-class SeedUpdateRequest(SeedCreateRequest):
-    reviewed_at: str | None = Field(default=None, alias="reviewedAt")
-    original_question: str | None = Field(default=None, alias="originalQuestion")
-    original_answer: str | None = Field(default=None, alias="originalAnswer")
-    was_edited: bool | None = Field(default=None, alias="wasEdited")
 
 
 class SeedResponse(BaseModel):
@@ -439,18 +404,6 @@ class TrainingRunListResponse(BaseModel):
     course_id: str = Field(alias="courseId")
     count: int
     runs: list[TrainingRunRecord]
-
-
-class TrainingRunCreateRequest(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    mode: str = Field(description="smoke | full")
-    dataset_ref: str = Field(alias="datasetRef", min_length=1)
-    approved_example_count: int = Field(
-        default=0, alias="approvedExampleCount", ge=0
-    )
-    train_examples: int = Field(default=0, alias="trainExamples", ge=0)
-    validation_examples: int = Field(default=0, alias="validationExamples", ge=0)
 
 
 class TrainingRunUpdateRequest(BaseModel):

@@ -87,7 +87,6 @@ finetuned.env
 # ---------------------------------------------------------------------------
 backend/scripts/*.log
 backend/scripts/last_fact_inventory.json
-backend/scripts/phase7_summary.json
 
 # ---------------------------------------------------------------------------
 # Logs

@@ -18,9 +18,6 @@ from dataclasses import dataclass, field
 
 ADMIN = "admin"
 PROFESSOR = "professor"
-STAFF_ROLES = frozenset({ADMIN, PROFESSOR})
-
-
 @dataclass(frozen=True)
 class StaffUser:
     user_id: str
@@ -83,10 +80,6 @@ class Principal:
     @property
     def is_admin(self) -> bool:
         return self.user is not None and self.user.is_admin
-
-    @property
-    def is_professor(self) -> bool:
-        return self.user is not None and self.user.role == PROFESSOR
 
     def can_staff_course(self, course_id: str) -> bool:
         """Act on a course as its staff: administrators always, professors by membership."""

@@ -80,7 +80,6 @@ class RouteClassificationCoverageTests(unittest.TestCase):
             [
                 ("GET", "/api/auth/invitations/{token}"),
                 ("GET", "/api/health"),
-                ("GET", "/health"),
                 ("POST", "/api/auth/invitations/{token}/accept"),
                 ("POST", "/api/auth/login"),
             ],

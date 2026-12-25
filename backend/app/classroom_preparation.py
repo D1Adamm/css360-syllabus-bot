@@ -67,7 +67,6 @@ from app import (
 )
 from app.answer_identity import (
     FINE_TUNED_CONDITIONS,
-    GROUNDED_CONDITIONS,
     REASON_BASE_MODEL,
     REASON_EMBEDDING_MODEL,
     REASON_FINETUNED_MODEL,

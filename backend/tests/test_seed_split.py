@@ -34,7 +34,6 @@ from app.seed_split import (
     record_kind,
     split_mixed_records,
     split_records,
-    unsupported_numbers,
 )
 from app.storage import LocalCourseArtifactStorage
 
@@ -82,17 +81,6 @@ class ValidationSizeAndKindTests(unittest.TestCase):
         self.assertEqual(record_kind({"questionType": "direct"}), "answerable")
         self.assertEqual(record_kind({"questionType": "unanswerable"}), "abstain")
         self.assertEqual(record_kind({"questionType": "False_Premise"}), "false_premise")
-
-    def test_unsupported_numbers_are_the_answers_numbers_the_excerpts_lack(self) -> None:
-        context = "one 48-hour extension per quarter, due Fridays at 11:59 p.m. Reflection: 800-1200 words."
-        self.assertEqual(unsupported_numbers("Use your 48-hour extension by 11:59 p.m.", context), [])
-        self.assertEqual(unsupported_numbers("The essay is 800-1200 words.", context), [])
-        self.assertEqual(unsupported_numbers("Sprint 3 is 15%.", context), ["3", "15%"])
-        self.assertEqual(unsupported_numbers("No numbers here.", context), [])
-        # Whole numbers only: 1 is not inside 11:59 or 1200, but 48 is in 48-hour.
-        self.assertEqual(unsupported_numbers("Sprint 1 is due.", context), ["1"])
-        self.assertEqual(unsupported_numbers("A 48 hour window.", context), [])
-        self.assertEqual(unsupported_numbers("It is 15 percent.", "Sprint 3: 15%"), [])
 
     def test_support_analysis_attributes_by_figures_then_by_wording(self) -> None:
         dishonesty = {"chunk_id": "c-dish", "section": "Academic Dishonesty", "text": "The first incident of plagiarism will result in the student's receiving a zero on the plagiarized assignment."}

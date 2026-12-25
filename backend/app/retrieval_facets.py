@@ -239,10 +239,6 @@ def extract_question_facets(question: str, max_facets: int = MAX_FACETS) -> list
     return facets
 
 
-def is_multi_facet_question(question: str) -> bool:
-    return len(extract_question_facets(question)) >= 2
-
-
 def facet_content_tokens(facet: str) -> set[str]:
     return set(_content_tokens(facet))
 

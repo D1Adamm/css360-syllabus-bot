@@ -84,21 +84,11 @@ describe('every dbApi endpoint, composed against the deployed base', () => {
         (api) => api.updateCourse(COURSE, { chunkCount: 1 }),
         `/api/db/courses/${COURSE}`,
       ],
-      [
-        'getStarterSeedGeneration',
-        (api) => api.getStarterSeedGeneration(COURSE),
-        `/api/db/courses/${COURSE}/starter-seed-generation`,
-      ],
       ['listSeeds', (api) => api.listSeeds(COURSE), `/api/db/courses/${COURSE}/seeds`],
       [
         'createSeed',
         (api) => api.createSeed(COURSE, {}),
         `/api/db/courses/${COURSE}/seeds`,
-      ],
-      [
-        'updateSeed',
-        (api) => api.updateSeed(COURSE, SEED, {}),
-        `/api/db/courses/${COURSE}/seeds/${encodeURIComponent(SEED)}`,
       ],
       [
         'deleteSeed',
@@ -143,11 +133,6 @@ describe('every dbApi endpoint, composed against the deployed base', () => {
         `/api/db/courses/${COURSE}/evaluations/eval-1`,
       ],
       [
-        'deleteAllEvaluations',
-        (api) => api.deleteAllEvaluations(COURSE),
-        `/api/db/courses/${COURSE}/evaluations`,
-      ],
-      [
         'getCourseModel',
         (api) => api.getCourseModel(COURSE),
         `/api/db/courses/${COURSE}/model`,
@@ -175,16 +160,6 @@ describe('every dbApi endpoint, composed against the deployed base', () => {
       [
         'listTrainingRuns',
         (api) => api.listTrainingRuns(COURSE),
-        `/api/db/courses/${COURSE}/training-runs`,
-      ],
-      [
-        'getTrainingRun',
-        (api) => api.getTrainingRun(COURSE, RUN),
-        `/api/db/courses/${COURSE}/training-runs/${RUN}`,
-      ],
-      [
-        'createTrainingRun',
-        (api) => api.createTrainingRun(COURSE, { mode: 'full', datasetRef: 'x' }),
         `/api/db/courses/${COURSE}/training-runs`,
       ],
       [

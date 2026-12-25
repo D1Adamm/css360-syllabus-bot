@@ -137,7 +137,7 @@ class CourseSpecificRagTests(unittest.TestCase):
 
     def test_base_request_includes_course_id(self) -> None:
         response = self.client.post(
-            "/base-model/generate",
+            "/api/base-model/generate",
             json={
                 "courseId": self.css430_id,
                 "question": "Can I submit late work?",
@@ -151,7 +151,7 @@ class CourseSpecificRagTests(unittest.TestCase):
 
     def test_rag_request_includes_course_id(self) -> None:
         response = self.client.post(
-            "/rag/generate",
+            "/api/rag/generate",
             json={
                 "courseId": self.css430_id,
                 "question": "Can I submit late work?",
@@ -170,7 +170,7 @@ class CourseSpecificRagTests(unittest.TestCase):
             new=AsyncMock(return_value=[1.0, 0.0, 0.0]),
         ):
             response = self.client.post(
-                "/rag/generate",
+                "/api/rag/generate",
                 json={
                     "courseId": self.css430_id,
                     "question": "What is the late policy?",
@@ -183,7 +183,7 @@ class CourseSpecificRagTests(unittest.TestCase):
 
     def test_other_course_loads_its_own_index(self) -> None:
         response = self.client.post(
-            "/rag/generate",
+            "/api/rag/generate",
             json={
                 "courseId": self.other_id,
                 "question": "What is the late policy?",
@@ -196,11 +196,11 @@ class CourseSpecificRagTests(unittest.TestCase):
 
     def test_two_courses_cannot_retrieve_each_others_chunks(self) -> None:
         css430 = self.client.post(
-            "/rag/generate",
+            "/api/rag/generate",
             json={"courseId": self.css430_id, "question": "late policy"},
         ).json()
         other = self.client.post(
-            "/rag/generate",
+            "/api/rag/generate",
             json={"courseId": self.other_id, "question": "late policy"},
         ).json()
 
@@ -222,7 +222,7 @@ class CourseSpecificRagTests(unittest.TestCase):
 
     def test_missing_index_returns_404(self) -> None:
         response = self.client.post(
-            "/rag/generate",
+            "/api/rag/generate",
             json={
                 "courseId": "course-with-no-index",
                 "question": "Can I submit late work?",
@@ -232,7 +232,7 @@ class CourseSpecificRagTests(unittest.TestCase):
         self.assertIn("No syllabus index found", response.json()["detail"])
 
     def test_invalid_course_id_is_rejected(self) -> None:
-        for path in ("/base-model/generate", "/rag/generate"):
+        for path in ("/api/base-model/generate", "/api/rag/generate"):
             with self.subTest(path=path):
                 response = self.client.post(
                     path,
@@ -246,7 +246,7 @@ class CourseSpecificRagTests(unittest.TestCase):
 
     def test_returned_sources_come_from_selected_course(self) -> None:
         response = self.client.post(
-            "/rag/generate",
+            "/api/rag/generate",
             json={
                 "courseId": self.css430_id,
                 "question": "office hours",
@@ -315,7 +315,7 @@ class CourseSpecificRagTests(unittest.TestCase):
             new=AsyncMock(return_value=[1.0, 0.0, 0.0, 0.0]),
         ):
             response = self.client.post(
-                "/rag/generate",
+                "/api/rag/generate",
                 json={
                     "courseId": multi_id,
                     "question": (
@@ -368,7 +368,7 @@ class CourseSpecificRagTests(unittest.TestCase):
             new=AsyncMock(return_value=[1.0, 0.0]),
         ):
             response = self.client.post(
-                "/rag/generate",
+                "/api/rag/generate",
                 json={
                     "courseId": dup_id,
                     "question": "What is the late policy and makeup rule?",
@@ -418,7 +418,7 @@ class CourseSpecificRagTests(unittest.TestCase):
             new=AsyncMock(return_value=[1.0, 0.0, 0.0, 0.0]),
         ):
             response = self.client.post(
-                "/rag/generate",
+                "/api/rag/generate",
                 json={
                     "courseId": course_id,
                     "question": (
@@ -525,7 +525,7 @@ class CourseSpecificRagTests(unittest.TestCase):
             new=AsyncMock(side_effect=facet_aware_embed),
         ):
             response = self.client.post(
-                "/rag/generate",
+                "/api/rag/generate",
                 json={
                     "courseId": course_id,
                     "question": (
@@ -555,7 +555,7 @@ class CourseSpecificRagTests(unittest.TestCase):
             new=AsyncMock(return_value=[1.0, 0.0, 0.0]),
         ) as embed_mock:
             response = self.client.post(
-                "/rag/generate",
+                "/api/rag/generate",
                 json={
                     "courseId": self.css430_id,
                     "question": "What is the late policy?",
@@ -589,7 +589,7 @@ class CourseSpecificRagTests(unittest.TestCase):
             new=AsyncMock(side_effect=capture_prompt),
         ):
             response = self.client.post(
-                "/rag/generate",
+                "/api/rag/generate",
                 json={
                     "courseId": course_id,
                     "question": "What are the grade, late, and makeup policies?",
@@ -619,7 +619,7 @@ class CourseSpecificRagTests(unittest.TestCase):
             new=AsyncMock(return_value=[1.0, 0.0, 0.0]),
         ):
             response = self.client.post(
-                "/rag/generate",
+                "/api/rag/generate",
                 json={
                     "courseId": self.css430_id,
                     "question": "What is the late policy?",

@@ -12,7 +12,6 @@ from app.retrieval_facets import (
     MAX_FACETS,
     assign_missing_facet_matches,
     extract_question_facets,
-    is_multi_facet_question,
     merge_scored_candidates,
 )
 
@@ -51,8 +50,6 @@ class FacetExtractionTests(unittest.TestCase):
 
     def test_ordinary_single_topic_question_keeps_simple_path(self) -> None:
         self.assertEqual(extract_question_facets("What is the late policy?"), [])
-        self.assertFalse(is_multi_facet_question("What is the late policy?"))
-        self.assertFalse(is_multi_facet_question("How should I contact the instructor?"))
 
     def test_ignores_short_or_generic_fragments(self) -> None:
         facets = extract_question_facets(

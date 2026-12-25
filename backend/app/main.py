@@ -87,13 +87,6 @@ from app.schemas import (
     CourseChunkMetadata,
     CourseChunksResponse,
     CourseSeedListResponse,
-    FactAllocationCappedFact,
-    FactAllocationItem,
-    FactAllocationRankingItem,
-    FactAllocationRequest,
-    FactAllocationResponse,
-    FactAllocationSkippedFact,
-    FactAllocationSummary,
     FactInventoryBuildingResponse,
     FactInventoryItem,
     FactInventoryRequest,
@@ -108,8 +101,6 @@ from app.schemas import (
     RagRetrieveResult,
     SeedExportApprovedRequest,
     SeedExportApprovedResponse,
-    SeedGenerateRequest,
-    SeedGenerateResponse,
     SeedQualityCheckRequest,
     SeedQualityCheckResponse,
     SeedReviewRecord,
@@ -119,13 +110,9 @@ from app.schemas import (
     StarterSeedGenerateResponse,
     StarterSeedPersistence,
     StarterSeedProgress,
-    StarterSeedTopUpRequest,
     StarterGenerationStatusResponse,
     SyllabusTextResponse,
     SyllabusUploadResponse,
-    TrainingLaunchCapabilityResponse,
-    TrainingLaunchRequest,
-    TrainingLaunchResponse,
 )
 from app.db import db_connection, translate_db_errors
 from app.db_courses import course_exists
@@ -154,8 +141,7 @@ from app.seed_split import (
     prepare_training_split,
 )
 from app.seed_review import REVIEW_STATUSES, resolve_review_status
-from app.seed_allocation import allocate_slots
-from app.seed_generation import generate_seeds_from_chunk, generate_starter_seeds_for_course
+from app.seed_generation import generate_starter_seeds_for_course
 from app import db_admin_actions, db_courses
 from app.fact_inventory_cache import (
     fact_inventory_build_status,
@@ -176,13 +162,6 @@ from app.storage import get_course_artifact_storage
 from app.student_visibility import seeds_for_participant
 from app.syllabus_extract import extract_clean_syllabus_text
 from app.syllabus_upload import SyllabusUploadError, validate_syllabus_upload
-from app.training_launch import (
-    LaunchDisabledError,
-    LaunchExecutionError,
-    LaunchValidationError,
-    describe_capability,
-    launch_training,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -304,20 +283,9 @@ app.include_router(seed_import_router)
 app.include_router(research_benchmark_router)
 
 
-# Inference and health endpoints are served under BOTH their original paths
-# and an /api-prefixed alias.
-#
-# The deployed Nginx forwards only `location /api/` to uvicorn, so a route
-# mounted at the root — `/health`, `/rag/generate` — is unreachable from a
-# browser no matter what the frontend composes: `/health` hits the SPA, and
-# `/api/health` did not exist. The alias is the smallest fix that does not
-# require touching Nginx or the deployed VITE_API_BASE_URL.
-#
-# The original paths stay. Systemd health checks, the fine-tuned tunnel helper,
-# and local `curl localhost:8001/health` all use them, and this backend is
-# reachable directly on the VM as well as through the proxy.
+# Every route is under `/api`: the deployed Nginx forwards only `location /api/`
+# to uvicorn, so anything mounted elsewhere cannot be reached from a browser.
 @app.get("/api/health")
-@app.get("/health")
 def health() -> dict[str, str]:
     return {
         "status": "ok",
@@ -326,7 +294,6 @@ def health() -> dict[str, str]:
 
 
 @app.post("/api/base-model/generate", response_model=BaseModelGenerateResponse)
-@app.post("/base-model/generate", response_model=BaseModelGenerateResponse)
 async def generate_base_model(
     request: BaseModelGenerateRequest,
     http_request: Request,
@@ -442,7 +409,6 @@ answer_cache.register_pipeline("fineTunedRag", _fine_tuned_rag_answer, FineTuned
 
 
 @app.get("/api/fine-tuned/health", response_model=FineTunedHealthResponse)
-@app.get("/fine-tuned/health", response_model=FineTunedHealthResponse)
 async def fine_tuned_health(principal: Principal = Depends(require_admin)) -> FineTunedHealthResponse:
     # The probe keeps the exact hostname, port and tunnel URL — this route does
     # not hand them to a browser. See `finetuned_client.public_service_health`.
@@ -501,7 +467,6 @@ def generation_mode_status(principal: Principal = Depends(require_admin)) -> dic
 
 
 @app.post("/api/fine-tuned/generate", response_model=FineTunedGenerateResponse)
-@app.post("/fine-tuned/generate", response_model=FineTunedGenerateResponse)
 async def generate_fine_tuned(
     request: FineTunedGenerateRequest,
     http_request: Request,
@@ -522,7 +487,6 @@ async def generate_fine_tuned(
 
 
 @app.post("/api/rag/generate", response_model=RagGenerateResponse)
-@app.post("/rag/generate", response_model=RagGenerateResponse)
 async def generate_rag_response(
     request: RagGenerateRequest,
     http_request: Request,
@@ -543,7 +507,6 @@ async def generate_rag_response(
 
 
 @app.post("/api/fine-tuned-rag/generate", response_model=FineTunedRagGenerateResponse)
-@app.post("/fine-tuned-rag/generate", response_model=FineTunedRagGenerateResponse)
 async def generate_fine_tuned_rag(
     request: FineTunedRagGenerateRequest,
     http_request: Request,
@@ -995,39 +958,6 @@ def get_course_chunks(course_id: str, principal: Principal = Depends(require_adm
     )
 
 
-@app.post(
-    "/api/courses/{course_id}/seeds/generate",
-    response_model=SeedGenerateResponse,
-)
-async def generate_course_seeds(
-    course_id: str,
-    request: SeedGenerateRequest,
-    principal: Principal = Depends(require_admin),
-) -> SeedGenerateResponse:
-    """Temporary endpoint for testing AI seed generation from one chunk.
-
-    Does not persist seeds or trigger course creation.
-    """
-    try:
-        safe_course_id = assert_valid_course_id(course_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    result = await generate_seeds_from_chunk(
-        course_id=safe_course_id,
-        chunk_id=request.chunk_id,
-        count=request.count,
-    )
-
-    return SeedGenerateResponse(
-        courseId=result["courseId"],
-        chunkId=result["chunkId"],
-        model=result["model"],
-        count=result["count"],
-        seeds=[GeneratedSeedExample(**seed) for seed in result["seeds"]],
-    )
-
-
 @app.get(
     "/api/starter-generation/status",
     response_model=StarterGenerationStatusResponse,
@@ -1077,59 +1007,6 @@ async def generate_course_starter_seeds(
     # record from the course's real seed count instead. Best-effort: a status
     # write that fails must not fail a request whose seeds are already saved.
     if request.save:
-        await reconcile_starter_seed_generation(
-            safe_course_id,
-            target_count=result["targetCount"],
-        )
-
-    persistence = None
-    if result.get("persistence") is not None:
-        persistence = StarterSeedPersistence(**result["persistence"])
-
-    return StarterSeedGenerateResponse(
-        courseId=result["courseId"],
-        model=result["model"],
-        targetCount=result["targetCount"],
-        seeds=[GeneratedSeedExample(**seed) for seed in result["seeds"]],
-        progress=StarterSeedProgress(**result["progress"]),
-        persistence=persistence,
-        localSnapshotPath=public_snapshot_ref(result.get("localSnapshotPath")),
-    )
-
-
-@app.post(
-    "/api/courses/{course_id}/seeds/top-up",
-    response_model=StarterSeedGenerateResponse,
-)
-async def top_up_course_starter_seeds(
-    course_id: str,
-    request: StarterSeedTopUpRequest | None = None,
-    principal: Principal = Depends(require_admin),
-) -> StarterSeedGenerateResponse:
-    """Fill the gap to targetCount without regenerating the course's seeds.
-
-    Reads the course's stored seeds, computes missingCount, generates only that
-    many new accepted seeds, dedupes against existing questions, and saves only
-    the new ones when save=true (default).
-    """
-    try:
-        safe_course_id = assert_valid_course_id(course_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    body = request or StarterSeedTopUpRequest()
-    async with starter_job_slot(safe_course_id, "top_up"):
-        result = await generate_starter_seeds_for_course(
-            course_id=safe_course_id,
-            target_count=body.target_count,
-            save=body.save,
-            force_refresh=body.force_refresh,
-            top_up=True,
-        )
-
-    # The gap this route just closed is exactly what went unrecorded before: a
-    # course topped up to its target kept reporting the first run's shortfall.
-    if body.save:
         await reconcile_starter_seed_generation(
             safe_course_id,
             target_count=result["targetCount"],
@@ -1404,89 +1281,6 @@ async def get_course_fact_inventory(
     return _fact_inventory_response(safe_course_id, inventory)
 
 
-@app.post(
-    "/api/courses/{course_id}/facts/allocation",
-    response_model=FactAllocationResponse,
-)
-async def get_course_fact_allocation(
-    course_id: str,
-    body: FactAllocationRequest | None = None,
-    principal: Principal = Depends(require_admin),
-) -> FactAllocationResponse:
-    """Build/reuse fact inventory and allocate question slots (inspection).
-
-    Allocation-only: this DOES NOT generate starter seeds, does not persist
-    seeds, and is not wired into the live starter-generation pipeline.
-    """
-    try:
-        safe_course_id = assert_valid_course_id(course_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    request = body or FactAllocationRequest()
-    target_count = request.target_count
-
-    storage = get_course_artifact_storage()
-    index_data = storage.load_index(safe_course_id)
-    if index_data is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Course syllabus index was not found.",
-        )
-
-    raw_chunks = index_data.get("chunks", [])
-    if not isinstance(raw_chunks, list) or not raw_chunks:
-        raise HTTPException(
-            status_code=404,
-            detail=f'No syllabus chunks found for course "{safe_course_id}".',
-        )
-
-    inventory = await load_or_build_fact_inventory(
-        course_id=safe_course_id,
-        raw_chunks=raw_chunks,
-        storage=storage,
-        force_refresh=request.force_refresh,
-    )
-    allocation = allocate_slots(
-        inventory["facts"],
-        target_count=target_count,
-    )
-    summary = allocation["summary"]
-
-    return FactAllocationResponse(
-        courseId=safe_course_id,
-        model=inventory["model"],
-        factCount=inventory["factCount"],
-        droppedCount=inventory["droppedCount"],
-        duplicatesRemoved=inventory.get("duplicatesRemoved", 0),
-        fallbackUsed=inventory["fallbackUsed"],
-        facts=[FactInventoryItem(**fact) for fact in inventory["facts"]],
-        allocations=[
-            FactAllocationItem(**item) for item in allocation["allocations"]
-        ],
-        summary=FactAllocationSummary(
-            targetCount=summary["targetCount"],
-            allocatedSlots=summary["allocatedSlots"],
-            byScope=summary["byScope"],
-            byKind=summary["byKind"],
-            bySeries=summary["bySeries"],
-            skippedFacts=[
-                FactAllocationSkippedFact(**item)
-                for item in summary["skippedFacts"]
-            ],
-            cappedFacts=[
-                FactAllocationCappedFact(**item) for item in summary["cappedFacts"]
-            ],
-            caps=summary["caps"],
-            courseWideAllocated=summary["courseWideAllocated"],
-            courseWideReserve=summary["courseWideReserve"],
-        ),
-        ranking=[
-            FactAllocationRankingItem(**item) for item in allocation["ranking"]
-        ],
-    )
-
-
 def _course_seed_records(course_id: str) -> list[dict]:
     """Every stored seed for one course, newest first.
 
@@ -1674,61 +1468,6 @@ async def get_approved_export_status(course_id: str, principal: Principal = Depe
         exportPath=status["exportPath"],
         exampleCount=status["exampleCount"],
         sourceFile=status["sourceFile"],
-    )
-
-
-@app.get("/api/training/launch-capability", response_model=TrainingLaunchCapabilityResponse)
-def training_launch_capability(principal: Principal = Depends(require_admin)) -> TrainingLaunchCapabilityResponse:
-    """Report whether this backend can submit a training job.
-
-    Lets the admin UI show an honest disabled state instead of offering a
-    button that cannot work on this host.
-    """
-    capability = describe_capability()
-    return TrainingLaunchCapabilityResponse(
-        enabled=capability.enabled, reason=capability.reason
-    )
-
-
-@app.post(
-    "/api/courses/{course_id}/training/launch",
-    response_model=TrainingLaunchResponse,
-)
-def launch_course_training(
-    course_id: str,
-    body: TrainingLaunchRequest | None = None,
-    principal: Principal = Depends(require_admin),
-) -> TrainingLaunchResponse:
-    """Sync one course's prepared dataset and submit its QLoRA job.
-
-    The whole infrastructure boundary lives behind this endpoint: the browser
-    never runs ssh, rsync, or sbatch. Everything is scoped to `course_id`, and
-    the underlying scripts refuse to touch another course's export or the live
-    inference adapter.
-    """
-    try:
-        safe_course_id = assert_valid_course_id(course_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    mode = (body.mode if body is not None else "full") or "full"
-
-    try:
-        result = launch_training(safe_course_id, mode=mode)
-    except LaunchDisabledError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except LaunchValidationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except LaunchExecutionError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-
-    return TrainingLaunchResponse(
-        courseId=safe_course_id,
-        jobId=result.job_id,
-        mode=result.mode,
-        submittedAt=result.submitted_at,
-        trainCount=result.train_count,
-        validationCount=result.validation_count,
     )
 
 

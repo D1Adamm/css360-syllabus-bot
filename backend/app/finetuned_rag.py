@@ -11,48 +11,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.grounded_generation import build_grounded_prompt
 from app.grounded_rag import fine_tuned_target, generate_grounded_answer
 from app.retrieval_diversity import DEFAULT_TOP_K
 from app.storage import CourseArtifactStorage
-
-
-def build_finetuned_rag_prompt(
-    question: str,
-    retrieved_chunks: list[dict[str, Any]],
-    facets: list[str] | None = None,
-) -> str:
-    """The grounded prompt, under the name this path has always used.
-
-    Identical to `rag.build_rag_prompt`: both are
-    `grounded_generation.build_grounded_prompt`. The fine-tuned model is
-    trained on this text and answers this text.
-    """
-    return build_grounded_prompt(question, retrieved_chunks, facets)
-
-
-def _sources_from_chunks(retrieved_chunks: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [
-        {
-            "chunkId": chunk["chunk_id"],
-            "sectionTitle": chunk["section"],
-            "text": chunk["text"],
-            "score": chunk["score"],
-        }
-        for chunk in retrieved_chunks
-    ]
-
-
-def _retrieved_payload(retrieved_chunks: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [
-        {
-            "chunkId": chunk["chunk_id"],
-            "section": chunk["section"],
-            "text": chunk["text"],
-            "score": chunk["score"],
-        }
-        for chunk in retrieved_chunks
-    ]
 
 
 async def generate_course_finetuned_rag_answer(

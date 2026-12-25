@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from './api';
-import { isClassifiedCode, toUserMessage, type ErrorContext } from './errorMessages';
+import { toUserMessage, type ErrorContext } from './errorMessages';
 
 const ALL_CONTEXTS: ErrorContext[] = [
   'syllabus',
@@ -161,10 +161,10 @@ describe('toUserMessage', () => {
 
   it('has copy for every classified code the backend sends', () => {
     for (const code of CLASSIFIED_CODES) {
-      expect(isClassifiedCode(code)).toBe(true);
+      const say = (c?: string) =>
+        toUserMessage(new ApiError('raw', 503, c), { audience: 'professor', context: 'model-response' });
+      expect(say(code)).not.toEqual(say());
     }
-    expect(isClassifiedCode('something_else')).toBe(false);
-    expect(isClassifiedCode(undefined)).toBe(false);
   });
 
   it('distinguishes a course with no published model from a service outage', () => {

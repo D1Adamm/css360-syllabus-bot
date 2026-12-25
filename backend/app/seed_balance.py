@@ -4,12 +4,8 @@ from __future__ import annotations
 
 import math
 import re
-from collections import Counter
 from typing import Any
 
-SCHEDULE_DEFAULT_CAP_RATIO = 0.20
-SCHEDULE_MAJOR_CAP_RATIO = 0.30
-TOPIC_CAP_RATIO = 0.20
 SCENARIO_MIN_RATIO = 0.30
 
 SCENARIO_LIKE_TYPES = frozenset({"scenario", "clarification"})
@@ -54,42 +50,8 @@ def is_schedule_like_question(
     return True
 
 
-def schedule_topics_are_major(topics: list[dict[str, Any]]) -> bool:
-    total = sum(max(1, int(topic.get("suggestedExampleCount", 1))) for topic in topics) or 1
-    schedule_total = sum(
-        max(1, int(topic.get("suggestedExampleCount", 1)))
-        for topic in topics
-        if bool(topic.get("scheduleHeavy"))
-    )
-    has_high_schedule = any(
-        topic.get("scheduleHeavy") and topic.get("importance") == "high" for topic in topics
-    )
-    return has_high_schedule and (schedule_total / total) >= 0.25
-
-
-def compute_schedule_cap(target_count: int, topics: list[dict[str, Any]]) -> int:
-    ratio = (
-        SCHEDULE_MAJOR_CAP_RATIO
-        if schedule_topics_are_major(topics)
-        else SCHEDULE_DEFAULT_CAP_RATIO
-    )
-    return max(1, math.floor(target_count * ratio))
-
-
-def compute_topic_cap(target_count: int) -> int:
-    return max(1, math.floor(target_count * TOPIC_CAP_RATIO))
-
-
 def compute_scenario_minimum(target_count: int) -> int:
     return max(1, math.ceil(target_count * SCENARIO_MIN_RATIO))
-
-
-def count_question_types(seeds: list[dict[str, Any]]) -> Counter[str]:
-    return Counter(str(seed.get("questionType", "")).strip().lower() for seed in seeds)
-
-
-def count_topics(seeds: list[dict[str, Any]]) -> Counter[str]:
-    return Counter(get_topic_key(seed) for seed in seeds)
 
 
 def count_schedule_like(seeds: list[dict[str, Any]]) -> int:
@@ -137,30 +99,6 @@ def scenario_requirement_remaining(
         if str(seed.get("questionType", "")).strip().lower() in SCENARIO_LIKE_TYPES
     )
     return max(0, compute_scenario_minimum(target_count) - current)
-
-
-def would_violate_balancing(
-    *,
-    candidate: dict[str, Any],
-    accepted_seeds: list[dict[str, Any]],
-    target_count: int,
-    planner_topics: list[dict[str, Any]],
-) -> str | None:
-    topic_key = get_topic_key(candidate)
-    schedule_cap = compute_schedule_cap(target_count, planner_topics)
-    if is_schedule_like_question(
-        question=str(candidate.get("question", "")),
-        category=topic_key,
-        topic_summary=str(candidate.get("topicSummary", "")),
-    ) and count_schedule_like(accepted_seeds) >= schedule_cap:
-        return "schedule_cap"
-
-    topic_cap = compute_topic_cap(target_count)
-    topic_counts = count_topics(accepted_seeds)
-    if topic_counts[topic_key] >= topic_cap:
-        return "topic_cap"
-
-    return None
 
 
 def should_prefer_scenario_or_clarification(

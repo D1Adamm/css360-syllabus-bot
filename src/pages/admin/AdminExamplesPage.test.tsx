@@ -14,9 +14,6 @@ vi.mock('../../lib/seedExamplesDb', () => ({
   subscribeToSeedExamples: subscribeToSeedExamplesMock,
   createSeedExample: vi.fn(),
   deleteSeedExample: vi.fn(),
-  deleteAllSeedExamples: vi.fn(),
-  deleteAllUserSeedExamples: vi.fn(),
-  updateSeedExample: vi.fn(),
 }));
 
 function makeSeed(

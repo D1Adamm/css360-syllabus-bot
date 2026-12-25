@@ -78,10 +78,6 @@ def status_of(row: Mapping[str, Any], now: datetime) -> str:
     return ACTIVE
 
 
-def is_redeemable(row: Mapping[str, Any], now: datetime) -> bool:
-    return status_of(row, now) == ACTIVE
-
-
 def map_invitation(row: Mapping[str, Any], now: datetime | None = None) -> dict[str, Any]:
     """One row as the API record. The token hash is never part of it."""
     moment = _now(now)
@@ -382,21 +378,6 @@ def list_grants(conn: Any, invitation_id: str) -> list[str]:
         )
         rows = cursor.fetchall()
     return [row["course_id"] for row in rows]
-
-
-def count_active_student_invitations(conn: Any, course_id: str) -> int:
-    safe_course_id = assert_valid_course_id(course_id)
-    with conn.cursor() as cursor:
-        cursor.execute(
-            """
-            SELECT count(*) AS total FROM invitations
-            WHERE course_id = %s AND kind = 'student' AND revoked_at IS NULL
-              AND (expires_at IS NULL OR expires_at > %s)
-            """,
-            (safe_course_id, _now(None).isoformat()),
-        )
-        row = cursor.fetchone()
-    return int(row["total"]) if row else 0
 
 
 def revoke_active_student_invitations(

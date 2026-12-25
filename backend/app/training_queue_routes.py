@@ -723,51 +723,6 @@ def record_refusal(
     return TrainingRunRecord(**_run("recording a refused training run", work))
 
 
-@router.post(
-    "/courses/{course_id}/runs/{run_id}/failed",
-    response_model=TrainingRunRecord,
-    dependencies=[Depends(require_worker_token)],
-)
-def record_training_failure(
-    course_id: str, run_id: str, request: FailRequest
-) -> TrainingRunRecord:
-    """Training itself failed. Terminal for the run and for the request.
-
-    Distinct from a submission failure: a job existed and did not produce a
-    model, so there is nothing to retry automatically and the professor does
-    need to be told. `failureMessage` carries the professor-facing text and
-    `error` the operator-facing one.
-    """
-    safe_course_id = _safe_course_id(course_id)
-
-    def work(connection: Any) -> dict[str, Any]:
-        run = _require_run(connection, safe_course_id, run_id)
-        # A late failure from a retired run must not tell a professor their
-        # model failed while its replacement is queued and untried.
-        _require_current_run(connection, safe_course_id, run_id)
-        # A failure report cannot overwrite a success (or re-fail a failure
-        # differently): a finished run keeps the outcome it ended with.
-        _refuse_terminal(run, "a training-failure report")
-        failed = db_training_runs.fail_training_run(
-            connection, safe_course_id, run_id, error=request.error, now=_utc_now()
-        )
-        db_model_requests.update_model_request_for_run(
-            connection,
-            safe_course_id,
-            run_id,
-            {
-                "status": "failed",
-                "updatedAt": _utc_now().isoformat(),
-                "currentRunId": run_id,
-                "failureMessage": "Training did not finish successfully.",
-                "launchError": request.error,
-            },
-        )
-        return failed
-
-    return TrainingRunRecord(**_run("recording a training failure", work))
-
-
 # --------------------------------------------------------------------------- #
 # Completion
 #

@@ -100,11 +100,6 @@ export function isDuplicateQuestion(
   );
 }
 
-export function getUniqueSourceSections(seeds: SeedExample[]): string[] {
-  const sections = new Set(seeds.map((seed) => seed.sourceSection));
-  return Array.from(sections).sort((left, right) => left.localeCompare(right));
-}
-
 function isSeedDifficulty(value: unknown): value is SeedDifficulty {
   return typeof value === 'string' && VALID_DIFFICULTIES.includes(value as SeedDifficulty);
 }
@@ -388,18 +383,6 @@ export function normalizeSeedExample(
   return seed;
 }
 
-export function isSeedExample(value: unknown): value is SeedExample {
-  return normalizeSeedExample(value) !== null;
-}
-
-export function isSeedExampleArray(value: unknown): value is SeedExample[] {
-  if (!Array.isArray(value)) {
-    return false;
-  }
-
-  return value.every(isSeedExample);
-}
-
 export function seedMatchesSearch(seed: SeedExample, query: string): boolean {
   if (!query) {
     return true;
@@ -415,43 +398,6 @@ export function seedMatchesSearch(seed: SeedExample, query: string): boolean {
     .toLowerCase();
 
   return searchableText.includes(query);
-}
-
-export function filterByCategory(
-  seeds: SeedExample[],
-  category: string,
-): SeedExample[] {
-  if (category === ALL_CATEGORIES) {
-    return seeds;
-  }
-
-  return seeds.filter((seed) => seed.category === category);
-}
-
-export function filterByDifficulty(
-  seeds: SeedExample[],
-  difficulty: string,
-): SeedExample[] {
-  if (difficulty === ALL_DIFFICULTIES) {
-    return seeds;
-  }
-
-  return seeds.filter((seed) => seed.difficulty === difficulty);
-}
-
-export function filterByAnswerType(
-  seeds: SeedExample[],
-  answerType: AnswerTypeFilter,
-): SeedExample[] {
-  if (answerType === ALL_ANSWER_TYPES) {
-    return seeds;
-  }
-
-  if (answerType === 'Directly answered') {
-    return seeds.filter((seed) => seed.directlyAnswered);
-  }
-
-  return seeds.filter((seed) => !seed.directlyAnswered);
 }
 
 export function sortSeeds(seeds: SeedExample[], sortBy: SortOption): SeedExample[] {

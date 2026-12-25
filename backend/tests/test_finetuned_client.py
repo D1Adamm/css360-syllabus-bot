@@ -314,7 +314,7 @@ class FineTunedEndpointTests(unittest.TestCase):
             new=AsyncMock(side_effect=fake_generate),
         ):
             response = self.client.post(
-                "/fine-tuned/generate",
+                "/api/fine-tuned/generate",
                 json={
                     "courseId": COURSE,
                     "question": "What is the late policy?",
@@ -339,7 +339,7 @@ class FineTunedEndpointTests(unittest.TestCase):
             side_effect=NoReadyCourseModel(COURSE, "no fine-tuned model yet"),
         ), patch("app.main.generate_finetuned_response", new=AsyncMock()) as generate:
             response = self.client.post(
-                "/fine-tuned/generate",
+                "/api/fine-tuned/generate",
                 json={"courseId": COURSE, "question": "What is the late policy?"},
             )
 
@@ -361,7 +361,7 @@ class FineTunedEndpointTests(unittest.TestCase):
             return_value={"courseId": COURSE, "version": "v1"},
         ):
             response = self.client.post(
-                "/fine-tuned/generate",
+                "/api/fine-tuned/generate",
                 json={"courseId": COURSE, "question": "What is the late policy?"},
             )
 

@@ -629,7 +629,6 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(run.state, "queued")
         self.assertEqual(run.train_examples, 38)
         self.assertEqual(run.job_id, "")
-        self.assertFalse(run.is_terminal)
 
     def test_reads_a_persisted_job_id(self) -> None:
         run = queue_module.parse_run("run-1", make_run_record(job_id="9182736"))
@@ -658,22 +657,6 @@ class ParseTests(unittest.TestCase):
         )
         assert run is not None
         self.assertFalse(queue_module.is_claimable(run, NOW))
-
-
-class SelectionTests(unittest.TestCase):
-    def test_oldest_claimable_run_wins(self) -> None:
-        runs = queue_module.parse_runs(
-            {
-                "run-new": make_run_record(enqueued_at="2026-08-12T17:30:00Z"),
-                "run-old": make_run_record(enqueued_at="2026-08-12T09:00:00Z"),
-                "run-done": make_run_record(
-                    state="succeeded", enqueued_at="2026-08-11T09:00:00Z"
-                ),
-            }
-        )
-        chosen = queue_module.select_next_run(runs, NOW)
-        assert chosen is not None
-        self.assertEqual(chosen.run_id, "run-old")
 
 
 class ClaimTests(unittest.TestCase):
@@ -1716,30 +1699,6 @@ class TrainingFailureAndRegistrationTests(unittest.TestCase):
             requests={COURSE_A: make_request_record(status="training")},
         )
         self.queue = build_queue(self.fake)
-
-    def test_failed_training_is_terminal_and_visible_to_the_professor(self) -> None:
-        run = queue_module.parse_run("run-1", self.fake.run(COURSE_A, "run-1"))
-        assert run is not None
-        failed = self.queue.record_training_failure(
-            COURSE_A, run, error="CUDA out of memory"
-        )
-
-        self.assertEqual(failed.state, "failed")
-        stored = self.fake.run(COURSE_A, "run-1")
-        self.assertEqual(stored["error"], "CUDA out of memory")
-
-        request = self.fake.request(COURSE_A)
-        self.assertEqual(request["status"], "failed")
-        # Professor-facing text is not the raw operator error.
-        self.assertIn("failureMessage", request)
-        self.assertNotIn("CUDA", request["failureMessage"])
-        self.assertEqual(request["launchError"], "CUDA out of memory")
-
-    def test_a_failed_run_frees_the_course_for_another_run(self) -> None:
-        run = queue_module.parse_run("run-1", self.fake.run(COURSE_A, "run-1"))
-        assert run is not None
-        failed = self.queue.record_training_failure(COURSE_A, run, error="died")
-        self.assertTrue(failed.is_terminal)
 
     def test_registering_a_model_marks_the_request_ready(self) -> None:
         result = self.queue.register_model_version(

@@ -239,24 +239,6 @@ export class DuplicateTrainingRunError extends Error {
   }
 }
 
-/**
- * A run id that sorts by time and cannot collide in practice.
- *
- * Not an opaque key: the id is written into a record the runner echoes back in
- * logs, and a readable, sortable one is worth the four extra characters.
- * Lowercase and hyphens only, so it is a legal key and a legal path segment
- * everywhere it is used.
- */
-export function generateTrainingRunId(now: Date = new Date()): string {
-  const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'z');
-  const bytes = new Uint8Array(3);
-  crypto.getRandomValues(bytes);
-  const suffix = Array.from(bytes, (byte) => byte.toString(36).padStart(2, '0')).join(
-    '',
-  );
-  return `run-${stamp.toLowerCase()}-${suffix}`;
-}
-
 /*
  * Queueing lives in `queueTraining.ts`, not here.
  *

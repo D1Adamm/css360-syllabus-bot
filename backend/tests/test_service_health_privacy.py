@@ -151,7 +151,7 @@ class FineTunedHealthRouteTests(unittest.TestCase):
 
     def test_the_unprefixed_alias_is_the_same_response(self) -> None:
         """Both paths are mounted; a fix on one is not a fix."""
-        assert_no_topology(self, self._get("/fine-tuned/health"))
+        assert_no_topology(self, self._get("/api/fine-tuned/health"))
 
     def test_the_response_is_still_worth_reading(self) -> None:
         body = self._get("/api/fine-tuned/health")

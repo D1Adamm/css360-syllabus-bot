@@ -11,7 +11,6 @@ from __future__ import annotations
 import hashlib
 import unittest
 
-from app.finetuned_rag import build_finetuned_rag_prompt
 from app.grounded_generation import (
     GROUNDED_NUM_CTX,
     GROUNDED_NUM_PREDICT,
@@ -24,7 +23,6 @@ from app.grounded_generation import (
     render_excerpts,
     render_requested_parts,
 )
-from app.rag import build_rag_prompt
 from app.retrieval_diversity import MAX_CHUNK_CONTEXT_CHARS, MAX_FINAL_TOP_K
 
 CHUNKS = [
@@ -34,14 +32,6 @@ CHUNKS = [
 
 
 class SharedTemplateTests(unittest.TestCase):
-    def test_the_two_builder_names_are_the_same_prompt(self) -> None:
-        question = "When is it due, and can I get an extension?"
-        facets = ["when is it due", "can I get an extension"]
-        shared = build_grounded_prompt(question, CHUNKS, facets)
-        self.assertEqual(build_rag_prompt(question, CHUNKS, facets), shared)
-        self.assertEqual(build_finetuned_rag_prompt(question, CHUNKS, facets), shared)
-        self.assertEqual(build_rag_prompt(question, CHUNKS), build_finetuned_rag_prompt(question, CHUNKS))
-
     def test_layout_is_rules_excerpts_parts_question_answer(self) -> None:
         prompt = build_grounded_prompt("Q?", CHUNKS, ["part one", "part two"])
         positions = [

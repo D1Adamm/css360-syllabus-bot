@@ -164,13 +164,9 @@ PATH_VALUES = {
 #: stopped by a 422 that would look the same for everyone. Anything not listed
 #: is sent an empty object.
 BODIES: dict[str, dict[str, Any]] = {
-    "/base-model/generate": {"courseId": COURSE_A, "question": "When are office hours?"},
     "/api/base-model/generate": {"courseId": COURSE_A, "question": "When are office hours?"},
-    "/rag/generate": {"courseId": COURSE_A, "question": "When are office hours?"},
     "/api/rag/generate": {"courseId": COURSE_A, "question": "When are office hours?"},
-    "/fine-tuned/generate": {"courseId": COURSE_A, "question": "When are office hours?"},
     "/api/fine-tuned/generate": {"courseId": COURSE_A, "question": "When are office hours?"},
-    "/fine-tuned-rag/generate": {"courseId": COURSE_A, "question": "When are office hours?"},
     "/api/fine-tuned-rag/generate": {"courseId": COURSE_A, "question": "When are office hours?"},
     "/api/model-testing/generate": {
         "courseId": COURSE_A, "mode": "fineTuned", "modelVersion": "v1",
@@ -225,17 +221,11 @@ class AuthorizationMatrixTests(unittest.TestCase):
             ),
             "app.main.resolve_current_course_model": MagicMock(return_value={"version": "v1"}),
             "app.main.resolve_course_model_version": MagicMock(return_value={"version": "v1"}),
-            "app.main.retrieve_and_prompt": AsyncMock(
-                side_effect=HTTPException(status_code=503, detail="stub")
-            ),
             "app.main.check_finetuned_service_health": AsyncMock(return_value={"status": "stub"}),
             "app.main.validate_syllabus_upload": AsyncMock(
                 side_effect=HTTPException(status_code=422, detail="stub")
             ),
             "app.main.generate_starter_seeds_for_course": AsyncMock(
-                side_effect=HTTPException(status_code=503, detail="stub")
-            ),
-            "app.main.generate_seeds_from_chunk": AsyncMock(
                 side_effect=HTTPException(status_code=503, detail="stub")
             ),
             "app.main.get_course_artifact_storage": MagicMock(

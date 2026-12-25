@@ -78,10 +78,8 @@ curl -s http://127.0.0.1:8001/api/health
 
 ## API groups
 
-84 unique paths as of `568a480` (2026-10-31). Every one is under `/api`, except six root-level aliases
-(`/health`, `/base-model/generate`, `/rag/generate`, `/fine-tuned/generate`,
-`/fine-tuned/health`, `/fine-tuned-rag/generate`) kept because Nginx forwards
-only `location /api/` and those are useful directly on the VM.
+78 unique paths as of 2026-12-25, every one under `/api`, because Nginx forwards only
+`location /api/`.
 
 | Group | Prefix | Purpose |
 | --- | --- | --- |
@@ -124,9 +122,6 @@ Written to disk, not to the database, and not reproducible from it:
 
 All gitignored. Because one process owns them, the backend cannot currently run
 as more than one instance.
-
-`../docs/syllabus.txt` is a fixture for chunking unit tests only (`app/rag.py`
-reads it). No live route uses a fixed index.
 
 ### Rebuilding a course index
 
@@ -204,8 +199,6 @@ Run the backend suite separately from `training/` and `scripts/`, or first —
 | `scripts/export_approved_seeds.py` | Approved-only JSONL export |
 | `scripts/reconcile_starter_generation.py` | Repair starter-seed job state after an interrupted run |
 | `scripts/run_fact_inventory.py` | Diagnostic: what facts were extracted from a syllabus |
-| `scripts/phase7_verify.py` | Diagnostic: multi-course inventory and allocation check |
-| `scripts/benchmark_seed_models.py` | Compare candidate generation models |
 | `scripts/import_firebase_snapshot.py` | **Historical.** One-time import from the pre-PostgreSQL Firebase snapshot. Nothing in the running system calls it |
 
 The diagnostics write JSON and log files beside themselves; those outputs are

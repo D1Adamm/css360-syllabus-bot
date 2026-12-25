@@ -5,14 +5,11 @@ from __future__ import annotations
 import unittest
 
 from app.seed_balance import (
-    compute_schedule_cap,
     compute_scenario_minimum,
-    compute_topic_cap,
     count_scenario_or_clarification,
     is_schedule_like_question,
     scenario_requirement_remaining,
     should_prefer_scenario_or_clarification,
-    would_violate_balancing,
 )
 
 
@@ -32,40 +29,6 @@ def _seed(
 
 
 class SeedBalanceTests(unittest.TestCase):
-    def test_schedule_cap_defaults_to_20_percent(self) -> None:
-        topics = [
-            {
-                "name": "Late work",
-                "importance": "medium",
-                "suggestedExampleCount": 2,
-                "scheduleHeavy": True,
-            },
-            {
-                "name": "Projects",
-                "importance": "high",
-                "suggestedExampleCount": 8,
-                "scheduleHeavy": False,
-            },
-        ]
-        self.assertEqual(compute_schedule_cap(10, topics), 2)
-
-    def test_schedule_cap_allows_30_percent_for_major_schedule_syllabi(self) -> None:
-        topics = [
-            {
-                "name": "Weekly schedule",
-                "importance": "high",
-                "suggestedExampleCount": 4,
-                "scheduleHeavy": True,
-            },
-            {
-                "name": "Assignments",
-                "importance": "medium",
-                "suggestedExampleCount": 6,
-                "scheduleHeavy": False,
-            },
-        ]
-        self.assertEqual(compute_schedule_cap(10, topics), 3)
-
     def test_schedule_classification_ignores_tool_mentions_alone(self) -> None:
         self.assertFalse(
             is_schedule_like_question(
@@ -85,51 +48,6 @@ class SeedBalanceTests(unittest.TestCase):
                 category="Exam schedule",
             )
         )
-
-    def test_topic_cap_enforcement(self) -> None:
-        accepted = [
-            _seed("Q1?", category="Projects", question_type="direct"),
-            _seed("Q2?", category="Projects", question_type="direct"),
-        ]
-        result = would_violate_balancing(
-            candidate=_seed("Q3?", category="Projects", question_type="clarification"),
-            accepted_seeds=accepted,
-            target_count=10,
-            planner_topics=[],
-        )
-        self.assertEqual(result, "topic_cap")
-        self.assertEqual(compute_topic_cap(10), 2)
-
-    def test_schedule_cap_enforcement(self) -> None:
-        planner_topics = [
-            {
-                "name": "Schedule",
-                "importance": "medium",
-                "suggestedExampleCount": 2,
-                "scheduleHeavy": True,
-            },
-            {
-                "name": "Policies",
-                "importance": "high",
-                "suggestedExampleCount": 8,
-                "scheduleHeavy": False,
-            },
-        ]
-        accepted = [
-            _seed("When is the first exam?", category="Schedule", question_type="direct"),
-            _seed("What time are office hours?", category="Schedule", question_type="direct"),
-        ]
-        result = would_violate_balancing(
-            candidate=_seed(
-                "What is the deadline for project 1?",
-                category="Schedule",
-                question_type="clarification",
-            ),
-            accepted_seeds=accepted,
-            target_count=10,
-            planner_topics=planner_topics,
-        )
-        self.assertEqual(result, "schedule_cap")
 
     def test_scenario_minimum_preference(self) -> None:
         accepted = [

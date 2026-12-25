@@ -1,4 +1,4 @@
-import { Navigate, Outlet, useParams } from 'react-router-dom';
+import { Outlet, useParams } from 'react-router-dom';
 import { AdminPreviewProvider } from '../context/AdminPreviewContext';
 import { CourseProvider } from '../context/CourseContext';
 import { isValidCourseId } from '../lib/courseId';
@@ -47,9 +47,4 @@ export function CourseRoute({ adminPreview = false }: CourseRouteProps = {}) {
       )}
     </CourseProvider>
   );
-}
-
-/** Redirect /course/:courseId → /course/:courseId/home (relative). */
-export function CourseIndexRedirect() {
-  return <Navigate to="home" replace />;
 }

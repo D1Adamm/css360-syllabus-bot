@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPROACHES, approachDescription, approachLabel } from './approaches';
+import { APPROACHES, approachLabel } from './approaches';
 import { MODEL_KEYS } from '../../utils/evaluationUtils';
 
 /**
@@ -43,8 +43,5 @@ describe('approach copy', () => {
 
   it('looks up a label and a description by key', () => {
     expect(approachLabel('fineTunedRag')).toBe('Fine-Tuned + RAG');
-    expect(approachDescription('rag')).toBe(
-      'Base model with retrieved syllabus context',
-    );
   });
 });

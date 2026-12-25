@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { ComparisonRecord, EvaluationRecord } from '../types';
 import {
   extractRecentComments,
-  getRecentEvaluations,
   groupByQuestion,
   isEvaluationRecord,
   tallyCriterion,
@@ -97,15 +96,6 @@ describe('evaluation record compatibility', () => {
     const comments = extractRecentComments([legacyRecord, liveRecord], comparisons);
 
     expect(comments.map((item) => item.question)).toEqual([
-      'Can I email about my grade?',
-      'What is the late policy?',
-    ]);
-  });
-
-  it('shows readable question text in recent evaluations for both shapes', () => {
-    const recent = getRecentEvaluations([legacyRecord, liveRecord], comparisons);
-
-    expect(recent.map((item) => item.question)).toEqual([
       'Can I email about my grade?',
       'What is the late policy?',
     ]);
@@ -234,10 +224,4 @@ describe('simplified evaluation records', () => {
     ]);
   });
 
-  it('lists a new record in recent evaluations with both criteria it carries', () => {
-    const recent = getRecentEvaluations([simplifiedRecord], comparisons);
-
-    expect(recent[0].preferredModel).toBe('Fine-Tuned + RAG');
-    expect(recent[0].mostAccurate).toBe('Fine-Tuned');
-  });
 });

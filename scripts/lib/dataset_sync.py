@@ -35,7 +35,6 @@ with nothing in any log to say why.
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import shutil
 from dataclasses import dataclass, field
@@ -347,29 +346,3 @@ def sync_run_dataset(
         validation_count=counts["validation_count"],
         dataset_sha256=expected_digest,
     )
-
-
-def read_manifest_checksums(export_dir: Path) -> Dict[str, str]:
-    """The `checksums` block a prepared manifest carries, or an empty mapping.
-
-    Manifests written before checksums existed simply do not have the key. That
-    is not an error: the descriptor is the authority during transfer, and this
-    is for reporting what the dataset says about itself afterwards.
-    """
-    path = export_dir / MANIFEST_FILENAME
-    if not path.is_file():
-        return {}
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    if not isinstance(payload, dict):
-        return {}
-    checksums = payload.get("checksums")
-    if not isinstance(checksums, dict):
-        return {}
-    return {
-        str(name): str(digest)
-        for name, digest in checksums.items()
-        if isinstance(digest, str)
-    }

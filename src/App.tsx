@@ -19,7 +19,6 @@ import { AppShell } from './shell/AppShell';
 
 import { ForbiddenPage } from './pages/ForbiddenPage';
 import { NotFoundPage } from './pages/NotFoundPage';
-import { StyleguidePage } from './pages/StyleguidePage';
 
 import { AcceptInvitePage } from './pages/auth/AcceptInvitePage';
 import { JoinPage } from './pages/auth/JoinPage';
@@ -62,9 +61,6 @@ import { AdminTrainingPage } from './pages/admin/AdminTrainingPage';
 export function AppRoutes() {
   return (
     <Routes>
-      {/* Design-system review page, outside the app shell. Development only. */}
-      <Route path="/styleguide" element={<StyleguidePage />} />
-
       <Route element={<AppShell />}>
         <Route path="/" element={<RoleLanding />} />
 

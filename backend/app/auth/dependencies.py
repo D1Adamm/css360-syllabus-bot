@@ -318,10 +318,3 @@ def authorize_course_access(principal: Principal, course_id: str) -> None:
         raise HTTPException(status_code=401, detail=JOIN_DETAIL)
     if not principal.can_access_course(course_id):
         raise HTTPException(status_code=403, detail=FORBIDDEN_DETAIL)
-
-
-def authorize_course_staff(principal: Principal, course_id: str) -> None:
-    if not principal.is_staff:
-        raise HTTPException(status_code=401, detail=SIGN_IN_DETAIL)
-    if not principal.can_staff_course(course_id):
-        raise HTTPException(status_code=403, detail=FORBIDDEN_DETAIL)

@@ -64,35 +64,10 @@ export async function createSeedExample(
   });
 }
 
-export async function updateSeedExample(
-  courseId: string,
-  exampleId: string,
-  updates: Partial<SeedExample>,
-): Promise<void> {
-  assertValidCourseId(courseId);
-  await dbApi.updateSeed(courseId, exampleId, updates);
-}
-
 export async function deleteSeedExample(
   courseId: string,
   exampleId: string,
 ): Promise<void> {
   assertValidCourseId(courseId);
   await dbApi.deleteSeed(courseId, exampleId);
-}
-
-export async function deleteAllSeedExamples(
-  courseId: string,
-  seeds: SeedExample[],
-): Promise<void> {
-  await Promise.all(seeds.map((seed) => deleteSeedExample(courseId, seed.id)));
-}
-
-/** Delete only student-created seeds (origin "user"). */
-export async function deleteAllUserSeedExamples(
-  courseId: string,
-  seeds: SeedExample[],
-): Promise<void> {
-  const userSeeds = seeds.filter((seed) => seed.origin === 'user');
-  await deleteAllSeedExamples(courseId, userSeeds);
 }

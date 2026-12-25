@@ -19,12 +19,10 @@ const dbApiMock = vi.hoisted(() => ({
   updateCourse: vi.fn(),
   listSeeds: vi.fn(),
   createSeed: vi.fn(),
-  updateSeed: vi.fn(),
   deleteSeed: vi.fn(),
   listEvaluations: vi.fn(),
   createEvaluation: vi.fn(),
   deleteEvaluation: vi.fn(),
-  deleteAllEvaluations: vi.fn(),
 }));
 
 vi.mock('./dbApi', () => dbApiMock);
@@ -41,7 +39,6 @@ import {
 } from './coursesDb';
 import {
   createEvaluation,
-  deleteAllEvaluations,
   deleteEvaluation,
   subscribeToEvaluations,
 } from './evaluationsDb';
@@ -49,7 +46,6 @@ import {
   createSeedExample,
   deleteSeedExample,
   subscribeToSeedExamples,
-  updateSeedExample,
 } from './seedExamplesDb';
 
 const COURSE_A = 'css-360-winter-2026-a7rp';
@@ -253,13 +249,9 @@ describe('seed examples through the API', () => {
     expect(received[0]?.[0]?.id).toBe('seed-1');
   });
 
-  it('updates and deletes a seed by course and id together', async () => {
-    await updateSeedExample(COURSE_A, 'seed-1', { category: 'grading' });
+  it('deletes a seed by course and id together', async () => {
     await deleteSeedExample(COURSE_A, 'seed-1');
 
-    expect(dbApiMock.updateSeed).toHaveBeenCalledWith(COURSE_A, 'seed-1', {
-      category: 'grading',
-    });
     expect(dbApiMock.deleteSeed).toHaveBeenCalledWith(COURSE_A, 'seed-1');
   });
 
@@ -315,12 +307,5 @@ describe('evaluations through the API', () => {
     await deleteEvaluation(COURSE_A, 'eval-1');
 
     expect(dbApiMock.deleteEvaluation).toHaveBeenCalledWith(COURSE_A, 'eval-1');
-  });
-
-  it('clears a course in one request rather than one per record', async () => {
-    await deleteAllEvaluations(COURSE_A, [evaluation, evaluation]);
-
-    expect(dbApiMock.deleteAllEvaluations).toHaveBeenCalledTimes(1);
-    expect(dbApiMock.deleteAllEvaluations).toHaveBeenCalledWith(COURSE_A);
   });
 });

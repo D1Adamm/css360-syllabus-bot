@@ -31,8 +31,6 @@ REQUEST_COLUMNS = """
     current_run_id
 """
 
-REQUEST_STATUSES = ("requested", "preparing", "training", "ready", "failed")
-
 # Only these block a second request. `ready` and `failed` are terminal — a
 # failed request must not lock a course out forever.
 ACTIVE_STATUSES = ("requested", "preparing", "training")
@@ -97,10 +95,6 @@ def get_model_request(conn: Any, course_id: str) -> dict[str, Any] | None:
         )
         row = cursor.fetchone()
     return map_model_request(row) if row else None
-
-
-def is_active(request: Mapping[str, Any] | None) -> bool:
-    return request is not None and request.get("status") in ACTIVE_STATUSES
 
 
 def lock_model_request(conn: Any, course_id: str) -> dict[str, Any] | None:

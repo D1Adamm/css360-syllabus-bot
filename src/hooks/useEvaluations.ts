@@ -3,7 +3,6 @@ import { useAdminPreview } from '../context/AdminPreviewContext';
 import { useCourseId } from '../context/CourseContext';
 import {
   createEvaluation,
-  deleteAllEvaluations,
   deleteEvaluation,
   previewEvaluation,
   subscribeToEvaluations,
@@ -18,7 +17,6 @@ interface UseEvaluationsResult {
   saveError: string | null;
   addEvaluation: (evaluation: EvaluationRecord) => Promise<EvaluationRecord>;
   deleteEvaluation: (id: string) => Promise<void>;
-  deleteAllEvaluations: () => Promise<void>;
   clearSaveError: () => void;
 }
 
@@ -95,21 +93,6 @@ export function useEvaluations(): UseEvaluationsResult {
     [courseId],
   );
 
-  const deleteAllEvaluationsFromDb = useCallback(async () => {
-    setSaveError(null);
-
-    try {
-      await deleteAllEvaluations(courseId, evaluations);
-    } catch (caughtError) {
-      const message =
-        caughtError instanceof Error
-          ? caughtError.message
-          : 'Could not delete all evaluations.';
-      setSaveError(message);
-      throw caughtError;
-    }
-  }, [courseId, evaluations]);
-
   const clearSaveError = useCallback(() => {
     setSaveError(null);
   }, []);
@@ -122,7 +105,6 @@ export function useEvaluations(): UseEvaluationsResult {
     saveError,
     addEvaluation,
     deleteEvaluation: deleteEvaluationById,
-    deleteAllEvaluations: deleteAllEvaluationsFromDb,
     clearSaveError,
   };
 }

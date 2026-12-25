@@ -35,12 +35,6 @@ class TokenTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertFalse(tokens.is_plausible_token(value))
 
-    def test_hashes_match_is_a_comparison(self) -> None:
-        digest = tokens.hash_token("t")
-        self.assertTrue(tokens.hashes_match(digest, digest))
-        self.assertFalse(tokens.hashes_match(digest, digest[::-1]))
-
-
 class PasswordTests(unittest.TestCase):
     def test_round_trip(self) -> None:
         stored = passwords.hash_password("correct horse battery")
@@ -111,10 +105,6 @@ class ClassroomCodeTests(unittest.TestCase):
             with self.subTest(raw=raw):
                 self.assertIsNone(codes.normalize_code(raw))
 
-    def test_is_code(self) -> None:
-        self.assertTrue(codes.is_code("7K4P9X"))
-        self.assertFalse(codes.is_code("7k4p9x"))
-
 
 def professor(*course_ids: str) -> Principal:
     return Principal(
@@ -154,7 +144,6 @@ class PrincipalTests(unittest.TestCase):
 
     def test_professor_is_limited_to_memberships(self) -> None:
         prof = professor(COURSE_A)
-        self.assertTrue(prof.is_professor)
         self.assertFalse(prof.is_admin)
         self.assertTrue(prof.can_staff_course(COURSE_A))
         self.assertFalse(prof.can_staff_course(COURSE_B))

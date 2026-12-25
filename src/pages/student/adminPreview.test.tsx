@@ -32,7 +32,6 @@ vi.mock('../../lib/evaluationsDb', () => ({
   previewEvaluation: evaluationsDb.previewEvaluation,
   subscribeToEvaluations: evaluationsDb.subscribeToEvaluations,
   deleteEvaluation: vi.fn(),
-  deleteAllEvaluations: vi.fn(),
 }));
 
 const api = vi.hoisted(() => ({
@@ -56,11 +55,8 @@ vi.mock('../../hooks/useSeedExamples', () => ({
     loading: false,
     error: null,
     saving: false,
-    saveError: null,
     addSeed: addSeedMock,
     deleteSeed: vi.fn(),
-    deleteAllSeeds: vi.fn(),
-    clearSaveError: vi.fn(),
   }),
 }));
 

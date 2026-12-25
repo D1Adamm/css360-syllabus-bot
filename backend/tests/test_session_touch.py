@@ -54,7 +54,6 @@ class BackgroundTouchTests(unittest.TestCase):
         for minute in range(1, 40):
             toucher.note(SESSION, "sess-1", NOW + timedelta(minutes=minute))
             toucher.note(PARTICIPANT, "part-1", NOW + timedelta(minutes=minute))
-        self.assertEqual(toucher.pending_count(), 2)
         release.set()
         self.assertTrue(toucher.wait_idle())
         self.assertEqual(len(batches), 2)

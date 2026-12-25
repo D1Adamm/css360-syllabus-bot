@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { useCourseId } from '../context/CourseContext';
 import {
   createSeedExample,
-  deleteAllUserSeedExamples,
   deleteSeedExample,
   subscribeToSeedExamples,
 } from '../lib/seedExamplesDb';
@@ -13,11 +12,8 @@ interface UseSeedExamplesResult {
   loading: boolean;
   error: string | null;
   saving: boolean;
-  saveError: string | null;
   addSeed: (seed: SeedExample) => Promise<void>;
   deleteSeed: (id: string) => Promise<void>;
-  deleteAllSeeds: () => Promise<void>;
-  clearSaveError: () => void;
 }
 
 /** Course-scoped seed examples from the `seed_examples` table. */
@@ -27,7 +23,6 @@ export function useSeedExamples(): UseSeedExamplesResult {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     setLoading(true);
@@ -50,20 +45,12 @@ export function useSeedExamples(): UseSeedExamplesResult {
     return unsubscribe;
   }, [courseId]);
 
+  // A failure is thrown to the page, which knows what it was doing.
   const addSeed = useCallback(
     async (seed: SeedExample) => {
       setSaving(true);
-      setSaveError(null);
-
       try {
         await createSeedExample(courseId, seed);
-      } catch (caughtError) {
-        const message =
-          caughtError instanceof Error
-            ? caughtError.message
-            : 'Could not save the example.';
-        setSaveError(message);
-        throw caughtError;
       } finally {
         setSaving(false);
       }
@@ -71,52 +58,14 @@ export function useSeedExamples(): UseSeedExamplesResult {
     [courseId],
   );
 
-  const deleteSeed = useCallback(
-    async (id: string) => {
-      setSaveError(null);
-
-      try {
-        await deleteSeedExample(courseId, id);
-      } catch (caughtError) {
-        const message =
-          caughtError instanceof Error
-            ? caughtError.message
-            : 'Could not delete the example.';
-        setSaveError(message);
-        throw caughtError;
-      }
-    },
-    [courseId],
-  );
-
-  const deleteAllSeeds = useCallback(async () => {
-    setSaveError(null);
-
-    try {
-      await deleteAllUserSeedExamples(courseId, seeds);
-    } catch (caughtError) {
-      const message =
-        caughtError instanceof Error
-          ? caughtError.message
-          : 'Could not delete all examples.';
-      setSaveError(message);
-      throw caughtError;
-    }
-  }, [courseId, seeds]);
-
-  const clearSaveError = useCallback(() => {
-    setSaveError(null);
-  }, []);
+  const deleteSeed = useCallback((id: string) => deleteSeedExample(courseId, id), [courseId]);
 
   return {
     seeds,
     loading,
     error,
     saving,
-    saveError,
     addSeed,
     deleteSeed,
-    deleteAllSeeds,
-    clearSaveError,
   };
 }

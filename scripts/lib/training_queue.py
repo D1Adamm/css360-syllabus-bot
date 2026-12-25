@@ -447,11 +447,6 @@ class TrainingRun:
     claim: Optional[dict[str, str]] = None
     raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
-    @property
-    def is_terminal(self) -> bool:
-        return self.state in TERMINAL_RUN_STATES
-
-
 def _as_count(raw: Any) -> int:
     try:
         value = int(raw)
@@ -598,14 +593,6 @@ def is_claimable(run: TrainingRun, now: datetime) -> bool:
         return lease_expired(run, now)
     # submitted / training belong to a job that exists; terminal states are done.
     return False
-
-
-def select_next_run(runs: list[TrainingRun], now: datetime) -> Optional[TrainingRun]:
-    """Oldest claimable run first, so nothing waits behind newer work."""
-    claimable = [run for run in runs if is_claimable(run, now)]
-    if not claimable:
-        return None
-    return min(claimable, key=lambda run: run.enqueued_at)
 
 
 # --------------------------------------------------------------------------- #
@@ -805,27 +792,6 @@ class TrainingQueue:
         if refused is None:
             raise TrainingQueueError("The refused run could not be read back.")
         return refused
-
-    def record_training_failure(
-        self,
-        course_id: str,
-        run: TrainingRun,
-        *,
-        error: str,
-    ) -> TrainingRun:
-        """Training itself failed: terminal for the run and for the request.
-
-        Distinct from a submission failure. A job existed and produced no model,
-        so there is nothing to retry automatically and the professor does need
-        to be told.
-        """
-        payload = self.client.post(
-            self._run_path(course_id, run.run_id, "failed"), {"error": error}
-        )
-        failed = parse_run_record(payload)
-        if failed is None:
-            raise TrainingQueueError("The failed run could not be read back.")
-        return failed
 
     # ---------------------------------------------------------------- #
     # Prepared dataset

@@ -106,32 +106,6 @@ class FineTunedHealthResponse(BaseModel):
     model_config = {"populate_by_name": True}
 
 
-class RagRetrieveRequest(BaseModel):
-    question: str = Field(..., min_length=1, max_length=QUESTION_MAX_LENGTH, description="Student question for syllabus retrieval")
-    top_k: int = Field(
-        default=4,
-        alias="topK",
-        ge=1,
-        le=20,
-        description="Number of syllabus chunks to return",
-    )
-    debug: bool = Field(
-        default=False,
-        description="Include retrieval ranking debug metadata for development",
-    )
-
-
-class RagRetrieveDebugRanking(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    chunk_id: str = Field(alias="chunkId")
-    section: str
-    base_score: float = Field(alias="baseScore")
-    score_adjustment: float = Field(alias="scoreAdjustment")
-    score: float
-    selected: bool
-
-
 class RagRetrieveResult(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -139,17 +113,6 @@ class RagRetrieveResult(BaseModel):
     section: str
     text: str
     score: float
-
-
-class RagRetrieveResponse(BaseModel):
-    embedding_model: str = Field(alias="embeddingModel")
-    results: list[RagRetrieveResult]
-    debug_rankings: list[RagRetrieveDebugRanking] | None = Field(
-        default=None,
-        alias="debugRankings",
-    )
-
-    model_config = {"populate_by_name": True}
 
 
 class RagGenerateRequest(BaseModel):
@@ -401,23 +364,6 @@ class CourseChunksResponse(BaseModel):
     document_title: str | None = Field(default=None, alias="documentTitle")
 
 
-class SeedGenerateRequest(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    chunk_id: str = Field(
-        ...,
-        alias="chunkId",
-        min_length=1,
-        description="Id of the stored syllabus chunk used as seed context",
-    )
-    count: int = Field(
-        default=3,
-        ge=1,
-        le=5,
-        description="Number of seed examples to generate (default 3, max 5)",
-    )
-
-
 class GeneratedSeedExample(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -485,16 +431,6 @@ class SeedValidationResult(BaseModel):
     )
 
 
-class SeedGenerateResponse(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    course_id: str = Field(alias="courseId")
-    chunk_id: str = Field(alias="chunkId")
-    model: str
-    count: int
-    seeds: list[GeneratedSeedExample]
-
-
 class StarterSeedGenerateRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -525,32 +461,6 @@ class StarterSeedGenerateRequest(BaseModel):
         description=(
             "When true, read the stored seeds first and generate only "
             "enough new seeds to reach targetCount. Existing seeds are preserved."
-        ),
-    )
-
-
-class StarterSeedTopUpRequest(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    target_count: int = Field(
-        default=50,
-        alias="targetCount",
-        ge=1,
-        le=50,
-        description="Desired total saved seeds after top-up (default 50).",
-    )
-    save: bool = Field(
-        default=True,
-        description=(
-            "When true (default), persist only newly accepted seeds. "
-            "Existing seeds are never deleted."
-        ),
-    )
-    force_refresh: bool = Field(
-        default=False,
-        alias="forceRefresh",
-        description=(
-            "When true, rebuild the fact inventory instead of reusing a valid cache."
         ),
     )
 
@@ -926,130 +836,6 @@ class FactInventoryResponse(BaseModel):
         alias="countsBySeries", default_factory=dict
     )
     facts: list[FactInventoryItem]
-
-
-class FactAllocationRequest(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    target_count: int = Field(alias="targetCount", default=50, ge=1, le=200)
-    force_refresh: bool = Field(
-        default=False,
-        alias="forceRefresh",
-        description="When true, rebuild the fact inventory instead of using cache.",
-    )
-
-
-class FactAllocationItem(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    fact_id: str = Field(alias="factId")
-    slot_count: int = Field(alias="slotCount", ge=0)
-    desired_slots: int = Field(alias="desiredSlots", ge=0)
-    ranking_score: float = Field(alias="rankingScore", ge=0.0, le=1.0)
-    suggested_styles: list[str] = Field(alias="suggestedStyles", default_factory=list)
-    reasons: list[str] = Field(default_factory=list)
-    cap_reasons: list[str] = Field(alias="capReasons", default_factory=list)
-
-
-class FactAllocationSkippedFact(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    fact_id: str = Field(alias="factId")
-    desired_slots: int = Field(alias="desiredSlots", ge=0)
-    ranking_score: float = Field(alias="rankingScore", ge=0.0, le=1.0)
-    reasons: list[str] = Field(default_factory=list)
-
-
-class FactAllocationCappedFact(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    fact_id: str = Field(alias="factId")
-    desired_slots: int = Field(alias="desiredSlots", ge=0)
-    slot_count: int = Field(alias="slotCount", ge=0)
-    cap_reasons: list[str] = Field(alias="capReasons", default_factory=list)
-
-
-class FactAllocationSummary(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    target_count: int = Field(alias="targetCount")
-    allocated_slots: int = Field(alias="allocatedSlots")
-    by_scope: dict[str, int] = Field(alias="byScope", default_factory=dict)
-    by_kind: dict[str, int] = Field(alias="byKind", default_factory=dict)
-    by_series: dict[str, int] = Field(alias="bySeries", default_factory=dict)
-    skipped_facts: list[FactAllocationSkippedFact] = Field(
-        alias="skippedFacts", default_factory=list
-    )
-    capped_facts: list[FactAllocationCappedFact] = Field(
-        alias="cappedFacts", default_factory=list
-    )
-    caps: dict[str, Any] = Field(default_factory=dict)
-    course_wide_allocated: int = Field(alias="courseWideAllocated", default=0)
-    course_wide_reserve: int = Field(alias="courseWideReserve", default=0)
-
-
-class FactAllocationRankingItem(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    fact_id: str = Field(alias="factId")
-    ranking_score: float = Field(alias="rankingScore", ge=0.0, le=1.0)
-    desired_slots: int = Field(alias="desiredSlots", ge=0)
-    slot_count: int = Field(alias="slotCount", ge=0)
-    importance: str | None = None
-    usefulness_score: float | None = Field(alias="usefulnessScore", default=None)
-    student_ask_likelihood: float | None = Field(
-        alias="studentAskLikelihood", default=None
-    )
-    complexity: int | None = None
-    kind: str | None = None
-    scope: str | None = None
-    series_key: str | None = Field(alias="seriesKey", default=None)
-    source_chunk_ids: list[str] = Field(alias="sourceChunkIds", default_factory=list)
-    reasons: list[str] = Field(default_factory=list)
-    cap_reasons: list[str] = Field(alias="capReasons", default_factory=list)
-
-
-class FactAllocationResponse(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    course_id: str = Field(alias="courseId")
-    model: str
-    fact_count: int = Field(alias="factCount")
-    dropped_count: int = Field(alias="droppedCount", default=0)
-    duplicates_removed: int = Field(alias="duplicatesRemoved", default=0)
-    fallback_used: bool = Field(alias="fallbackUsed", default=False)
-    facts: list[FactInventoryItem]
-    allocations: list[FactAllocationItem]
-    summary: FactAllocationSummary
-    ranking: list[FactAllocationRankingItem] = Field(default_factory=list)
-
-
-
-class TrainingLaunchCapabilityResponse(BaseModel):
-    """Whether this backend can submit a training job at all."""
-
-    model_config = ConfigDict(populate_by_name=True)
-
-    enabled: bool
-    reason: str = ""
-
-
-class TrainingLaunchRequest(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    # `smoke` is the cheap sanity run; `full` is the real training job.
-    mode: str = "full"
-
-
-class TrainingLaunchResponse(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    course_id: str = Field(alias="courseId")
-    job_id: str = Field(alias="jobId")
-    mode: str
-    submitted_at: str = Field(alias="submittedAt")
-    train_count: int = Field(alias="trainCount")
-    validation_count: int = Field(alias="validationCount")
 
 
 class EnqueueTrainingRunRequest(BaseModel):

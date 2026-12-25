@@ -17,7 +17,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from app import db_courses, db_model_requests, db_training_runs
+from app import db_courses, db_model_requests
 from app.auth.dependencies import current_principal
 from app.auth.principal import Participant, Principal
 from app.provenance_privacy import PUBLIC_CLAIM_OWNER
@@ -250,56 +250,6 @@ class CourseRouteTests(DbRouteTestCase):
         self.assertEqual(response.status_code, 404)
 
 
-class StarterGenerationRouteTests(DbRouteTestCase):
-    def test_reads_starter_state(self) -> None:
-        self.patch_repo(
-            "db_courses.get_starter_seed_generation",
-            return_value={"status": "partial", "targetCount": 50},
-        )
-        response = self.client.get(
-            f"/api/db/courses/{COURSE}/starter-seed-generation"
-        )
-
-        self.assertEqual(response.status_code, 200)
-        body = response.json()
-        self.assertEqual(body["courseId"], COURSE)
-        self.assertEqual(body["starterSeedGeneration"]["status"], "partial")
-
-    def test_absent_state_reads_as_null_not_404(self) -> None:
-        """A course that never ran generation has no record; that is not an error."""
-        self.patch_repo(
-            "db_courses.get_starter_seed_generation", return_value=None
-        )
-        response = self.client.get(
-            f"/api/db/courses/{COURSE}/starter-seed-generation"
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertIsNone(response.json()["starterSeedGeneration"])
-
-    def test_patch_merges_only_supplied_fields(self) -> None:
-        self.patch_repo("db_courses.course_exists", return_value=True)
-        upsert = self.patch_repo(
-            "db_courses.upsert_starter_seed_generation",
-            return_value={"status": "generating"},
-        )
-        response = self.client.patch(
-            f"/api/db/courses/{COURSE}/starter-seed-generation",
-            json={"status": "generating"},
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(upsert.call_args.args[2], {"status": "generating"})
-
-    def test_patch_for_a_missing_course_is_404(self) -> None:
-        self.patch_repo("db_courses.course_exists", return_value=False)
-        response = self.client.patch(
-            f"/api/db/courses/{COURSE}/starter-seed-generation",
-            json={"status": "generating"},
-        )
-        self.assertEqual(response.status_code, 404)
-
-
 class SeedRouteTests(DbRouteTestCase):
     def test_list_returns_seeds_and_review_counts(self) -> None:
         self.patch_repo("db_seeds.list_seeds", return_value=[SEED])
@@ -325,11 +275,6 @@ class SeedRouteTests(DbRouteTestCase):
         self.assertEqual(seed["response"], seed["answer"])
         self.assertEqual(seed["sourceChunkIds"], ["chunk-092"])
         self.assertEqual(seed["validation"]["score"], 0.92)
-
-    def test_missing_seed_is_404(self) -> None:
-        self.patch_repo("db_seeds.get_seed", return_value=None)
-        response = self.client.get(f"/api/db/courses/{COURSE}/seeds/nope")
-        self.assertEqual(response.status_code, 404)
 
     def test_create_seed_requires_the_course_to_exist(self) -> None:
         self.patch_repo("db_courses.course_exists", return_value=False)
@@ -362,52 +307,6 @@ class SeedRouteTests(DbRouteTestCase):
             f"/api/db/courses/{COURSE}/seeds", json={"category": "grading"}
         )
         self.assertEqual(response.status_code, 422)
-
-    def test_review_rejects_an_unknown_status_before_querying(self) -> None:
-        review = self.patch_repo("db_seeds.review_seed")
-        response = self.client.post(
-            f"/api/db/courses/{COURSE}/seeds/-Oseed001/review",
-            json={"reviewStatus": "banished"},
-        )
-
-        self.assertEqual(response.status_code, 422)
-        review.assert_not_called()
-
-    def test_review_passes_edits_through(self) -> None:
-        review = self.patch_repo(
-            "db_seeds.review_seed",
-            return_value={**SEED, "reviewStatus": "approved", "wasEdited": True},
-        )
-        # The test client is the default administrator, whose decisions on a
-        # course are audited (see test_seed_review_audit.py for the rule).
-        audit = self.patch_repo("db_admin_actions.record_action")
-        response = self.client.post(
-            f"/api/db/courses/{COURSE}/seeds/-Oseed001/review",
-            json={
-                "reviewStatus": "approved",
-                "question": "Edited?",
-                "answer": "Edited.",
-                "reviewNotes": "Tightened.",
-            },
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(review.call_args.kwargs["question"], "Edited?")
-        self.assertEqual(review.call_args.kwargs["review_notes"], "Tightened.")
-        self.assertTrue(response.json()["seed"]["wasEdited"])
-        self.assertEqual(audit.call_args.kwargs["action"], "seed.review")
-        self.assertEqual(audit.call_args.kwargs["target_id"], "-Oseed001")
-
-    def test_review_of_a_missing_seed_is_404(self) -> None:
-        self.patch_repo("db_seeds.review_seed", return_value=None)
-        audit = self.patch_repo("db_admin_actions.record_action")
-        response = self.client.post(
-            f"/api/db/courses/{COURSE}/seeds/nope/review",
-            json={"reviewStatus": "approved"},
-        )
-        self.assertEqual(response.status_code, 404)
-        # Nothing was reviewed, so nothing is audited.
-        audit.assert_not_called()
 
     def test_delete_passes_both_keys_and_returns_a_count(self) -> None:
         delete = self.patch_repo("db_seeds.delete_seed", return_value=True)
@@ -688,114 +587,6 @@ class TrainingRunRouteTests(DbRouteTestCase):
         self.assertEqual(run["jobId"], "123456")
         self.assertEqual(run["attempt"], 1)
 
-    def test_get_one_run(self) -> None:
-        self.patch_repo(
-            "db_training_runs.get_training_run", return_value=TRAINING_RUN
-        )
-        response = self.client.get(f"/api/db/courses/{COURSE}/training-runs/run-1")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["datasetRef"], TRAINING_RUN["datasetRef"])
-
-    def test_missing_run_is_404(self) -> None:
-        self.patch_repo("db_training_runs.get_training_run", return_value=None)
-        response = self.client.get(f"/api/db/courses/{COURSE}/training-runs/nope")
-        self.assertEqual(response.status_code, 404)
-
-    PREPARED = {
-        "datasetRef": f"exports/{COURSE}",
-        "trainExamples": 48,
-        "validationExamples": 6,
-        "datasetSha256": "d" * 64,
-    }
-    ENQUEUE_BODY = {
-        "mode": "full",
-        "datasetRef": f"exports/{COURSE}",
-        "trainExamples": 48,
-        "validationExamples": 6,
-    }
-
-    def test_enqueue_returns_201_and_pins_the_prepared_dataset(self) -> None:
-        self.patch_repo("db_courses.course_exists", return_value=True)
-        self.patch_pinning( return_value=dict(self.PREPARED))
-        enqueue = self.patch_repo(
-            "db_training_runs.enqueue_training_run",
-            return_value={**TRAINING_RUN, "state": "queued", "datasetSha256": "d" * 64},
-        )
-        response = self.client.post(
-            f"/api/db/courses/{COURSE}/training-runs", json=self.ENQUEUE_BODY
-        )
-
-        self.assertEqual(response.status_code, 201, response.text)
-        self.assertEqual(response.json()["state"], "queued")
-        self.assertEqual(response.json()["datasetSha256"], "d" * 64)
-        # The digest of the files on disk right now travels onto the run.
-        self.assertEqual(enqueue.call_args.kwargs["dataset_sha256"], "d" * 64)
-
-    def test_enqueue_without_prepared_data_is_409(self) -> None:
-        from app.dataset_artifacts import DatasetArtifactError
-
-        self.patch_repo("db_courses.course_exists", return_value=True)
-        self.patch_pinning( side_effect=DatasetArtifactError("No prepared training data.")
-        )
-        enqueue = self.patch_repo("db_training_runs.enqueue_training_run")
-        response = self.client.post(
-            f"/api/db/courses/{COURSE}/training-runs", json=self.ENQUEUE_BODY
-        )
-
-        self.assertEqual(response.status_code, 409)
-        self.assertEqual(response.json()["detail"]["code"], "dataset_not_prepared")
-        enqueue.assert_not_called()
-
-    def test_enqueue_with_stale_counts_is_409(self) -> None:
-        """Audit B10: the request remembers a split the files no longer are."""
-        self.patch_repo("db_courses.course_exists", return_value=True)
-        self.patch_pinning(
-            return_value={**self.PREPARED, "trainExamples": 50, "validationExamples": 7},
-        )
-        enqueue = self.patch_repo("db_training_runs.enqueue_training_run")
-        response = self.client.post(
-            f"/api/db/courses/{COURSE}/training-runs", json=self.ENQUEUE_BODY
-        )
-
-        self.assertEqual(response.status_code, 409)
-        self.assertEqual(response.json()["detail"]["code"], "dataset_changed")
-        enqueue.assert_not_called()
-
-    def test_enqueue_for_another_courses_export_is_422(self) -> None:
-        self.patch_repo("db_courses.course_exists", return_value=True)
-        self.patch_pinning( return_value=dict(self.PREPARED))
-        response = self.client.post(
-            f"/api/db/courses/{COURSE}/training-runs",
-            json={**self.ENQUEUE_BODY, "datasetRef": "exports/x"},
-        )
-        self.assertEqual(response.status_code, 422)
-
-    def test_a_second_active_run_is_409(self) -> None:
-        self.patch_repo("db_courses.course_exists", return_value=True)
-        self.patch_pinning( return_value=dict(self.PREPARED))
-        self.patch_repo(
-            "db_training_runs.enqueue_training_run",
-            side_effect=db_training_runs.ActiveTrainingRunError("active"),
-        )
-        response = self.client.post(
-            f"/api/db/courses/{COURSE}/training-runs", json=self.ENQUEUE_BODY
-        )
-        self.assertEqual(response.status_code, 409)
-
-    def test_an_unknown_mode_is_422(self) -> None:
-        self.patch_repo("db_courses.course_exists", return_value=True)
-        self.patch_pinning( return_value=dict(self.PREPARED))
-        self.patch_repo(
-            "db_training_runs.enqueue_training_run",
-            side_effect=ValueError("Unknown training mode: 'turbo'"),
-        )
-        response = self.client.post(
-            f"/api/db/courses/{COURSE}/training-runs",
-            json={**self.ENQUEUE_BODY, "mode": "turbo"},
-        )
-        self.assertEqual(response.status_code, 422)
-
     def test_clear_claim_becomes_an_explicit_null_claim(self) -> None:
         """`clearClaim` releases a lease; omitting the claim leaves it alone."""
         update = self.patch_repo(
@@ -888,7 +679,7 @@ class RouteCompositionTests(unittest.TestCase):
             self.assertTrue(path.startswith("/api/db/"), path)
 
     def test_health_is_unaffected(self) -> None:
-        response = self.client.get("/health")
+        response = self.client.get("/api/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "ok")
 

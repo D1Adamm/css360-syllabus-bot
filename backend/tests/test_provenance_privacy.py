@@ -419,23 +419,6 @@ class PublicTrainingRunEndpointTests(unittest.TestCase):
         self.assertEqual(completion["runtimeReport"]["slurmJobId"], "1284412")
         self.assertEqual(completion["trainingMetrics"]["train_loss"], 0.8123)
 
-    def test_a_single_run_is_sanitized_the_same_way(self) -> None:
-        patcher = patch(
-            "app.db_routes.db_training_runs.get_training_run", return_value=STORED_RUN
-        )
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-        response = self.client.get(
-            "/api/db/courses/{0}/training-runs/run-1".format(COURSE)
-        )
-        self.assertEqual(response.status_code, 200)
-        body = response.json()
-        assert_no_operator_identity(self, body)
-        self.assertEqual(body["runId"], "run-1")
-        self.assertEqual(body["state"], "succeeded")
-        self.assertEqual(body["jobId"], "1284412")
-
     def test_a_failure_message_keeps_its_reason_without_the_directory(self) -> None:
         failed = {
             **STORED_RUN,
@@ -447,18 +430,18 @@ class PublicTrainingRunEndpointTests(unittest.TestCase):
             ),
         }
         patcher = patch(
-            "app.db_routes.db_training_runs.get_training_run", return_value=failed
+            "app.db_routes.db_training_runs.list_training_runs", return_value=[failed]
         )
         patcher.start()
         self.addCleanup(patcher.stop)
 
         response = self.client.get(
-            "/api/db/courses/{0}/training-runs/run-1".format(COURSE)
+            "/api/db/courses/{0}/training-runs".format(COURSE)
         )
         self.assertEqual(response.status_code, 200)
         body = response.json()
         assert_no_operator_identity(self, body)
-        self.assertIn("unable to open", body["error"])
+        self.assertIn("unable to open", body["runs"][0]["error"])
 
 
 class PublicModelRequestEndpointTests(unittest.TestCase):
@@ -569,19 +552,6 @@ class ClaimOwnerTests(unittest.TestCase):
         self.assertEqual(
             body["runs"][0]["claim"]["owner"], provenance_privacy.PUBLIC_CLAIM_OWNER
         )
-
-    def test_a_single_public_run_carries_no_account_or_hostname(self) -> None:
-        patcher = patch(
-            "app.db_routes.db_training_runs.get_training_run", return_value=STORED_RUN
-        )
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-        response = self.client.get(
-            "/api/db/courses/{0}/training-runs/run-1".format(COURSE)
-        )
-        self.assertEqual(response.status_code, 200)
-        assert_no_operator_identity(self, response.json())
 
     def test_the_retry_refusal_does_not_name_the_holder(self) -> None:
         """The 409 body an admin reads when a live lease blocks a retry."""

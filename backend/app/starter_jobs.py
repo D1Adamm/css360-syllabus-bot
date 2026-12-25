@@ -71,10 +71,6 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def is_course_starter_job_active(course_id: str) -> bool:
-    return course_id in _active_starter_jobs
-
-
 def clear_active_starter_jobs_for_tests() -> None:
     """Reset process-local job set and global coordination (tests only)."""
     _active_starter_jobs.clear()

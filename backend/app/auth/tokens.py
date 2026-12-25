@@ -10,7 +10,6 @@ presented to the API.
 from __future__ import annotations
 
 import hashlib
-import hmac
 import re
 import secrets
 
@@ -28,11 +27,6 @@ def generate_token() -> str:
 
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
-
-
-def hashes_match(left: str, right: str) -> bool:
-    """Constant-time comparison for hex digests."""
-    return hmac.compare_digest(left, right)
 
 
 def is_plausible_token(value: object) -> bool:

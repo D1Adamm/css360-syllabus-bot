@@ -8,9 +8,3 @@ export const ROLES = ['student', 'professor', 'admin'] as const;
  * reported (`context/session.ts`), never from anything stored locally.
  */
 export type Role = (typeof ROLES)[number];
-
-export const DEFAULT_ROLE: Role = 'student';
-
-export function isRole(value: unknown): value is Role {
-  return typeof value === 'string' && (ROLES as readonly string[]).includes(value);
-}

@@ -3,7 +3,6 @@ import {
   calculateStatistics,
   filterSeeds,
   getSeedOriginLabel,
-  isSeedExample,
   normalizeSeedExample,
   resolveSeedReviewStatus,
 } from './seedDataUtils';
@@ -121,7 +120,6 @@ describe('normalizeSeedExample', () => {
 
     expect(seed).not.toBeNull();
     expect(seed?.origin).toBe('user');
-    expect(isSeedExample(seed)).toBe(true);
   });
 
   it('parses existing prototype records', () => {

@@ -17,11 +17,6 @@ from typing import Any, Mapping
 
 from app.db_mapping import bind_jsonb, put_optional, to_iso
 
-ACTION_COLUMNS = """
-    action_id, actor_user_id, actor_role, action, target_kind, target_id,
-    course_id, detail, created_at
-"""
-
 #: Detail keys containing any of these are dropped before the row is written.
 SENSITIVE_KEY_FRAGMENTS = ("token", "password", "secret", "hash", "cookie", "code")
 

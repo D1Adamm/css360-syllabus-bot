@@ -4,9 +4,7 @@ import { isValidCourseId } from './courseId';
 /**
  * Path builders for the role-scoped route trees.
  *
- * The legacy `coursePagePath` in `courseRoutes.ts` still builds `/course/:id/*`
- * URLs and is kept so old links and its tests keep working; those URLs now
- * redirect here.
+ * Old `/course/:id/*` links redirect here (`LegacyRedirects`).
  */
 
 export const STUDENT_COURSE_SEGMENTS = [
@@ -43,11 +41,6 @@ export function loginPath(): string {
 /** The student join page, optionally with the class code filled in. */
 export function joinPath(code?: string): string {
   return code ? `/join/${encodeURIComponent(code)}` : '/join';
-}
-
-/** Accepting a professor, administrator or reset invitation. */
-export function invitePath(token: string): string {
-  return `/invite/${encodeURIComponent(token)}`;
 }
 
 /** Where each role lands when it has no more specific destination. */

@@ -43,7 +43,7 @@ from app.student_visibility import contribution_payload, seeds_for_participant
 from app.course_id import assert_valid_course_id
 from app.course_model_resolution import assert_valid_model_version
 from app.db import db_connection, translate_db_errors
-from app.dataset_pinning import mark_runs_with_changed_data, pin_dataset_for_enqueue
+from app.dataset_pinning import mark_runs_with_changed_data
 from app.error_classification import EVALUATION_ALREADY_RECORDED, ClassifiedHTTPException
 from app.finetuned_client import check_finetuned_service_health
 from app.model_publication import (
@@ -69,16 +69,10 @@ from app.db_schemas import (
     SeedCreateRequest,
     SeedListResponse,
     SeedResponse,
-    SeedUpdateRequest,
-    StarterSeedGenerationResponse,
-    StarterSeedGenerationUpdateRequest,
-    TrainingRunCreateRequest,
     TrainingRunListResponse,
     TrainingRunRecord,
     TrainingRunUpdateRequest,
 )
-from app.seed_review import REVIEW_STATUSES
-from app.schemas import SeedReviewRequest
 
 router = APIRouter(prefix="/api/db", tags=["postgresql"])
 
@@ -244,60 +238,6 @@ def update_course(course_id: str, request: CourseUpdateRequest, principal: Princ
     return CourseRecord(**updated)
 
 
-@router.get(
-    "/courses/{course_id}/starter-seed-generation",
-    response_model=StarterSeedGenerationResponse,
-)
-def get_starter_seed_generation(course_id: str, principal: Principal = Depends(require_course_staff)) -> StarterSeedGenerationResponse:
-    safe_course_id = _safe_course_id(course_id)
-    record = _run(
-        "reading starter seed generation state",
-        lambda connection: db_courses.get_starter_seed_generation(
-            connection, safe_course_id
-        ),
-    )
-    return StarterSeedGenerationResponse(
-        courseId=safe_course_id,
-        starterSeedGeneration=record,
-    )
-
-
-@router.patch(
-    "/courses/{course_id}/starter-seed-generation",
-    response_model=StarterSeedGenerationResponse,
-)
-def update_starter_seed_generation(
-    course_id: str,
-    request: StarterSeedGenerationUpdateRequest,
-    principal: Principal = Depends(require_admin),
-) -> StarterSeedGenerationResponse:
-    """Merge starter-generation state.
-
-    The generation job writes this through `app/starter_status.py` rather than
-    over HTTP; this route exists for admin correction and for reading a course
-    back after a run.
-    """
-    safe_course_id = _safe_course_id(course_id)
-    patch = _patch_fields(request)
-
-    def work(connection: Any) -> dict[str, Any] | None:
-        if not db_courses.course_exists(connection, safe_course_id):
-            return None
-        return db_courses.upsert_starter_seed_generation(
-            connection, safe_course_id, patch
-        )
-
-    record = _run("updating starter seed generation state", work)
-    if record is None and patch:
-        raise HTTPException(
-            status_code=404, detail=f'Course "{safe_course_id}" was not found.'
-        )
-    return StarterSeedGenerationResponse(
-        courseId=safe_course_id,
-        starterSeedGeneration=record,
-    )
-
-
 # --------------------------------------------------------------------------- #
 # Seeds
 # --------------------------------------------------------------------------- #
@@ -330,18 +270,6 @@ def list_course_seeds(course_id: str, principal: Principal = Depends(require_cou
         reviewStatusCounts=counts,
         originCounts=origins,
     )
-
-
-@router.get("/courses/{course_id}/seeds/{seed_id}", response_model=SeedResponse)
-def get_course_seed(course_id: str, seed_id: str, principal: Principal = Depends(require_course_staff)) -> SeedResponse:
-    safe_course_id = _safe_course_id(course_id)
-    seed = _run(
-        "reading a seed",
-        lambda connection: db_seeds.get_seed(connection, safe_course_id, seed_id),
-    )
-    if seed is None:
-        raise HTTPException(status_code=404, detail=f'Seed "{seed_id}" was not found.')
-    return SeedResponse(courseId=safe_course_id, seedId=seed_id, seed=seed)
 
 
 @router.post(
@@ -378,85 +306,6 @@ def create_course_seed(course_id: str, request: SeedCreateRequest, principal: Pr
     return SeedResponse(
         courseId=safe_course_id, seedId=created["id"], seed=created
     )
-
-
-@router.patch("/courses/{course_id}/seeds/{seed_id}", response_model=SeedResponse)
-def update_course_seed(
-    course_id: str,
-    seed_id: str,
-    request: SeedUpdateRequest,
-    principal: Principal = Depends(require_course_staff),
-) -> SeedResponse:
-    safe_course_id = _safe_course_id(course_id)
-    patch = _patch_fields(request)
-
-    updated = _run(
-        "updating a seed",
-        lambda connection: db_seeds.update_seed(
-            connection, safe_course_id, seed_id, patch
-        ),
-    )
-    if updated is None:
-        raise HTTPException(status_code=404, detail=f'Seed "{seed_id}" was not found.')
-    return SeedResponse(courseId=safe_course_id, seedId=seed_id, seed=updated)
-
-
-@router.post(
-    "/courses/{course_id}/seeds/{seed_id}/review", response_model=SeedResponse
-)
-def review_course_seed(
-    course_id: str,
-    seed_id: str,
-    request: SeedReviewRequest,
-    principal: Principal = Depends(require_course_staff),
-) -> SeedResponse:
-    """Approve, reject, or edit one seed.
-
-    Reuses `SeedReviewRequest` and `apply_seed_review`, the same helper the
-    `/api/courses/{courseId}/seeds/{seedId}/review` route uses, so the two
-    validate and record provenance identically.
-    """
-    safe_course_id = _safe_course_id(course_id)
-    status = request.review_status.strip().lower()
-    if status not in REVIEW_STATUSES:
-        raise HTTPException(
-            status_code=422,
-            detail=f"reviewStatus must be one of {sorted(REVIEW_STATUSES)}.",
-        )
-
-    def work(connection: Any) -> dict[str, Any] | None:
-        stored = db_seeds.review_seed(
-            connection,
-            safe_course_id,
-            seed_id,
-            review_status=status,
-            question=request.question,
-            answer=request.answer,
-            review_notes=request.review_notes,
-        )
-        # Same rule as the operational review route: an administrator acting
-        # for a course's instructors is audited, a professor on their own
-        # course is not.
-        if stored is not None and principal.is_admin and principal.user is not None:
-            db_admin_actions.record_seed_review(
-                connection,
-                actor_user_id=principal.user.user_id,
-                actor_role=principal.user.role,
-                course_id=safe_course_id,
-                seed_id=seed_id,
-                review_status=status,
-                text_edited=request.question is not None or request.answer is not None,
-                notes_changed=request.review_notes is not None,
-            )
-        return stored
-
-    try:
-        updated = _run("reviewing a seed", work)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if updated is None:
-        raise HTTPException(status_code=404, detail=f'Seed "{seed_id}" was not found.')
-    return SeedResponse(courseId=safe_course_id, seedId=seed_id, seed=updated)
 
 
 @router.delete("/courses/{course_id}/seeds/{seed_id}", response_model=DeleteResponse)
@@ -914,76 +763,6 @@ def list_course_training_runs(course_id: str, principal: Principal = Depends(req
             for run in mark_runs_with_changed_data(safe_course_id, runs)
         ],
     )
-
-
-@router.get(
-    "/courses/{course_id}/training-runs/{run_id}", response_model=TrainingRunRecord
-)
-def get_course_training_run(course_id: str, run_id: str, principal: Principal = Depends(require_admin)) -> TrainingRunRecord:
-    safe_course_id = _safe_course_id(course_id)
-    run = _run(
-        "reading a training run",
-        lambda connection: db_training_runs.get_training_run(
-            connection, safe_course_id, run_id
-        ),
-    )
-    if run is None:
-        raise HTTPException(
-            status_code=404, detail=f'Training run "{run_id}" was not found.'
-        )
-    return TrainingRunRecord(**provenance_privacy.public_training_run(run))
-
-
-@router.post(
-    "/courses/{course_id}/training-runs",
-    response_model=TrainingRunRecord,
-    status_code=201,
-)
-def enqueue_course_training_run(
-    course_id: str,
-    request: TrainingRunCreateRequest,
-    principal: Principal = Depends(require_admin),
-) -> TrainingRunRecord:
-    """Queue one run, refusing while this course already has an active one.
-
-    The run is pinned to the prepared dataset as it is on disk right now
-    (audit finding B10): its digest is read here and stored on the run, and
-    the worker is refused the data if the files change afterwards. A request
-    whose counts disagree with the files is a preparation record that has gone
-    stale, and is refused rather than queued against data nobody reviewed.
-    """
-    safe_course_id = _safe_course_id(course_id)
-
-    dataset_sha256 = pin_dataset_for_enqueue(
-        safe_course_id,
-        dataset_ref=request.dataset_ref,
-        train_examples=request.train_examples,
-        validation_examples=request.validation_examples,
-    )
-
-    def work(connection: Any) -> dict[str, Any]:
-        if not db_courses.course_exists(connection, safe_course_id):
-            raise HTTPException(
-                status_code=404, detail=f'Course "{safe_course_id}" was not found.'
-            )
-        return db_training_runs.enqueue_training_run(
-            connection,
-            safe_course_id,
-            mode=request.mode,
-            dataset_ref=request.dataset_ref,
-            approved_example_count=request.approved_example_count,
-            train_examples=request.train_examples,
-            validation_examples=request.validation_examples,
-            dataset_sha256=dataset_sha256,
-        )
-
-    try:
-        created = _run("queueing a training run", work)
-    except db_training_runs.ActiveTrainingRunError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return TrainingRunRecord(**provenance_privacy.public_training_run(created))
 
 
 @router.patch(

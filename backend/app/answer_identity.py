@@ -102,7 +102,6 @@ RAG = "rag"
 FINE_TUNED = "fineTuned"
 FINE_TUNED_RAG = "fineTunedRag"
 CONDITIONS = (BASE, RAG, FINE_TUNED, FINE_TUNED_RAG)
-GROUNDED_CONDITIONS = frozenset({RAG, FINE_TUNED_RAG})
 FINE_TUNED_CONDITIONS = frozenset({FINE_TUNED, FINE_TUNED_RAG})
 
 # Why an identity could not be established (also shown, reworded, to staff).

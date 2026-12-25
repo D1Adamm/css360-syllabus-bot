@@ -84,7 +84,7 @@ class GenerationRouteCodes(unittest.TestCase):
             side_effect=NoReadyCourseModel(COURSE, "nothing activated"),
         ):
             response = self.client.post(
-                "/fine-tuned/generate", json={"courseId": COURSE, "question": "When?"}
+                "/api/fine-tuned/generate", json={"courseId": COURSE, "question": "When?"}
             )
         self.assertEqual(response.status_code, 409)
         self.assertEqual(
@@ -100,7 +100,7 @@ class GenerationRouteCodes(unittest.TestCase):
 
         with patch("app.main.resolve_current_course_model") as resolve:
             response = self.client.post(
-                "/fine-tuned/generate",
+                "/api/fine-tuned/generate",
                 json={"courseId": COURSE, "question": "x" * (QUESTION_MAX_LENGTH + 1)},
             )
         self.assertEqual(response.status_code, 422, response.text)
@@ -115,7 +115,7 @@ class GenerationRouteCodes(unittest.TestCase):
             return_value={"courseId": COURSE, "version": "v1"},
         ), patch("app.finetuned_client.httpx.AsyncClient", return_value=client):
             response = self.client.post(
-                "/fine-tuned/generate", json={"courseId": COURSE, "question": "When?"}
+                "/api/fine-tuned/generate", json={"courseId": COURSE, "question": "When?"}
             )
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["detail"]["code"], "finetuned_unavailable")
@@ -129,7 +129,7 @@ class GenerationRouteCodes(unittest.TestCase):
             return_value={"courseId": COURSE, "version": "v1"},
         ), patch("app.finetuned_client.httpx.AsyncClient", return_value=client):
             response = self.client.post(
-                "/fine-tuned/generate", json={"courseId": COURSE, "question": "When?"}
+                "/api/fine-tuned/generate", json={"courseId": COURSE, "question": "When?"}
             )
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["detail"]["code"], "finetuned_timeout")
@@ -144,7 +144,7 @@ class GenerationRouteCodes(unittest.TestCase):
             return_value={"courseId": COURSE, "version": "v1"},
         ), patch("app.finetuned_client.httpx.AsyncClient", return_value=client):
             result = self.client.post(
-                "/fine-tuned/generate", json={"courseId": COURSE, "question": "When?"}
+                "/api/fine-tuned/generate", json={"courseId": COURSE, "question": "When?"}
             )
         self.assertEqual(result.status_code, 409)
         self.assertEqual(result.json()["detail"]["code"], "model_version_not_servable")
@@ -155,7 +155,7 @@ class GenerationRouteCodes(unittest.TestCase):
         client.post.side_effect = httpx.ConnectError("refused")
         with patch("app.ollama.httpx.AsyncClient", return_value=client):
             response = self.client.post(
-                "/base-model/generate", json={"courseId": COURSE, "question": "When?"}
+                "/api/base-model/generate", json={"courseId": COURSE, "question": "When?"}
             )
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["detail"]["code"], "ollama_unavailable")

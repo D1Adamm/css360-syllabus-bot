@@ -330,31 +330,5 @@ class CountVerificationTests(DatasetSyncTestCase):
         self.assertIn("empty", str(caught.exception))
 
 
-class ManifestChecksumTests(DatasetSyncTestCase):
-    def test_manifest_checksums_are_read_when_present(self) -> None:
-        self.write_local(
-            {
-                **_files(),
-                "manifest.json": json.dumps(
-                    {"courseId": COURSE, "checksums": {"train.jsonl": "a" * 64}}
-                ),
-            }
-        )
-
-        checksums = dataset_sync.read_manifest_checksums(self.export_dir)
-
-        self.assertEqual(checksums, {"train.jsonl": "a" * 64})
-
-    def test_a_manifest_without_checksums_is_not_an_error(self) -> None:
-        """Manifests written before checksums existed still work.
-
-        The descriptor is the authority during transfer; the manifest block is
-        for describing the dataset to whoever reads it later on the cluster.
-        """
-        self.write_local(_files())
-
-        self.assertEqual(dataset_sync.read_manifest_checksums(self.export_dir), {})
-
-
 if __name__ == "__main__":
     unittest.main()

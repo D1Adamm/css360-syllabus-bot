@@ -386,7 +386,7 @@ if __name__ == "__main__":
 class TopUpRouteReconciliationTests(unittest.TestCase):
     """The route that caused the drift now records the reconciled state.
 
-    Both `/seeds/top-up` and `/seeds/generate-starter` persisted seeds and wrote
+    `/seeds/generate-starter` persisted seeds and wrote
     no starterSeedGeneration at all, which is why CSS 350 kept reporting a run
     from days earlier.
     """
@@ -476,7 +476,7 @@ class TopUpRouteReconciliationTests(unittest.TestCase):
 
     def test_top_up_reaching_target_marks_the_course_ready(self) -> None:
         """The exact CSS 350 sequence: 9 stored, top-up adds 41, course holds 50."""
-        response = self._call("/seeds/top-up", body={"save": True}, seed_count=50)
+        response = self._call("/seeds/generate-starter", body={"topUp": True, "save": True}, seed_count=50)
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(self.patches), 1)
@@ -487,7 +487,7 @@ class TopUpRouteReconciliationTests(unittest.TestCase):
 
     def test_top_up_beyond_target_reports_the_real_count(self) -> None:
         """The CSS 360 sequence: the course ends up holding 81 against a target of 50."""
-        response = self._call("/seeds/top-up", body={"save": True}, seed_count=81)
+        response = self._call("/seeds/generate-starter", body={"topUp": True, "save": True}, seed_count=81)
 
         self.assertEqual(response.status_code, 200)
         applied = self.patches[0]
@@ -495,7 +495,7 @@ class TopUpRouteReconciliationTests(unittest.TestCase):
         self.assertEqual(applied["savedCount"], 81)
 
     def test_top_up_still_short_stays_partial(self) -> None:
-        response = self._call("/seeds/top-up", body={"save": True}, seed_count=20)
+        response = self._call("/seeds/generate-starter", body={"topUp": True, "save": True}, seed_count=20)
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.patches[0]["status"], "partial")
@@ -503,7 +503,7 @@ class TopUpRouteReconciliationTests(unittest.TestCase):
 
     def test_a_dry_run_top_up_writes_no_metadata(self) -> None:
         """save=false persists nothing, so there is nothing to reconcile."""
-        response = self._call("/seeds/top-up", body={"save": False}, seed_count=9)
+        response = self._call("/seeds/generate-starter", body={"topUp": True, "save": False}, seed_count=9)
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.patches, [])
@@ -532,7 +532,7 @@ class TopUpRouteReconciliationTests(unittest.TestCase):
             ),
         ):
             response = self.client.post(
-                f"/api/courses/{COURSE}/seeds/top-up", json={"save": True}
+                f"/api/courses/{COURSE}/seeds/generate-starter", json={"topUp": True, "save": True}
             )
 
         self.assertEqual(response.status_code, 200)
@@ -579,7 +579,7 @@ class ExternalServiceIsolationTests(unittest.TestCase):
 
     def test_local_requests_are_still_allowed(self) -> None:
         """Ollama and the fine-tuned tunnel are loopback; they must pass."""
-        response = self.client.get("/health")
+        response = self.client.get("/api/health")
         self.assertEqual(response.status_code, 200)
 
     def test_postgres_is_unconfigured_during_tests(self) -> None:
@@ -634,11 +634,11 @@ class ExternalServiceIsolationTests(unittest.TestCase):
             "app.main.generate_starter_seeds_for_course",
             new=AsyncMock(return_value=run_result),
         ):
-            for path in ("/seeds/generate-starter", "/seeds/top-up"):
-                with self.subTest(path=path):
+            for top_up in (False, True):
+                with self.subTest(top_up=top_up):
                     response = self.client.post(
-                        f"/api/courses/{COURSE}{path}",
-                        json={"targetCount": 50, "save": True},
+                        f"/api/courses/{COURSE}/seeds/generate-starter",
+                        json={"targetCount": 50, "save": True, "topUp": top_up},
                     )
                     self.assertEqual(response.status_code, 200)
 

@@ -472,8 +472,6 @@ class NobodyElseTests(ModelTestingTestCase):
         self.assertEqual(CLASSIFICATION[("POST", PATH)], REQUIRE_ADMIN)
 
     def test_the_route_has_no_root_alias(self) -> None:
-        """Unlike the classroom routes, nothing on the VM needs it outside
-        `/api`, so it is not served there."""
         mounted = {getattr(route, "path", None) for route in app.routes}
         self.assertIn(PATH, mounted)
         self.assertNotIn("/model-testing/generate", mounted)

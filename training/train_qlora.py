@@ -74,7 +74,6 @@ LORA_TARGET_MODULES = (
     "up_proj",
     "down_proj",
 )
-DEVICE_MODES = ("cuda", "cpu")
 BNB_4BIT_QUANT_TYPE = "nf4"
 BNB_4BIT_USE_DOUBLE_QUANT = True
 LIBRARY_VERSION_NAMES = (

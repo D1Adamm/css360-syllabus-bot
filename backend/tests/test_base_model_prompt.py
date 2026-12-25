@@ -107,7 +107,7 @@ class BaseModelEndpointTests(unittest.TestCase):
 
     def test_endpoint_wraps_question_with_grounding_rules(self) -> None:
         response = self.client.post(
-            "/base-model/generate",
+            "/api/base-model/generate",
             json={
                 "courseId": "css-430-summer-2026-ibce",
                 "question": SYLLABUS_CLAIM_QUESTION,

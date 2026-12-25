@@ -186,7 +186,6 @@ query strings; see `src/app/LegacyRedirects.tsx`.
 /admin/audit                             privileged-action audit trail
 /admin/system                            architecture reference
 
-/styleguide                              design-system reference (dev only)
 ```
 
 ---
@@ -269,9 +268,7 @@ VITE_API_BASE_URL=http://127.0.0.1:8001/api
 
 **The `/api` suffix is required.** The frontend clients write paths *below* it —
 `dbApi.ts` composes `/db/courses`, `api.ts` composes `/courses/{id}/seeds` — and
-only six of the backend's routes (the health and inference routes) have a
-root-level alias. Without the suffix,
-every persistence request 404s.
+every backend route is under `/api`. Without the suffix every request 404s.
 
 ### 6. Ollama
 

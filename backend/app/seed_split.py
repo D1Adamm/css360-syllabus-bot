@@ -248,18 +248,6 @@ def _contains_number(haystack: str, token: str) -> bool:
     return re.search(pattern, haystack) is not None
 
 
-def unsupported_numbers(response: str, context_text: str) -> list[str]:
-    """Numbers the answer states that the excerpts do not contain.
-
-    A number is the smallest claim a syllabus answer makes, and the one a
-    model invents most readily. An answer whose every number appears in its
-    excerpts is not proven correct by this, but an answer with a number the
-    excerpts lack is a grounded example the excerpts cannot teach.
-    """
-    haystack = " ".join((context_text or "").split())
-    return [token for token in numeric_tokens(response) if not _contains_number(haystack, token)]
-
-
 #: Words that say nothing about which excerpt an answer came from. The
 #: overlap measures in `evaluation/check_overlap.py` use a similar list; this
 #: one adds the words every syllabus excerpt shares.
