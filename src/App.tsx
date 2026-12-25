@@ -33,7 +33,7 @@ import { CourseOverviewPage } from './pages/professor/CourseOverviewPage';
 import { CreateCoursePage } from './pages/professor/CreateCoursePage';
 import { InviteStudentsPage } from './pages/professor/InviteStudentsPage';
 import { ProfessorCoursesPage } from './pages/professor/ProfessorCoursesPage';
-import { ProfessorModelPage } from './pages/professor/ProfessorModelPage';
+import { ModelPage } from './pages/professor/ModelPage';
 import { ProfessorResultsPage } from './pages/professor/ProfessorResultsPage';
 import { ProfessorAskPage } from './pages/professor/ProfessorAskPage';
 import { ProfessorSyllabusPage } from './pages/professor/ProfessorSyllabusPage';
@@ -42,11 +42,9 @@ import { QuestionsPage } from './pages/professor/QuestionsPage';
 import { AdminAuditPage } from './pages/admin/AdminAuditPage';
 import { AdminCourseDetailPage } from './pages/admin/AdminCourseDetailPage';
 import { AdminCoursesPage } from './pages/admin/AdminCoursesPage';
-import { AdminModelsPage } from './pages/admin/AdminModelsPage';
 import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
 import { AdminPeoplePage } from './pages/admin/AdminPeoplePage';
 import { AdminSystemPage } from './pages/admin/AdminSystemPage';
-import { AdminTrainingPage } from './pages/admin/AdminTrainingPage';
 
 /**
  * The route tree.
@@ -138,7 +136,7 @@ export function AppRoutes() {
           <Route index element={<CourseOverviewPage />} />
           <Route path="syllabus" element={<ProfessorSyllabusPage />} />
           <Route path="examples" element={<QuestionsPage />} />
-          <Route path="model" element={<ProfessorModelPage />} />
+          <Route path="model" element={<ModelPage />} />
           <Route path="results" element={<ProfessorResultsPage />} />
           {/* Staff testing: the course's instructors and administrators, no class code. */}
           <Route path="ask" element={<ProfessorAskPage />} />
@@ -176,22 +174,6 @@ export function AppRoutes() {
           }
         />
         <Route
-          path="/admin/training"
-          element={
-            <RequireAdmin>
-              <AdminTrainingPage />
-            </RequireAdmin>
-          }
-        />
-        <Route
-          path="/admin/models"
-          element={
-            <RequireAdmin>
-              <AdminModelsPage />
-            </RequireAdmin>
-          }
-        />
-        <Route
           path="/admin/audit"
           element={
             <RequireAdmin>
@@ -224,6 +206,9 @@ export function AppRoutes() {
         </Route>
 
         {/* ---------------------- Redirects from old URLs ---------------------- */}
+        {/* Training and models live on each course's Model page; To do links there. */}
+        <Route path="/admin/training" element={<Navigate to="/admin" replace />} />
+        <Route path="/admin/models" element={<Navigate to="/admin" replace />} />
         <Route path="/architecture" element={<Navigate to="/admin/system" replace />} />
         <Route
           path="/create-course"

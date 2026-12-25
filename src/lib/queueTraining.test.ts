@@ -32,18 +32,16 @@ vi.mock('./courseModelRequestDb', () => ({
   updateCourseModelRequest: (...args: unknown[]) => updateCourseModelRequest(...args),
 }));
 
-vi.mock('./prepareTrainingData', () => ({
+vi.mock('./prepareTrainingData', async () => ({
+  ...(await vi.importActual<typeof import('./prepareTrainingData')>('./prepareTrainingData')),
   refreshTrainingData: (...args: unknown[]) => refreshTrainingData(...args),
 }));
 
 import { DuplicateTrainingRunError } from './trainingRunDb';
 import { ApiError } from './api';
 import {
-  canQueueNewVersion,
-  canQueueTraining,
   canRetryTraining,
   findRetryTargetRun,
-  lastTrainedExampleCount,
   prepareAndReplaceWaitingRun,
   queueNewVersionForRequest,
   queueTrainingForRequest,
@@ -106,31 +104,7 @@ const REFRESHED = {
 };
 
 beforeEach(() => {
-  refreshTrainingData.mockResolvedValue({ preparation: REFRESHED });
-});
-
-describe('canQueueTraining', () => {
-  it('allows a prepared request with nothing outstanding', () => {
-    expect(canQueueTraining(PREPARED, [])).toBe(true);
-  });
-
-  it('refuses anything unprepared', () => {
-    expect(canQueueTraining(null)).toBe(false);
-    expect(canQueueTraining({ ...PREPARED, preparation: undefined })).toBe(false);
-    expect(canQueueTraining({ ...PREPARED, status: 'requested' })).toBe(false);
-    expect(canQueueTraining({ ...PREPARED, status: 'ready' })).toBe(false);
-  });
-
-  it('refuses while a run is still outstanding', () => {
-    expect(canQueueTraining(PREPARED, [QUEUED_RUN])).toBe(false);
-    expect(canQueueTraining(PREPARED, [{ ...QUEUED_RUN, state: 'training' }])).toBe(
-      false,
-    );
-  });
-
-  it('allows another once the last run finished', () => {
-    expect(canQueueTraining(PREPARED, [{ ...QUEUED_RUN, state: 'failed' }])).toBe(true);
-  });
+  refreshTrainingData.mockResolvedValue({ preparation: REFRESHED, tooLong: [] });
 });
 
 describe('queueTrainingForRequest', () => {
@@ -577,68 +551,6 @@ const SUCCEEDED_RUN: TrainingRun = {
   jobId: '264787',
 };
 
-describe('canQueueNewVersion', () => {
-  it('is offered for a ready course whose runs are all finished', () => {
-    expect(canQueueNewVersion(READY_REQUEST, [SUCCEEDED_RUN])).toBe(true);
-  });
-
-  it('is offered for a failed request too, so a course is never stuck', () => {
-    expect(
-      canQueueNewVersion({ ...READY_REQUEST, status: 'failed' }, [
-        { ...SUCCEEDED_RUN, state: 'failed' },
-      ]),
-    ).toBe(true);
-  });
-
-  it('is refused while a run is still outstanding', () => {
-    // The same rule the backend enforces atomically on the insert. A course
-    // never gets two runs competing for one queue slot.
-    expect(
-      canQueueNewVersion(READY_REQUEST, [
-        SUCCEEDED_RUN,
-        { ...QUEUED_RUN, state: 'submitted', jobId: '999' },
-      ]),
-    ).toBe(false);
-  });
-
-  it('is refused while a request is still being prepared or trained', () => {
-    // That course has `canQueueTraining` instead. Two controls for one state
-    // would be two ways to do the same thing.
-    expect(canQueueNewVersion(PREPARED, [])).toBe(false);
-    expect(canQueueNewVersion({ ...READY_REQUEST, status: 'training' }, [])).toBe(
-      false,
-    );
-  });
-
-  it('needs no earlier dataset, because the data is prepared again first', () => {
-    const { preparation, ...withoutPreparation } = READY_REQUEST;
-    void preparation;
-
-    expect(canQueueNewVersion(withoutPreparation as CourseModelRequest, [])).toBe(true);
-  });
-
-  it('is refused when there is no request at all', () => {
-    expect(canQueueNewVersion(null, [SUCCEEDED_RUN])).toBe(false);
-  });
-});
-
-describe('lastTrainedExampleCount', () => {
-  it('reads the newest finished run, not a failed or waiting one after it', () => {
-    expect(
-      lastTrainedExampleCount([
-        { ...SUCCEEDED_RUN, approvedExampleCount: 30 },
-        SUCCEEDED_RUN,
-        { ...SUCCEEDED_RUN, state: 'failed', approvedExampleCount: 99 },
-      ]),
-    ).toBe(42);
-  });
-
-  it('is null when nothing finished', () => {
-    expect(lastTrainedExampleCount([])).toBeNull();
-    expect(lastTrainedExampleCount([QUEUED_RUN])).toBeNull();
-  });
-});
-
 describe('waitingRunIsOutOfDate', () => {
   it("is the backend's answer about the files, for waiting runs only", () => {
     expect(waitingRunIsOutOfDate(QUEUED_RUN)).toBe(false);
@@ -699,6 +611,15 @@ describe('queueNewVersionForRequest', () => {
       validationExamples: 6,
     });
     expect(preparation).toEqual(REFRESHED);
+  });
+
+  it('queues nothing when a question is too long, and says which', async () => {
+    refreshTrainingData.mockResolvedValue({ preparation: { ...REFRESHED, oversizedExamples: 1 }, tooLong: ['seed-9'] });
+    await expect(queueNewVersionForRequest(COURSE_490, READY_REQUEST)).rejects.toMatchObject({
+      name: 'TooLongToTrainError',
+      questionIds: ['seed-9'],
+    });
+    expect(enqueueTrainingRun).not.toHaveBeenCalled();
   });
 
   it('queues nothing when the data could not be prepared', async () => {

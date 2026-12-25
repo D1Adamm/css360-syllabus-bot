@@ -38,8 +38,8 @@ export class InsufficientApprovedExamplesError extends Error {
 
   constructor(approved: number, required: number) {
     super(
-      `This course has ${approved} approved example${approved === 1 ? '' : 's'}; ` +
-        `${required} are needed before preparing training data.`,
+      `This course has ${approved} approved question${approved === 1 ? '' : 's'}. ` +
+        `Training needs ${required}.`,
     );
     this.name = 'InsufficientApprovedExamplesError';
     this.approved = approved;
@@ -59,6 +59,29 @@ export function datasetRefForCourse(courseId: string): string {
 
 export interface PrepareTrainingDataResult {
   preparation: CourseModelRequestPreparation;
+  /** Questions training would refuse as too long, by id. */
+  tooLong: string[];
+}
+
+/** Some questions do not fit in training, which then refuses all of them. */
+export class TooLongToTrainError extends Error {
+  readonly questionIds: string[];
+  readonly count: number;
+
+  constructor(count: number, questionIds: string[]) {
+    super(`${count} question${count === 1 ? ' is' : 's are'} too long to train on.`);
+    this.name = 'TooLongToTrainError';
+    this.count = count;
+    this.questionIds = questionIds;
+  }
+}
+
+/** Call before queueing: a run on data training refuses is a wasted sign-in. */
+export function refuseTooLong({ preparation, tooLong }: PrepareTrainingDataResult): void {
+  const count = tooLong.length || (preparation.oversizedExamples ?? 0);
+  if (count > 0) {
+    throw new TooLongToTrainError(count, tooLong);
+  }
 }
 
 export interface PrepareTrainingDataOptions {
@@ -75,7 +98,7 @@ export interface PrepareTrainingDataOptions {
 async function buildTrainingData(
   courseId: string,
   minimumApproved: number,
-): Promise<CourseModelRequestPreparation> {
+): Promise<PrepareTrainingDataResult> {
   // 1. Re-count now. The professor's original figure was recorded when they
   //    asked and may be stale — examples can be rejected after a request.
   const seeds = await listCourseSeeds(courseId);
@@ -97,7 +120,7 @@ async function buildTrainingData(
   // count is what training would refuse — surfaced here so it is fixed
   // before a run is queued, not discovered on the cluster.
   const details = splitSummaryDetails(split.summary);
-  return {
+  const preparation: CourseModelRequestPreparation = {
     preparedAt: new Date().toISOString(),
     sourceApprovedExampleCount: counts.approved,
     datasetRef: datasetRefForCourse(courseId),
@@ -109,6 +132,7 @@ async function buildTrainingData(
     ...(details.datasetSha256 ? { datasetSha256: details.datasetSha256 } : {}),
     ...(details.oversizedExamples > 0 ? { oversizedExamples: details.oversizedExamples } : {}),
   };
+  return { preparation, tooLong: details.oversizedIds };
 }
 
 /**
@@ -123,9 +147,9 @@ export async function refreshTrainingData(
   { minimumApproved = RECOMMENDED_APPROVED_EXAMPLES }: PrepareTrainingDataOptions = {},
 ): Promise<PrepareTrainingDataResult> {
   assertValidCourseId(courseId);
-  const preparation = await buildTrainingData(courseId, minimumApproved);
-  await updateCourseModelRequest(courseId, { preparation });
-  return { preparation };
+  const built = await buildTrainingData(courseId, minimumApproved);
+  await updateCourseModelRequest(courseId, { preparation: built.preparation });
+  return built;
 }
 
 export async function prepareTrainingDataForRequest(
@@ -135,7 +159,7 @@ export async function prepareTrainingDataForRequest(
   assertValidCourseId(courseId);
 
   try {
-    const preparation = await buildTrainingData(courseId, minimumApproved);
+    const built = await buildTrainingData(courseId, minimumApproved);
 
     /*
      * Move to `preparing` and record what was produced.
@@ -146,12 +170,12 @@ export async function prepareTrainingDataForRequest(
      */
     await updateCourseModelRequest(courseId, {
       status: 'preparing',
-      preparation,
+      preparation: built.preparation,
       // Clear any error from a previous attempt.
       preparationError: '',
     });
 
-    return { preparation };
+    return built;
   } catch (error) {
     /*
      * Leave the request retryable rather than terminal.

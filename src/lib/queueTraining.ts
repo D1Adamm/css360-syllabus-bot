@@ -2,7 +2,7 @@ import { assertValidCourseId } from './courseId';
 import { updateCourseModelRequest } from './courseModelRequestDb';
 import { ApiError, enqueueTrainingRun, retryTrainingRun } from './api';
 import type { EnqueueTrainingRunBody } from './api';
-import { refreshTrainingData } from './prepareTrainingData';
+import { refreshTrainingData, refuseTooLong } from './prepareTrainingData';
 import {
   DuplicateTrainingRunError,
   fetchCourseTrainingRuns,
@@ -39,22 +39,6 @@ export class TrainingNotPreparedError extends Error {
     super('This request has no prepared training data yet.');
     this.name = 'TrainingNotPreparedError';
   }
-}
-
-/** Whether an admin should be offered a Queue training control. */
-export function canQueueTraining(
-  request: CourseModelRequest | null,
-  runs: TrainingRun[] = [],
-): boolean {
-  if (!request) {
-    return false;
-  }
-
-  return (
-    request.status === 'preparing' &&
-    Boolean(request.preparation) &&
-    findActiveTrainingRun(runs) === null
-  );
 }
 
 /**
@@ -137,11 +121,9 @@ export async function queueTrainingForRequest(
 /* ------------------------------------------------------------------------ *
  * Training a new version of a model that already exists
  *
- * `canQueueTraining` requires `status === 'preparing'`, which is right for the
- * first model a course ever gets and wrong for every one after it. Once a run
- * succeeds the request is `ready` — terminal — so the Queue training control
- * disappears and there is no supported way to train again. That is the gap
- * this closes.
+ * `queueTrainingForRequest` requires `status === 'preparing'`, which is right
+ * for the first model a course ever gets and wrong for every one after it: once
+ * a run succeeds the request is `ready`, which is terminal.
  *
  * Deliberately not `retryTrainingForRequest`. Retry is disaster recovery: it
  * *retires* the run the course is waiting on and queues a replacement for work
@@ -160,33 +142,6 @@ const TERMINAL_REQUEST_STATUSES: readonly CourseModelRequest['status'][] = [
   'ready',
   'failed',
 ];
-
-/**
- * Whether an admin should be offered a Train new version control.
- *
- * A finished request and no active run. The second is the one that matters: it
- * is the same rule `canQueueTraining` applies and the same rule the
- * backend enforces atomically on the insert, so a course can never end up with
- * two runs competing for one course's queue slot.
- */
-export function canQueueNewVersion(
-  request: CourseModelRequest | null,
-  runs: TrainingRun[] = [],
-): boolean {
-  if (!request || !TERMINAL_REQUEST_STATUSES.includes(request.status)) {
-    return false;
-  }
-  return findActiveTrainingRun(runs) === null;
-}
-
-/**
- * How many approved examples the course's last finished model was trained from,
- * or null when no finished run recorded it.
- */
-export function lastTrainedExampleCount(runs: TrainingRun[]): number | null {
-  const trained = runs.filter((run) => run.state === 'succeeded').at(-1);
-  return trained && trained.approvedExampleCount > 0 ? trained.approvedExampleCount : null;
-}
 
 export interface QueueNewVersionResult extends QueueTrainingResult {
   /** What the new run will train on. */
@@ -234,7 +189,9 @@ export async function queueNewVersionForRequest(
     throw new DuplicateTrainingRunError();
   }
 
-  const { preparation } = await refreshTrainingData(courseId);
+  const prepared = await refreshTrainingData(courseId);
+  refuseTooLong(prepared);
+  const { preparation } = prepared;
   const run = await enqueuePreparedRun(courseId, mode, preparation);
 
   await updateCourseModelRequest(courseId, {
@@ -251,7 +208,7 @@ export async function queueNewVersionForRequest(
  *
  * A run reaches `submitted`, the cluster finishes the job, and no completion
  * callback ever lands. The request still says `training` and the run still
- * says `submitted`, so `canQueueTraining` refuses a replacement — correctly,
+ * says `submitted`, so a replacement is refused — correctly,
  * because outstanding work is exactly what it is there to block. Retry is the
  * way out: it retires the stale run and queues a fresh one against the same
  * prepared dataset.
@@ -412,6 +369,8 @@ export interface ReplaceWaitingRunResult extends RetryTrainingResult {
 export async function prepareAndReplaceWaitingRun(
   courseId: string,
 ): Promise<ReplaceWaitingRunResult> {
-  const { preparation } = await refreshTrainingData(courseId);
+  const prepared = await refreshTrainingData(courseId);
+  refuseTooLong(prepared);
+  const { preparation } = prepared;
   return { ...(await retryTrainingForRequest(courseId)), preparation };
 }

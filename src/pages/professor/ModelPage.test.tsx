@@ -1,0 +1,190 @@
+/** @vitest-environment jsdom */
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import '@testing-library/jest-dom/vitest';
+
+const mocks = vi.hoisted(() => ({
+  admin: true,
+  model: vi.fn(),
+  request: vi.fn(),
+  runs: vi.fn(),
+  seeds: vi.fn(),
+  health: vi.fn(),
+  train: vi.fn(),
+  give: vi.fn(),
+  ask: vi.fn(),
+}));
+
+vi.mock('../../context/CourseContext', () => ({ useCourseId: () => 'demo-robotics' }));
+vi.mock('../../context/SessionContext', () => ({ useSession: () => ({ session: {} }) }));
+vi.mock('../../context/session', () => ({ isAdmin: () => mocks.admin }));
+vi.mock('../../lib/adminApi', () => ({ fetchFineTunedHealth: mocks.health }));
+vi.mock('../../lib/api', async (original) => ({ ...(await original<object>()), listCourseSeeds: mocks.seeds }));
+vi.mock('../../lib/courseModelDb', async (original) => ({
+  ...(await original<object>()),
+  fetchCourseModel: mocks.model,
+  activateCourseModelVersion: mocks.give,
+}));
+vi.mock('../../lib/courseModelRequestDb', async (original) => ({
+  ...(await original<object>()),
+  fetchCourseModelRequest: mocks.request,
+  createCourseModelRequest: mocks.ask,
+}));
+vi.mock('../../lib/trainingRunDb', async (original) => ({
+  ...(await original<object>()),
+  fetchCourseTrainingRuns: mocks.runs,
+}));
+vi.mock('../../lib/courseTraining', async (original) => ({ ...(await original<object>()), trainCourse: mocks.train }));
+
+import { TooLongToTrainError } from '../../lib/prepareTrainingData';
+import { ModelPage } from './ModelPage';
+
+function version(name: string, deployment: string, createdAt = '2026-12-02T10:00:00Z') {
+  return {
+    version: name, baseModel: 'b', trainingExampleCount: 55, status: 'ready', deployment, createdAt,
+    artifactRef: `demo-robotics/${name}/adapter`, provenance: { approvedExampleCount: 31 },
+  };
+}
+const models = (...all: ReturnType<typeof version>[]) => ({
+  currentVersion: all[0]!.version,
+  versions: Object.fromEntries(all.map((one) => [one.version, one])),
+});
+const run = (state: string, over = {}) => ({
+  runId: 'run-77', courseId: 'demo-robotics', mode: 'full', state, enqueuedAt: '2026-12-20T10:00:00Z',
+  updatedAt: new Date().toISOString(), datasetRef: 'x', approvedExampleCount: 42, trainExamples: 60, validationExamples: 6, attempt: 0, ...over,
+});
+const questions = (old: number, fresh = 0) => ({
+  seeds: Array.from({ length: old + fresh }, (_, index) => ({
+    id: `s${index + 1}`, question: `Q${index + 1}`, answer: 'A', reviewStatus: 'approved',
+    reviewedAt: index < old ? '2026-12-01T00:00:00Z' : '2026-12-24T00:00:00Z',
+  })).reverse(),
+});
+
+async function open() {
+  render(<MemoryRouter><ModelPage /></MemoryRouter>);
+  await screen.findByRole('heading', { level: 1 });
+}
+const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+const next = () => screen.getByRole('region', { name: 'Next' });
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.admin = true;
+  mocks.model.mockResolvedValue(models(version('v2', 'online'), version('v1', 'offline', '2026-10-02T10:00:00Z')));
+  mocks.request.mockResolvedValue(null);
+  mocks.runs.mockResolvedValue([]);
+  mocks.seeds.mockResolvedValue(questions(31, 11));
+  mocks.health.mockResolvedValue({ status: 'ok', courses: [{ courseId: 'demo-robotics', versions: ['v1', 'v2'] }] });
+});
+afterEach(cleanup);
+
+describe('an administrator', () => {
+  it('trains after one question that says what will happen', async () => {
+    await open();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('The class is using version 2 of the course model');
+    expect(next()).toHaveTextContent('11 approved questions are new or changed since the last training.');
+    press('Train this course');
+    expect(next()).toHaveTextContent('Train on all 42 approved questions? 11 of them are new or changed. The class keeps version 2 until you give them the new one.');
+    expect(mocks.train).not.toHaveBeenCalled();
+    mocks.runs.mockResolvedValue([run('queued')]);
+    press('Start training');
+    expect(await screen.findByText('./training/run_training_queue.sh --once --course demo-robotics')).toBeVisible();
+    expect(mocks.train).toHaveBeenCalledWith('demo-robotics', 42);
+  });
+
+  it('names the questions that are too long', async () => {
+    mocks.train.mockRejectedValue(new TooLongToTrainError(2, ['s4', 's9']));
+    await open();
+    press('Train this course');
+    press('Start training');
+    expect(await screen.findByText(/^Questions 4, 9 are too long to train on/)).toHaveAttribute('role', 'alert');
+    expect(screen.getByRole('button', { name: 'Train this course' })).toBeEnabled();
+  });
+
+  it('gives a trained version to the class only after a yes', async () => {
+    mocks.model.mockResolvedValue(models(version('v2', 'online'), version('v3', 'offline')));
+    mocks.health.mockResolvedValue({ status: 'ok', courses: [{ courseId: 'demo-robotics', versions: ['v2', 'v3'] }] });
+    await open();
+    press('Give to class');
+    expect(mocks.give).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole('alertdialog', { name: 'Give version 3 to the class?' })).getByRole('button', { name: 'Give to class' }));
+    await waitFor(() => expect(mocks.give).toHaveBeenCalledWith('demo-robotics', 'v3'));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
+  it('shows what to type when the server does not have the version yet', async () => {
+    mocks.model.mockResolvedValue(models(version('v2', 'online'), version('v3', 'offline')));
+    await open();
+    expect(screen.getByRole('button', { name: 'Give to class' })).toBeDisabled();
+    expect(screen.getByText('./scripts/aiswe_finetuned.sh set-mapping demo-robotics v3 demo-robotics-v3')).toBeVisible();
+  });
+
+  it('can go back to an older version', async () => {
+    await open();
+    fireEvent.click(screen.getByText('Older versions'));
+    press('Give to class, version 1');
+    expect(screen.getByRole('alertdialog', { name: 'Give version 1 to the class?' })).toBeVisible();
+  });
+
+  it('offers only to start over when the waiting run can no longer start', async () => {
+    mocks.runs.mockResolvedValue([run('queued', { datasetChanged: true })]);
+    await open();
+    expect(screen.getByRole('button', { name: 'Start over' })).toBeEnabled();
+    expect(screen.queryByText(/run_training_queue/)).toBeNull();
+  });
+
+  it('says when the class is getting no answers', async () => {
+    mocks.health.mockResolvedValue({ status: 'ok', courses: [] });
+    await open();
+    expect(screen.getByText(/does not have this version loaded/)).toBeVisible();
+  });
+
+  it('keeps the error text and numbers under Run details', async () => {
+    mocks.runs.mockResolvedValue([run('failed', { jobId: '4411', completion: { outcome: 'failed', receivedAt: '', failureStage: 'training', error: 'CUDA out of memory' } })]);
+    await open();
+    expect(next()).toHaveTextContent('The last training did not finish.');
+    expect(next()).not.toHaveTextContent('CUDA');
+    expect(screen.getByText('CUDA out of memory').closest('details')).toHaveTextContent('4411');
+  });
+});
+
+describe('a professor', () => {
+  beforeEach(() => {
+    mocks.admin = false;
+  });
+
+  it('asks for training, and then has nothing left to do', async () => {
+    await open();
+    mocks.request.mockResolvedValue({ courseId: 'demo-robotics', status: 'requested', requestedAt: '2026-12-25T10:00:00Z', updatedAt: '', approvedExampleCount: 42 });
+    press('Ask for training');
+    expect(await screen.findByText(/^You asked for training/)).toBeVisible();
+    expect(mocks.ask).toHaveBeenCalledWith('demo-robotics', 42);
+    expect(within(next()).queryByRole('button')).toBeNull();
+  });
+
+  it('never reads or sees what only administrators can', async () => {
+    mocks.model.mockResolvedValue(models(version('v2', 'online'), version('v3', 'offline')));
+    await open();
+    expect(next()).toHaveTextContent('It is trained. The class keeps version 2 until an admin gives them the new one.');
+    expect(mocks.runs).not.toHaveBeenCalled();
+    expect(mocks.health).not.toHaveBeenCalled();
+    expect(screen.queryByText('Run details')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Give to class/ })).toBeNull();
+  });
+
+  it('is sent to the questions while there are too few', async () => {
+    mocks.model.mockResolvedValue(null);
+    mocks.seeds.mockResolvedValue(questions(12));
+    await open();
+    expect(next()).toHaveTextContent('Training needs 30 approved questions. This course has 12, so 18 more to go.');
+    expect(screen.getByRole('link', { name: 'Review questions' })).toHaveAttribute('href', '/professor/course/demo-robotics/examples');
+  });
+});
+
+it('offers another try when nothing could be read', async () => {
+  mocks.model.mockRejectedValueOnce(new Error('offline'));
+  render(<MemoryRouter><ModelPage /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: /try again/i }));
+  expect(await screen.findByRole('heading', { level: 1, name: /version\s2/ })).toBeVisible();
+});
