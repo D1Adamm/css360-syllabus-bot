@@ -157,25 +157,6 @@
   overflow: visible;
 }
 
-.questions__pair {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-  min-height: 4.25rem;
-  padding: 0.75rem 1.125rem 0.75rem 1.5rem;
-  background-color: var(--c-soft);
-}
-
-.questions__pair p {
-  margin: 0;
-}
-
-.questions__pair .ui-button {
-  background-color: var(--c-surface);
-}
-
 .question {
   position: relative;
   display: grid;

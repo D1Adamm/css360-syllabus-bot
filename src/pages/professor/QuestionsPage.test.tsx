@@ -157,12 +157,13 @@ describe('QuestionsPage', () => {
       vi.restoreAllMocks();
     });
 
-    it('approves questions about one fact together', async () => {
+    it('lists questions about one fact like any others, with nothing between them', async () => {
       load([{ ...SEEDS[0]!, factId: 'f' }, { ...SEEDS[1]!, factId: 'f' }, SEEDS[2]!]);
       await show();
-      press('Approve both');
-      await within(row(2)).findByText('Approved');
-      expect(statuses()).toEqual([['s1', 'approved'], ['s2', 'approved']]);
+      expect(within(screen.getByRole('list', { name: 'Questions' })).getAllByRole('checkbox')).toHaveLength(3);
+      expect(shown()).toEqual(['1', '2', '3']);
+      expect(screen.queryByText(/same thing/)).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Approve (both|all)/ })).toBeNull();
     });
   });
 

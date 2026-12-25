@@ -34,8 +34,6 @@ export interface CourseQuestion {
   original: { question: string; answer: string } | null;
   /** What the answer says that the syllabus does not. */
   unsupported: string[];
-  /** The fact it was written from. Questions about one fact share it. */
-  factId: string;
   fromStudent: boolean;
   /** Written by a person, so it can be deleted. A generated one is rejected instead. */
   deletable: boolean;
@@ -84,7 +82,6 @@ export function toCourseQuestions(records: CourseSeedReviewRecord[]): CourseQues
         original:
           edited && (before.question !== question || before.answer !== answer) ? before : null,
         unsupported: (record.validation?.unsupportedClaims ?? []).map(text).filter(Boolean),
-        factId: text(record.factId),
         fromStudent: text(record.origin) === 'user',
         deletable: ['user', 'prototype'].includes(text(record.origin)),
       };

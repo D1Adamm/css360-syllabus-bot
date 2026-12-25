@@ -551,49 +551,23 @@ export function QuestionsPage() {
               />
             ) : (
               <ul ref={listRef} className="questions" aria-label="Questions">
-                {visible.map((item, index) => {
-                  const pair = tab === 'review' ? sameFact(visible, index) : null;
-                  return [
-                    pair && (
-                      <li key={`fact-${item.id}`} className="questions__pair">
-                        <p>
-                          The next {pair.length} are about the same thing
-                          {item.section ? `, ${item.section}` : ''}.
-                        </p>
-                        {pair.every((one) => decided.has(one.id)) ? (
-                          <strong>Decided</strong>
-                        ) : (
-                          <Button
-                            disabled={bulkBusy}
-                            onClick={() =>
-                              void decideMany(
-                                pair.filter((one) => !decided.has(one.id)),
-                                'approved',
-                              )
-                            }
-                          >
-                            Approve {pair.length === 2 ? 'both' : `all ${pair.length}`}
-                          </Button>
-                        )}
-                      </li>
-                    ),
-                    <QuestionRow
-                      key={item.id}
-                      item={item}
-                      actions={actions}
-                      selected={ticks.get(item.id) === item.status && !decided.has(item.id)}
-                      draft={edit?.id === item.id ? edit.draft : null}
-                      focused={focusedId === item.id}
-                      reveal={focusedByKey}
-                      saving={busyIds.has(item.id)}
-                      duplicate={duplicates.has(item.id)}
-                      decided={decided.has(item.id)}
-                      problem={
-                        unsaved.has(item.id) ? (actionMessage ?? 'Try again in a moment.') : null
-                      }
-                    />,
-                  ];
-                })}
+                {visible.map((item) => (
+                  <QuestionRow
+                    key={item.id}
+                    item={item}
+                    actions={actions}
+                    selected={ticks.get(item.id) === item.status && !decided.has(item.id)}
+                    draft={edit?.id === item.id ? edit.draft : null}
+                    focused={focusedId === item.id}
+                    reveal={focusedByKey}
+                    saving={busyIds.has(item.id)}
+                    duplicate={duplicates.has(item.id)}
+                    decided={decided.has(item.id)}
+                    problem={
+                      unsaved.has(item.id) ? (actionMessage ?? 'Try again in a moment.') : null
+                    }
+                  />
+                ))}
               </ul>
             )}
             <p className="keys-hint">
@@ -658,19 +632,6 @@ export function QuestionsPage() {
       </ConfirmDialog>
     </div>
   );
-}
-
-/** The run of questions about one fact that starts here, or null. */
-function sameFact(items: CourseQuestion[], index: number): CourseQuestion[] | null {
-  const { factId } = items[index]!;
-  if (!factId || items[index - 1]?.factId === factId) {
-    return null;
-  }
-  let end = index + 1;
-  while (items[end]?.factId === factId) {
-    end += 1;
-  }
-  return end - index > 1 ? items.slice(index, end) : null;
 }
 
 function CategoryFilter({

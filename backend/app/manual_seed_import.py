@@ -30,7 +30,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -230,8 +230,12 @@ def _seed_record(seed: ManualSeed, *, approved: bool, now: str) -> dict[str, Any
 def execute_import(conn: Any, plan: ImportPlan, *, approved: bool) -> ImportResult:
     """Insert the planned seeds, one savepoint each, so one failure stays one failure."""
     result = ImportResult(skipped=len(plan.duplicates))
-    now = datetime.now(timezone.utc).isoformat()
-    for seed in plan.to_insert:
+    start = datetime.now(timezone.utc)
+    for position, seed in enumerate(plan.to_insert):
+        # Questions are listed and numbered by this time, so each one is a hair
+        # later than the one before it in the file. With one time for all, the
+        # order would fall to the ids, which are hashes.
+        now = (start + timedelta(microseconds=position)).isoformat()
         try:
             with conn.transaction():
                 db_seeds.create_seed(
