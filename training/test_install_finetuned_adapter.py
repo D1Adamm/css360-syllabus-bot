@@ -93,8 +93,24 @@ def _args(**overrides: Any) -> Any:
     return installer.build_parser().parse_args(argv)
 
 
+def hide_installed_llama_cpp(test: unittest.TestCase) -> None:
+    """Keep the host's own llama.cpp out of the search for this test.
+
+    The VM has one under `~/model_artifacts/llama.cpp`, so "no converter"
+    would otherwise be true only on machines without it.
+    """
+    dirs = mock.patch.object(installer, "DEFAULT_LLAMA_CPP_DIRS", ())
+    dirs.start()
+    test.addCleanup(dirs.stop)
+    environ = mock.patch.dict(os.environ)
+    environ.start()
+    test.addCleanup(environ.stop)
+    os.environ.pop("LLAMA_CPP_DIR", None)
+
+
 class PlanTests(unittest.TestCase):
     def setUp(self) -> None:
+        hide_installed_llama_cpp(self)
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name).resolve()
         self.adapter = write_adapter(self.root / "run")
@@ -185,6 +201,7 @@ class PlanTests(unittest.TestCase):
 
 class ExecuteTests(unittest.TestCase):
     def setUp(self) -> None:
+        hide_installed_llama_cpp(self)
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name).resolve()
         self.adapter = write_adapter(self.root / "run")
