@@ -113,16 +113,6 @@ const OPERATIONAL_CASES: Array<{
       (await import('./api')).enqueueTrainingRun(COURSE, { datasetRef: 'exports/x' }),
     backendRoute: `/api/courses/${COURSE}/training-runs`,
   },
-  {
-    name: 'fetchTrainingLaunchCapability',
-    call: async () => (await import('./adminApi')).fetchTrainingLaunchCapability(),
-    backendRoute: '/api/training/launch-capability',
-  },
-  {
-    name: 'launchCourseTraining',
-    call: async () => (await import('./adminApi')).launchCourseTraining(COURSE, 'full'),
-    backendRoute: `/api/courses/${COURSE}/training/launch`,
-  },
 
   // --- Admin panels ---
   {

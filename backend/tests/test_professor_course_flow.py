@@ -358,7 +358,6 @@ class ProfessorCourseFlowTests(unittest.TestCase):
             ("POST", f"/api/db/courses/{NEW_COURSE}/training-runs"),
             ("POST", f"/api/db/courses/{NEW_COURSE}/evaluations/preview"),
             ("DELETE", f"/api/db/courses/{NEW_COURSE}/evaluations"),
-            ("POST", f"/api/courses/{NEW_COURSE}/training/launch"),
             ("POST", f"/api/courses/{NEW_COURSE}/seeds/generate-starter"),
             ("GET", f"/api/courses/{NEW_COURSE}/chunks"),
             ("GET", "/api/admin/users"),

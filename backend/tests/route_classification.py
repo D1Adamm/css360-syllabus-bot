@@ -115,8 +115,6 @@ CLASSIFICATION: dict[tuple[str, str], str] = {
     ("POST", f"{_C}/facts/allocation"): REQUIRE_ADMIN,
     ("POST", f"{_C}/training-runs"): REQUIRE_ADMIN,
     ("POST", f"{_C}/training-runs/retry"): REQUIRE_ADMIN,
-    ("POST", f"{_C}/training/launch"): REQUIRE_ADMIN,
-    ("GET", "/api/training/launch-capability"): REQUIRE_ADMIN,
     ("GET", "/api/starter-generation/status"): REQUIRE_ADMIN,
     # ---- persistence (db_routes.py) ----
     ("GET", "/api/db/courses"): SIGNED_IN,
