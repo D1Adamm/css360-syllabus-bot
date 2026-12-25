@@ -11,10 +11,6 @@ The frontend side of this contract is pinned by `dbApi.paths.test.ts` and
 strings copied from this app. This is the backend side: the routes those
 strings name really are under `/api/`, and nothing new has been mounted outside
 it since.
-
-The six root-level paths are deliberate. The tunnel scripts, `systemd` health
-checks and on-VM `curl localhost:8001/health` use them, and each one must keep
-an `/api` twin served by the same handler so the two never drift apart.
 """
 
 from __future__ import annotations
@@ -24,6 +20,7 @@ import unittest
 from fastapi.testclient import TestClient
 
 from app.main import app
+
 
 class ApiRouteShapeTests(unittest.TestCase):
     def setUp(self) -> None:

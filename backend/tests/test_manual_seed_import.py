@@ -336,7 +336,7 @@ class NothingGeneratesTests(unittest.TestCase):
             "import app.manual_seed_import\n"
             "loaded = sorted(m for m in sys.modules if m in {\n"
             "  'app.main', 'app.ollama', 'app.ollama_coordination', 'app.starter_jobs',\n"
-            "  'app.seed_generation', 'app.training_launch', 'app.storage', 'app.course_index',\n"
+            "  'app.seed_generation', 'app.storage', 'app.course_index',\n"
             "  'app.rag', 'app.finetuned_client', 'app.student_visibility', 'httpx'})\n"
             "print(loaded)\n"
         )

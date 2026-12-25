@@ -386,7 +386,7 @@ if __name__ == "__main__":
 class TopUpRouteReconciliationTests(unittest.TestCase):
     """The route that caused the drift now records the reconciled state.
 
-    Both `/seeds/top-up` and `/seeds/generate-starter` persisted seeds and wrote
+    `/seeds/generate-starter` persisted seeds and wrote
     no starterSeedGeneration at all, which is why CSS 350 kept reporting a run
     from days earlier.
     """

@@ -8,9 +8,6 @@ const {
   subscribeToSeedExamplesMock,
   createSeedExampleMock,
   deleteSeedExampleMock,
-  deleteAllSeedExamplesMock,
-  deleteAllUserSeedExamplesMock,
-  updateSeedExampleMock,
   subscribeToEvaluationsMock,
   createEvaluationMock,
   deleteEvaluationMock,
@@ -18,9 +15,6 @@ const {
   subscribeToSeedExamplesMock: vi.fn(),
   createSeedExampleMock: vi.fn(),
   deleteSeedExampleMock: vi.fn(),
-  deleteAllSeedExamplesMock: vi.fn(),
-  deleteAllUserSeedExamplesMock: vi.fn(),
-  updateSeedExampleMock: vi.fn(),
   subscribeToEvaluationsMock: vi.fn(),
   createEvaluationMock: vi.fn(),
   deleteEvaluationMock: vi.fn(),
@@ -37,9 +31,6 @@ vi.mock('../lib/seedExamplesDb', async () => {
     subscribeToSeedExamples: subscribeToSeedExamplesMock,
     createSeedExample: createSeedExampleMock,
     deleteSeedExample: deleteSeedExampleMock,
-    deleteAllSeedExamples: deleteAllSeedExamplesMock,
-    deleteAllUserSeedExamples: deleteAllUserSeedExamplesMock,
-    updateSeedExample: updateSeedExampleMock,
   };
 });
 

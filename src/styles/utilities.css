@@ -41,13 +41,6 @@
   gap: var(--space-3);
 }
 
-/* Auto-fitting grid used by card collections. */
-.ui-grid {
-  display: grid;
-  gap: var(--space-4);
-  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
-}
-
 /* Page width containers. */
 .ui-container {
   width: 100%;

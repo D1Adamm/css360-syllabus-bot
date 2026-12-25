@@ -28,9 +28,8 @@ VM. Anything not represented anywhere in the repository is not documented here.
 | Reference copies | [templates/](templates/README.md): the backend unit, the Nginx site and the `backend/.env` shape as verified on 2026-10-31 |
 
 **Nginx forwards only `/api/`.** This is why `VITE_API_BASE_URL` carries the
-`/api` prefix and the frontend clients write paths below it, and why the backend
-serves a handful of root-level aliases (`/health`, `/rag/generate`, …) that are
-reachable only on the VM itself, not through the proxy.
+`/api` prefix, the frontend clients write paths below it, and every backend route
+is under `/api`, on the VM itself too.
 
 ---
 

@@ -84,13 +84,7 @@ export interface RagGenerateResponse extends CachedAnswerFields {
   responseType: 'rag';
 }
 
-export {
-  ApiError,
-  getApiBaseUrl,
-  onUnauthorized,
-  CSRF_HEADER_NAME,
-  CSRF_HEADER_VALUE,
-} from './httpClient';
+export { ApiError } from './httpClient';
 
 import { getApiBaseUrl, getJson, postJson, requestJson } from './httpClient';
 

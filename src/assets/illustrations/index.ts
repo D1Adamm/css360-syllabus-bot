@@ -26,13 +26,6 @@ export type IllustrationName =
   /** Course model finished preparing: small, quiet celebration. */
   | 'model-ready';
 
-export const ILLUSTRATION_NAMES: IllustrationName[] = [
-  'landing',
-  'empty-course',
-  'contribute',
-  'model-ready',
-];
-
 /**
  * Source URL for each slot, or `null` when no asset has been provided yet.
  * Vite resolves an imported `.svg` to its emitted URL.

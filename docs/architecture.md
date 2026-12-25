@@ -134,8 +134,8 @@ create, revoke and staff acceptance writes `admin_actions`.
 **Guards are declared, and checked for.** Every route in `main.py`,
 `db_routes.py`, `admin_routes.py` and `student_invite_routes.py` takes its guard
 as a handler parameter (`require_admin`, `require_course_staff`,
-`require_course_access`, `require_participant`, …; `app/auth/dependencies.py`),
-so the on-VM root aliases inherit it. `tests/route_classification.py` names every
+`require_course_access`, `require_participant`, …; `app/auth/dependencies.py`).
+`tests/route_classification.py` names every
 route and its class; `test_route_auth_coverage.py` fails the suite for any route
 mounted without a class or without the guard its class requires, and
 `test_authorization_matrix.py` drives every route with six kinds of principal.
@@ -413,5 +413,4 @@ references, no Slurm job ids, no service addresses. Admin surfaces do.
 | File | Still used for |
 | --- | --- |
 | `src/data/comparisonData.json` | Question suggestions on Compare, and backward compatibility for evaluations recorded before live comparison runs |
-| `docs/syllabus.txt` | Fixture for backend chunking unit tests (`backend/app/rag.py` reads it). Not used by live course pages |
 | `training/heldout_questions.json` | Input to the offline comparison job (`training/compare_inference.py`) |

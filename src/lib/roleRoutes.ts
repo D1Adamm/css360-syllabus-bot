@@ -4,9 +4,7 @@ import { isValidCourseId } from './courseId';
 /**
  * Path builders for the role-scoped route trees.
  *
- * The legacy `coursePagePath` in `courseRoutes.ts` still builds `/course/:id/*`
- * URLs and is kept so old links and its tests keep working; those URLs now
- * redirect here.
+ * Old `/course/:id/*` links redirect here (`LegacyRedirects`).
  */
 
 export const STUDENT_COURSE_SEGMENTS = [

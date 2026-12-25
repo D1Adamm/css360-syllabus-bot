@@ -19,7 +19,6 @@ const dbApiMock = vi.hoisted(() => ({
   updateCourse: vi.fn(),
   listSeeds: vi.fn(),
   createSeed: vi.fn(),
-  updateSeed: vi.fn(),
   deleteSeed: vi.fn(),
   listEvaluations: vi.fn(),
   createEvaluation: vi.fn(),

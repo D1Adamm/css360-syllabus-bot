@@ -235,12 +235,10 @@ Open, Medium unless marked. Ordered as the audit's action plan ordered them:
 
 Low findings worth knowing about: a completion refused with a status other
 than 404/409 is retried on every flush forever (L1); the Admin Training page
-never polls (L2); `/styleguide` is routed in production (L3); a comparison id
-can hold a queue position for 600 s (L4); uploads embed outside the generation
-queue (L5); hardcoded CSS 360 defaults in the Slurm scripts (L6);
-`backend/requirements.txt` is unpinned (L11; the VM runs FastAPI 0.141.1,
-uvicorn 0.52.0); dead launch paths are still mounted (L12); stale comments say
-`/api/db` and `/api/fine-tuned/health` need no credential (L13); the Admin
+never polls (L2); a comparison id can hold a queue position for 600 s (L4);
+uploads embed outside the generation queue (L5); hardcoded CSS 360 defaults in
+the Slurm scripts (L6); `backend/requirements.txt` is unpinned (L11; the VM runs
+FastAPI 0.141.1, uvicorn 0.52.0); stale comments say `/api/db` and `/api/fine-tuned/health` need no credential (L13); the Admin
 System page still says all four conditions share one Ollama (L15).
 
 Unexposed but implemented: own-password change (`POST /api/auth/password`),

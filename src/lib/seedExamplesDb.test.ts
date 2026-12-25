@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const dbApiMock = vi.hoisted(() => ({
   listSeeds: vi.fn(),
   createSeed: vi.fn(),
-  updateSeed: vi.fn(),
   deleteSeed: vi.fn(async () => ({ courseId: 'x', deleted: 1 })),
 }));
 

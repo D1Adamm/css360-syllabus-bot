@@ -40,7 +40,6 @@ vi.mock('../../lib/evaluationsDb', () => ({
   previewEvaluation: research.previewEvaluation,
   subscribeToEvaluations: vi.fn(() => () => undefined),
   deleteEvaluation: vi.fn(),
-  deleteAllEvaluations: vi.fn(),
 }));
 
 vi.mock('../../lib/seedExamplesDb', async () => {

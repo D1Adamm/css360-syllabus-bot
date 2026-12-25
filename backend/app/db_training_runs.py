@@ -147,7 +147,7 @@ class ActiveTrainingRunError(Exception):
 
 
 def generate_training_run_id(now: datetime | None = None) -> str:
-    """`run-<utc stamp>-<random>`, matching `generateTrainingRunId`.
+    """`run-<utc stamp>-<random>`.
 
     Same shape as the ids the browser already writes so a queue holding both
     sorts and reads identically.

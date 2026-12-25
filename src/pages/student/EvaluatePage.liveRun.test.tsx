@@ -16,7 +16,6 @@ vi.mock('../../hooks/useEvaluations', () => ({
     saveError,
     addEvaluation: addEvaluationMock,
     deleteEvaluation: vi.fn(),
-    deleteAllEvaluations: vi.fn(),
     clearSaveError: vi.fn(),
   }),
 }));

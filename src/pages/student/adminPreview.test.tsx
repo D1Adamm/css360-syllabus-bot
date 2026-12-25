@@ -32,7 +32,6 @@ vi.mock('../../lib/evaluationsDb', () => ({
   previewEvaluation: evaluationsDb.previewEvaluation,
   subscribeToEvaluations: evaluationsDb.subscribeToEvaluations,
   deleteEvaluation: vi.fn(),
-  deleteAllEvaluations: vi.fn(),
 }));
 
 const api = vi.hoisted(() => ({

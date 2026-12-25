@@ -46,7 +46,7 @@ const OPERATIONAL_CASES: Array<{
   call: () => Promise<unknown>;
   backendRoute: string;
 }> = [
-  // --- Inference: root-level backend routes, reachable via their /api alias ---
+  // --- Inference ---
   {
     name: 'generateBaseModel',
     call: async () =>
@@ -232,9 +232,8 @@ describe('every composed URL starts with the configured base', () => {
     // Composition only: the fragment is appended to whatever base is set.
     //
     // Note that a base *without* the /api prefix is not a usable local
-    // configuration, despite composing a real-looking URL here. Only six of the
-    // backend's routes have root-level aliases; this one does not, and dbApi's
-    // /db/... paths never do. Local development wants
+    // configuration, despite composing a real-looking URL here: every backend
+    // route is under /api. Local development wants
     // VITE_API_BASE_URL=http://127.0.0.1:8001/api.
     expect(requestedUrl()).toBe(`http://localhost:8001/courses/${COURSE}/seeds`);
 

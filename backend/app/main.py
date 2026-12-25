@@ -283,18 +283,8 @@ app.include_router(seed_import_router)
 app.include_router(research_benchmark_router)
 
 
-# Inference and health endpoints are served under BOTH their original paths
-# and an /api-prefixed alias.
-#
-# The deployed Nginx forwards only `location /api/` to uvicorn, so a route
-# mounted at the root — `/health`, `/rag/generate` — is unreachable from a
-# browser no matter what the frontend composes: `/health` hits the SPA, and
-# `/api/health` did not exist. The alias is the smallest fix that does not
-# require touching Nginx or the deployed VITE_API_BASE_URL.
-#
-# The original paths stay. Systemd health checks, the fine-tuned tunnel helper,
-# and local `curl localhost:8001/health` all use them, and this backend is
-# reachable directly on the VM as well as through the proxy.
+# Every route is under `/api`: the deployed Nginx forwards only `location /api/`
+# to uvicorn, so anything mounted elsewhere cannot be reached from a browser.
 @app.get("/api/health")
 def health() -> dict[str, str]:
     return {

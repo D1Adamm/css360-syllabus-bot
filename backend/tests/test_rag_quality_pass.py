@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from app.grounded_generation import build_grounded_prompt as build_rag_prompt
+from app.grounded_generation import build_grounded_prompt
 from app.retrieval_diversity import (
     DEFAULT_TOP_K,
     MAX_CHUNK_CONTEXT_CHARS,
@@ -38,10 +38,10 @@ def _chunk(
 
 
 class RagPromptQualityTests(unittest.TestCase):
-    """`build_rag_prompt` is the shared grounded prompt; these pin what it asks for."""
+    """`build_grounded_prompt` is the shared grounded prompt; these pin what it asks for."""
 
     def test_ordered_lists_must_remain_in_source_order(self) -> None:
-        prompt = build_rag_prompt(
+        prompt = build_grounded_prompt(
             "How should I contact the instructor?",
             [
                 {
@@ -60,7 +60,7 @@ class RagPromptQualityTests(unittest.TestCase):
         self.assertIn("1 public messages via Discord\n2 private messages via Discord", prompt)
 
     def test_exact_numeric_limits_and_exceptions_must_be_preserved(self) -> None:
-        prompt = build_rag_prompt(
+        prompt = build_grounded_prompt(
             "What is the extension policy?",
             [
                 {
@@ -79,7 +79,7 @@ class RagPromptQualityTests(unittest.TestCase):
         self.assertIn("No extension is possible for the Demo assignment.", prompt)
 
     def test_unsupported_conditions_must_not_be_added(self) -> None:
-        prompt = build_rag_prompt(
+        prompt = build_grounded_prompt(
             "Can I get an extension?",
             [{"section": "Late work", "text": "one 48-hour extension, no questions asked."}],
         )
@@ -90,7 +90,7 @@ class RagPromptQualityTests(unittest.TestCase):
         self.assertIn("Do not guess", prompt)
 
     def test_policy_scope_must_not_be_generalized(self) -> None:
-        prompt = build_rag_prompt(
+        prompt = build_grounded_prompt(
             "What happens if I miss standup?",
             [
                 {
@@ -107,7 +107,7 @@ class RagPromptQualityTests(unittest.TestCase):
         self.assertIn("Do not extend a rule to other situations or merge consequences", prompt)
 
     def test_absent_information_and_false_premises_have_their_own_rules(self) -> None:
-        prompt = build_rag_prompt(
+        prompt = build_grounded_prompt(
             "How many midterms are there?",
             [{"section": "Assignments", "text": "There will be no exams."}],
         )
@@ -121,7 +121,7 @@ class RagPromptQualityTests(unittest.TestCase):
             "extension limits and exclusions",
             "missed activity makeup rules",
         ]
-        prompt = build_rag_prompt(
+        prompt = build_grounded_prompt(
             "Explain contact order, extensions, and missed activity makeup.",
             [
                 {"section": "Contact", "text": "Prefer public Discord before private Discord."},
@@ -136,7 +136,7 @@ class RagPromptQualityTests(unittest.TestCase):
         self.assertIn("For a part the excerpts do not cover, say so", prompt)
 
     def test_single_topic_prompt_omits_facet_block(self) -> None:
-        prompt = build_rag_prompt(
+        prompt = build_grounded_prompt(
             "What is the late policy?",
             [{"section": "Late work", "text": "Late work loses 10% per day."}],
             facets=[],
@@ -146,7 +146,7 @@ class RagPromptQualityTests(unittest.TestCase):
         self.assertTrue(prompt.endswith("Answer:"))
 
     def test_prompt_is_course_generic(self) -> None:
-        prompt = build_rag_prompt(
+        prompt = build_grounded_prompt(
             "What is the attendance policy?",
             [{"section": "Attendance", "text": "Submit the absence form before class."}],
         )
