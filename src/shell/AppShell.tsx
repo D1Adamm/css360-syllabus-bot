@@ -113,7 +113,9 @@ export function AppShell() {
   }
 
   // Nobody is signed in, or nobody knows yet: there is nothing to put in a menu.
-  if (state.status !== 'ready' || isAnonymous(session)) {
+  // The pages that let somebody in never have one. Getting it halfway through
+  // would start the page again, and use a link or a code a second time.
+  if (state.status !== 'ready' || isAnonymous(session) || /^\/(login|join|invite)(\/|$)/.test(pathname)) {
     return (
       <div className="ui-root shell shell--bare">
         <SkipLink />

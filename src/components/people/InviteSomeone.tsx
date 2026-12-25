@@ -45,12 +45,7 @@ export function InviteSomeone({
   if (created) {
     return (
       <Dialog title="The invitation is ready" onClose={onClose}>
-        <OneTimeLink created={created} />
-        <div className="ui-dialog__actions">
-          <Button variant="ghost" onClick={onClose}>
-            Done
-          </Button>
-        </div>
+        <OneTimeLink created={created} onDone={onClose} />
       </Dialog>
     );
   }

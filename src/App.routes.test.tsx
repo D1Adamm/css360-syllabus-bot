@@ -101,6 +101,7 @@ vi.mock('./lib/authApi', async () => {
     ...actual,
     fetchSession: vi.fn(async () => backendSession.current),
     logout: vi.fn().mockResolvedValue(undefined),
+    joinCourse: vi.fn(),
   };
 });
 
@@ -125,7 +126,7 @@ vi.mock('./lib/adminPeopleApi', async () => {
 });
 
 import { AppRoutes } from './App';
-import { fetchSession } from './lib/authApi';
+import { fetchSession, joinCourse } from './lib/authApi';
 import { ComparisonRunProvider } from './context/ComparisonRunContext';
 import { SessionProvider, type Session } from './context/SessionContext';
 
@@ -294,6 +295,14 @@ describe('landing', () => {
     await view.findByRole('list', { name: 'Courses' });
     expect(view.getByTestId('location')).toHaveTextContent(/^\/student$/);
     expect(view.getByRole('link', { name: /Join another course/ })).toBeInTheDocument();
+  });
+
+  it('uses the code in a link once, and the menu waits for the course', async () => {
+    vi.mocked(joinCourse).mockResolvedValue({ courseId: COURSE, alreadyJoined: false });
+    const view = renderAt('/join/7K4P9X', 'anonymous');
+    backendSession.current = SESSIONS.student;
+    await expectLocation(view, `/student/course/${COURSE}/compare`);
+    expect(joinCourse).toHaveBeenCalledTimes(1);
   });
 
   it('sends a new browser to the join page, with a way to staff sign-in', async () => {

@@ -732,7 +732,8 @@
   gap: var(--space-3);
 }
 
-.one-time p {
+.one-time p,
+.one-time .card__actions {
   margin: 0;
 }
 

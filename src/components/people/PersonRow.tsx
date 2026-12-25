@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { createResetInvite, updateUser, type AdminUser, type CreatedInvitation } from '../../lib/adminPeopleApi';
 import { professorCourseHomePath } from '../../lib/roleRoutes';
-import { Button } from '../ui/Button';
 import { ConfirmDialog, type ConfirmDialogProps } from '../ui/ConfirmDialog';
 import { Icon } from '../ui/Icon';
 import { usePopup } from '../ui/usePopup';
@@ -138,14 +137,7 @@ export function PersonRow({
       )}
       {(link || problem) && (
         <div className="person__below">
-          {link && (
-            <>
-              <OneTimeLink created={link} />
-              <Button variant="ghost" onClick={() => setLink(null)}>
-                Done
-              </Button>
-            </>
-          )}
+          {link && <OneTimeLink created={link} onDone={() => setLink(null)} />}
           {problem && (
             <p className="problem" role="alert">
               {problem}
