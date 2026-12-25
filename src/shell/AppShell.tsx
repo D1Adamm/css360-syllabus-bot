@@ -4,6 +4,7 @@ import { Icon } from '../components/ui/Icon';
 import { SlidingHighlight } from '../components/ui/SlidingHighlight';
 import { useSession } from '../context/SessionContext';
 import { isAdminPreview, isAnonymous, roleForSession } from '../context/session';
+import { useKeepClosedInView } from '../hooks/useKeepClosedInView';
 import { useCourseMetadata } from '../hooks/useCourseMetadata';
 import { useIsPhone } from '../hooks/useIsPhone';
 import { formatCourseCode } from '../lib/courseLabels';
@@ -106,6 +107,8 @@ export function AppShell() {
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [phone, panelOpen]);
+
+  useKeepClosedInView();
 
   async function handleSignOut() {
     await signOut();

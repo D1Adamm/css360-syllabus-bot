@@ -298,6 +298,18 @@
   transform: rotate(90deg);
 }
 
+/* However far down an open part somebody is, the line that closes it is in reach. */
+.more[open] > summary {
+  position: sticky;
+  top: var(--bar-h);
+  z-index: 4;
+  background-color: var(--c-surface);
+}
+
+.more {
+  scroll-margin-top: calc(var(--bar-h) + var(--space-2));
+}
+
 .more__body {
   padding-bottom: 0.75rem;
   color: var(--c-muted);

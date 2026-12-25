@@ -4,6 +4,7 @@ import { QuestionResults } from '../../components/results/QuestionResults';
 import { ResultBars } from '../../components/results/ResultBars';
 import { Button, LinkButton } from '../../components/ui/Button';
 import { ErrorState } from '../../components/ui/ErrorState';
+import { LongPart } from '../../components/ui/LongPart';
 import { Segmented } from '../../components/ui/Segmented';
 import { useCourseId } from '../../context/CourseContext';
 import { useCourseMetadata } from '../../hooks/useCourseMetadata';
@@ -32,7 +33,6 @@ export function ProfessorResultsPage() {
   const { metadata } = useCourseMetadata(courseId);
   const { state, retry } = useResults(courseId);
   const [picked, setPicked] = useState<string | null>(null);
-  const [allComments, setAllComments] = useState(false);
 
   const all = state.status === 'ready' ? state.ratings : null;
   const groups = useMemo(() => byVersion(all ?? []), [all]);
@@ -103,10 +103,7 @@ export function ProfessorResultsPage() {
             label="Which version of the course model"
             options={groups.map(({ label, ratings: list }) => ({ id: label, label: `${label} (${list.length})` }))}
             value={group.label}
-            onChange={(label) => {
-              setPicked(label);
-              setAllComments(false);
-            }}
+            onChange={setPicked}
           />
         </div>
       )}
@@ -134,26 +131,24 @@ export function ProfessorResultsPage() {
       <QuestionResults key={group.label} results={questions} />
 
       {comments.length > 0 && (
-        <>
-          <h2 className="part-title">What students wrote</h2>
-          <ul className="comments">
-            {comments.slice(0, allComments ? undefined : COMMENTS).map((rating) => (
-              <li key={rating.id}>
-                <blockquote>{rating.comment}</blockquote>
-                <p>
-                  About “{questionOf(rating)}”, preferred {approachLabel(rating.preferredModel)}
-                </p>
-              </li>
-            ))}
-          </ul>
-          {comments.length > COMMENTS && !allComments && (
-            <p className="page-action">
-              <Button variant="secondary" onClick={() => setAllComments(true)}>
-                Show all {comments.length} comments
-              </Button>
-            </p>
+        <LongPart
+          key={`comments ${group.label}`}
+          title="What students wrote"
+          more={comments.length > COMMENTS ? `Show all ${comments.length} comments` : undefined}
+        >
+          {(every) => (
+            <ul className="comments">
+              {comments.slice(0, every ? undefined : COMMENTS).map((rating) => (
+                <li key={rating.id}>
+                  <blockquote>{rating.comment}</blockquote>
+                  <p>
+                    About “{questionOf(rating)}”, preferred {approachLabel(rating.preferredModel)}
+                  </p>
+                </li>
+              ))}
+            </ul>
           )}
-        </>
+        </LongPart>
       )}
     </div>
   );

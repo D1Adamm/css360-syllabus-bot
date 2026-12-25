@@ -1,7 +1,8 @@
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
 import { FormOutcome } from '../ui/FormOutcome';
+import { SectionPicker } from './SectionPicker';
 import type { SeedExample } from '../../types';
 import {
   generateUserSeedId,
@@ -12,7 +13,7 @@ import {
 export interface ContributeFormProps {
   /** The questions the course already has, to catch one that is there. */
   existing: SeedExample[];
-  /** The headings of the syllabus, offered while typing. */
+  /** The headings of the syllabus, offered to pick from. */
   sections: string[];
   isSaving: boolean;
   /** The outcome of the last submission, shown beside the button. */
@@ -45,7 +46,6 @@ export function ContributeForm({
   onSubmit,
   onRefused,
 }: ContributeFormProps) {
-  const formId = useId();
   const [values, setValues] = useState<Values>(INITIAL);
   const [errors, setErrors] = useState<Errors>({});
   const submitRef = useRef<HTMLButtonElement>(null);
@@ -167,27 +167,20 @@ export function ContributeForm({
 
       <FormField
         label="Where in the syllabus is this?"
-        hint="Pick a part of the syllabus, or type it."
+        hint={sections.length > 0 ? 'Pick a part of the syllabus, or type it.' : undefined}
         optional
       >
         {({ id, describedBy }) => (
-          <input
+          <SectionPicker
             id={id}
-            aria-describedby={describedBy}
-            list={`${formId}-sections`}
+            describedBy={describedBy}
+            sections={sections}
             value={values.section}
-            onChange={(event) => update('section', event.target.value)}
             disabled={isSaving}
-            maxLength={120}
+            onChange={(section) => update('section', section)}
           />
         )}
       </FormField>
-
-      <datalist id={`${formId}-sections`}>
-        {sections.map((section) => (
-          <option key={section} value={section} />
-        ))}
-      </datalist>
 
       <div className="card__actions">
         <Button

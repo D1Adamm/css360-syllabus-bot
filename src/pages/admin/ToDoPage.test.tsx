@@ -29,7 +29,7 @@ import { ToDoPage } from './ToDoPage';
 
 const course = (courseId: string, name: string, syllabusStatus = 'indexed') => ({ courseId, metadata: { name, syllabusStatus } });
 const waiting = (count: number) => ({ seeds: Array.from({ length: count }, (_, id) => ({ id: `s${id}`, reviewStatus: 'generated' })) });
-const service = (ok: boolean, mode = 'vm') => ({ mode, service: { ok, reachable: ok }, courses: [], problems: [], ok });
+const service = (ok: boolean, mode = 'vm') => ({ mode, service: { ok, reachable: ok }, base: { ok: true, reachable: true, missing: [] as string[], failing: [] as string[] }, courses: [], problems: [], ok });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -66,6 +66,20 @@ it('puts a server that is down first, and never says everything is running', asy
   expect(await open()).toHaveTextContent('Three things need you');
   expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('The Fine-Tuned answers are not working in any course');
   expect(screen.queryByText('Everything is running.')).toBeNull();
+});
+
+it('notices when the main model service is down or has lost a model', async () => {
+  mocks.readiness.mockResolvedValue({ ...service(true), base: { ok: false, reachable: false, missing: [], failing: ['Base', 'RAG', 'Fine-Tuned + RAG'] } });
+  expect(await open()).toHaveTextContent('Three things need you');
+  const first = screen.getAllByRole('listitem')[0]!;
+  expect(first).toHaveTextContent('The Base, RAG and Fine-Tuned + RAG answers are not working in any course');
+  expect(first).toHaveTextContent('systemctl status ollama');
+  expect(screen.queryByText('Everything is running.')).toBeNull();
+  cleanup();
+  mocks.readiness.mockResolvedValue({ ...service(true), base: { ok: false, reachable: true, missing: ['llama3.2:3b'], failing: ['Base', 'RAG'] } });
+  await open();
+  expect(screen.getByText('ollama pull llama3.2:3b')).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'The Base and RAG answers are not working in any course' })).toBeVisible();
 });
 
 it('names a course it could not check instead of calling it done', async () => {

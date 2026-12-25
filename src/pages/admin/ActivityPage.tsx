@@ -67,6 +67,22 @@ export function ActivityPage() {
   return (
     <div className="page-narrow">
       <h1 className="ui-page-header__title">{days.length > 0 ? 'Who changed what' : 'Nothing has happened yet'}</h1>
+      {actions.length > PAGE && (
+        <div className="long__top long__top--end" data-open="true">
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => {
+              setActions(actions.slice(0, PAGE));
+              setMore(true);
+              setFailed(false);
+              window.scrollTo(0, 0);
+            }}
+          >
+            Show only the newest
+          </Button>
+        </div>
+      )}
       {days.map(({ day, lines }) => (
         <section key={day}>
           <h2 className="part-title">{day}</h2>

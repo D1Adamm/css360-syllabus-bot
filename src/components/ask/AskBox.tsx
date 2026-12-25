@@ -108,10 +108,10 @@ export function AskBox({
               </button>
             </li>
           ))}
-          {more > 0 && (
+          {others.length > SHOWN_AT_FIRST && (
             <li>
-              <button type="button" className="suggestion" onClick={() => setShowAll(true)}>
-                {more} more
+              <button type="button" className="suggestion" onClick={() => setShowAll(!showAll)}>
+                {showAll ? 'Show fewer' : `${more} more`}
               </button>
             </li>
           )}

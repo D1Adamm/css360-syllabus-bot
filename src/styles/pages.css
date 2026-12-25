@@ -422,12 +422,73 @@
   margin-top: 0;
 }
 
+/* The parts of the syllabus, under the field. */
+.form .ui-field__control:has(> .picker) {
+  position: relative;
+}
+
+.picker {
+  top: calc(100% + 0.375rem);
+  right: 0;
+  left: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+  scroll-margin-block: var(--space-4);
+}
+
+.picker [role='option'] {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.picker [role='option']:is(:hover, [data-active='true']) {
+  background-color: var(--c-soft);
+}
+
+.picker [role='option'][aria-selected='true'] {
+  font-weight: var(--weight-semibold);
+}
+
 /* ============================ Results ============================ */
 
 .part-title {
   margin: var(--space-10) 0 0;
   font-size: var(--text-2xl);
   line-height: var(--leading-tight);
+}
+
+/* A list that opens to all of it. Its title and Show fewer stay in reach. */
+.long {
+  margin-top: var(--space-10);
+  scroll-margin-top: var(--bar-h);
+}
+
+.long__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.long__top[data-open='true'] {
+  position: sticky;
+  top: var(--bar-h);
+  z-index: 4;
+  padding-block: var(--space-2);
+  background-color: var(--c-surface);
+}
+
+.long__top--end {
+  justify-content: flex-end;
+}
+
+.long__top .part-title {
+  margin: 0;
 }
 
 .cards--charts > :last-child:nth-child(odd) {

@@ -100,6 +100,8 @@ export interface ModelReadiness {
     error?: string | null;
     errorCode?: string | null;
   };
+  /** The main model service: Base, RAG, and finding passages for both RAG methods. */
+  base: { ok: boolean; reachable: boolean; missing: string[]; failing: string[] };
   courses: ModelReadinessCourse[];
   problems: { courseId: string; problem: string; message: string }[];
   ok: boolean;

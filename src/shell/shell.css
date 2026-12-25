@@ -1,5 +1,10 @@
 /* The frame: the side menu, its phone version, and the page beside it. */
 
+/* What covers the top of the page while it scrolls: the bar on a phone. */
+.ui-root {
+  --bar-h: 0rem;
+}
+
 .shell {
   min-height: 100dvh;
   display: grid;
@@ -335,6 +340,10 @@
   .shell[data-menu='closed'] .menu-scrim {
     opacity: 0;
     pointer-events: none;
+  }
+
+  .shell {
+    --bar-h: 3.25rem;
   }
 
   .phone-bar {

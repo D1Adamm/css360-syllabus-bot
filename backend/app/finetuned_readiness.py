@@ -10,7 +10,8 @@ This module answers one question per course — is the version students are
 routed to listed by the fine-tuned service's `/health`? — and reports it two
 ways:
 
-- `GET /api/admin/model-readiness` for the the To do page page, on demand;
+- `GET /api/admin/model-readiness` for the To do page, which also says there
+  whether the main Ollama can answer (`check_base_service`);
 - a background check every `FINETUNED_READINESS_CHECK_SECONDS` (default 300,
   `0` disables) that writes a WARNING to the backend's journal when a problem
   appears and an INFO line when it clears. The journal is where every other
@@ -27,6 +28,7 @@ import logging
 import os
 from typing import Any, Awaitable, Callable, Mapping
 
+import httpx
 from fastapi import HTTPException
 from starlette.concurrency import run_in_threadpool
 
@@ -38,6 +40,8 @@ from app.error_classification import error_code
 from app.finetuned_client import check_finetuned_service_health
 from app.generation_mode import current_mode
 from app.model_publication import servable_versions
+from app.ollama import OLLAMA_BASE_URL, OLLAMA_MODEL
+from app.rag import OLLAMA_EMBEDDING_MODEL
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +54,42 @@ NOT_SERVABLE = "activated_version_not_servable"
 NO_ACTIVATED_VERSION = "no_activated_version"
 
 HealthProbe = Callable[[], Awaitable[Mapping[str, Any]]]
+
+
+BASE_CHECK_TIMEOUT_SECONDS = 5.0
+
+
+async def check_base_service() -> dict[str, Any]:
+    """Which answers fail because of the main Ollama, right now?
+
+    It writes Base and RAG (except while the class is on the GPU), and it finds
+    the syllabus passages for both RAG methods in either case. Listing its
+    models loads nothing, so asking costs a class nothing.
+    """
+    needed = {OLLAMA_EMBEDDING_MODEL: ("RAG", "Fine-Tuned + RAG")}
+    if current_mode().kind != "gpu":
+        needed[OLLAMA_MODEL] = ("Base", "RAG")
+    names: set[str] | None
+    try:
+        async with httpx.AsyncClient(timeout=BASE_CHECK_TIMEOUT_SECONDS) as client:
+            response = await client.get(f"{OLLAMA_BASE_URL}/api/tags")
+            response.raise_for_status()
+            names = {str(item.get("name")) for item in response.json().get("models") or []}
+    except (httpx.HTTPError, ValueError, AttributeError):
+        names = None
+    # Ollama lists a model that was pulled without a tag as `name:latest`.
+    missing = [
+        model
+        for model in needed
+        if names is None or (model if ":" in model else f"{model}:latest") not in names
+    ]
+    failing = {method for model in missing for method in needed[model]}
+    return {
+        "ok": not missing,
+        "reachable": names is not None,
+        "missing": sorted(missing) if names is not None else [],
+        "failing": [m for m in ("Base", "RAG", "Fine-Tuned + RAG") if m in failing],
+    }
 
 
 def readiness_check_interval() -> float:

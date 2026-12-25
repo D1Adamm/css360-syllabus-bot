@@ -59,6 +59,7 @@ from app.error_classification import (
 from app.finetuned_rag import generate_course_finetuned_rag_answer
 from app.dataset_pinning import pin_dataset_for_enqueue
 from app.finetuned_readiness import (
+    check_base_service,
     collect_readiness,
     course_model_answering,
     start_readiness_monitor,
@@ -446,10 +447,12 @@ on_mode_change(lambda _old, _new: get_generation_queue().reset_estimate())
 async def model_readiness(principal: Principal = Depends(require_admin)) -> dict[str, Any]:
     """Every course's activated version against what the fine-tuned service serves.
 
-    the To do page reads this; the same assessment runs in the background
-    and writes to the journal when it changes (`finetuned_readiness`).
+    The To do page reads this; the same assessment runs in the background
+    and writes to the journal when it changes (`finetuned_readiness`). `base`
+    is the main Ollama, which only this page asks about.
     """
-    return await collect_readiness()
+    readiness, base = await asyncio.gather(collect_readiness(), check_base_service())
+    return {**readiness, "base": base}
 
 
 @app.get("/api/courses/{course_id}/model-check")

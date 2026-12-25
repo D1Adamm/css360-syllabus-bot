@@ -29,6 +29,8 @@ export type TodoState =
       /** Courses that could not be read, so the list may be missing something. */
       unread: string[];
       server: ServerState;
+      /** The main model service. Null when it could not be asked about. */
+      base: ModelReadiness['base'] | null;
       /** Set while the class is on the GPU. */
       gpu: { until: string | null } | null;
     };
@@ -91,6 +93,7 @@ export function useTodo() {
         .sort((a, b) => a.order - b.order || a.course.localeCompare(b.course)),
       unread: all.filter((_, index) => read[index]!.status === 'rejected').map(codeOf),
       server: !readiness ? 'unknown' : readiness.service.ok ? 'ok' : 'down',
+      base: readiness?.base ?? null,
       gpu: readiness?.mode === 'gpu' ? { until: session?.expiresAt ?? null } : null,
     });
   }, []);

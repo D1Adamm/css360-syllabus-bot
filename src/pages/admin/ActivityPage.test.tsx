@@ -50,6 +50,11 @@ it('loads older ones under the ones that are there, and keeps those when it fail
   await vi.waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(103));
   expect(listAudit).toHaveBeenLastCalledWith(100, 201);
   expect(screen.queryByRole('button', { name: 'Load older' })).not.toBeInTheDocument();
+
+  window.scrollTo = vi.fn();
+  fireEvent.click(screen.getByRole('button', { name: 'Show only the newest' }));
+  expect(screen.getAllByRole('listitem')).toHaveLength(100);
+  expect(screen.getByRole('button', { name: 'Load older' })).toBeInTheDocument();
 });
 
 it('offers to try again when nothing could be loaded', async () => {

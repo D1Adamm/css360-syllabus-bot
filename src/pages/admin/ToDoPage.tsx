@@ -37,30 +37,46 @@ export function ToDoPage() {
     );
   }
 
-  const { items, unread, server, gpu } = state;
-  const down = server === 'down';
-  const running = server === 'ok' && unread.length === 0 && !items.some((item) => item.fault);
+  const { items, unread, server, base, gpu } = state;
+  const down = [
+    base &&
+      !base.ok && {
+        id: 'base',
+        text: `The ${base.failing.join(', ').replace(/, (?=[^,]*$)/, ' and ')} answers are not working in any course`,
+        what: base.reachable ? 'It puts back the model that is missing.' : 'It says what is wrong.',
+        command: base.reachable ? base.missing.map((model) => `ollama pull ${model}`).join(' && ') : 'systemctl status ollama',
+        label: 'check the main model service',
+      },
+    server === 'down' && {
+      id: 'fine-tuned',
+      text: 'The Fine-Tuned answers are not working in any course',
+      what: 'It says what is wrong.',
+      command: './scripts/aiswe_finetuned.sh check',
+      label: 'check the Fine-Tuned service',
+    },
+  ].filter((one) => one !== null && one !== false);
+  const running = server === 'ok' && base?.ok && unread.length === 0 && !items.some((item) => item.fault);
 
   return (
     <div>
       <h1 className="ui-page-header__title">
-        {items.length === 0 && unread.length > 0 ? 'Not every course could be checked' : todoHeading(items.length + (down ? 1 : 0))}
+        {items.length === 0 && unread.length > 0 ? 'Not every course could be checked' : todoHeading(items.length + down.length)}
       </h1>
 
-      {(items.length > 0 || down) && (
+      {items.length + down.length > 0 && (
         <ul className="todo">
-          {down && (
-            <li>
+          {down.map((one) => (
+            <li key={one.id}>
               <span className="todo__mark" aria-hidden="true">
                 <Icon name="warning" size={22} />
               </span>
               <div className="todo__text">
-                <h2>The Fine-Tuned answers are not working in any course</h2>
-                <p>Type this on the class server. It says what is wrong.</p>
-                <Command label="check the Fine-Tuned service">./scripts/aiswe_finetuned.sh check</Command>
+                <h2>{one.text}</h2>
+                <p>Type this on the class server. {one.what}</p>
+                <Command label={one.label}>{one.command}</Command>
               </div>
             </li>
-          )}
+          ))}
           {items.map((item) => (
             <li key={item.id}>
               <span className="todo__mark" aria-hidden="true">
@@ -73,7 +89,7 @@ export function ToDoPage() {
                 </h2>
                 <p>{item.course}</p>
               </div>
-              <LinkButton variant={item === items[0] && !down ? 'primary' : 'secondary'} to={item.to}>
+              <LinkButton variant={item === items[0] && down.length === 0 ? 'primary' : 'secondary'} to={item.to}>
                 {item.action}
                 <span className="ui-visually-hidden">, {item.course}</span>
               </LinkButton>
@@ -88,10 +104,10 @@ export function ToDoPage() {
           {unread.join(', ')} could not be checked. The page tries again every minute.
         </p>
       )}
-      {server === 'unknown' && (
+      {(server === 'unknown' || !base) && (
         <p className="todo__line" data-problem="true" role="status">
           <Icon name="warning" size={18} />
-          The Fine-Tuned service could not be checked. The page tries again every minute.
+          The services that write the answers could not be checked. The page tries again every minute.
         </p>
       )}
       {running && (

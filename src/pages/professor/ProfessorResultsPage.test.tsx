@@ -85,11 +85,15 @@ describe('ProfessorResultsPage', () => {
     expect(screen.getByText('General').closest('article')).toHaveTextContent('1 said not in the syllabus');
   });
 
-  it('shows five comments and then all of them', async () => {
+  it('shows five comments, then all of them, then five again', async () => {
     await show(Array.from({ length: 7 }, (_, index) => rating('v2', { comment: `Comment ${index}` })));
     expect(screen.getAllByText(/^Comment \d$/)).toHaveLength(5);
     fireEvent.click(screen.getByRole('button', { name: 'Show all 7 comments' }));
     expect(screen.getAllByText(/^Comment \d$/)).toHaveLength(7);
+    expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+    expect(screen.getAllByText(/^Comment \d$/)).toHaveLength(5);
+    expect(screen.getByRole('button', { name: 'Show all 7 comments' })).toHaveFocus();
   });
 
   it('downloads every rating, whichever version is on screen', async () => {

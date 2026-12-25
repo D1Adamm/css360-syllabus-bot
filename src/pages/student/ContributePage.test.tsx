@@ -112,6 +112,44 @@ describe('ContributePage', () => {
     expect(Object.keys(saved)).not.toContain('participantId');
   });
 
+  it('offers the parts of the syllabus on a press, and the ones that match while typing', async () => {
+    render(<ContributePage />);
+    const field = screen.getByRole('combobox', { name: /Where in the syllabus/ });
+    await waitFor(() => {
+      fireEvent.click(field);
+      expect(field).toHaveAttribute('aria-expanded', 'true');
+    });
+    const options = () => screen.getAllByRole('option').map((option) => option.textContent);
+    expect(options()).toEqual(['Grading', 'Late work']);
+
+    fireEvent.change(field, { target: { value: 'late' } });
+    expect(options()).toEqual(['Late work']);
+    fireEvent.click(screen.getByRole('option', { name: 'Late work' }));
+    expect(field).toHaveValue('Late work');
+    expect(field).toHaveAttribute('aria-expanded', 'false');
+
+    fillAndSubmit();
+    await waitFor(() => expect(addSeedMock).toHaveBeenCalled());
+    expect(addSeedMock.mock.calls[0][0].sourceSection).toBe('Late work');
+  });
+
+  it('picks a part with the keys, and takes anything else that is typed', async () => {
+    render(<ContributePage />);
+    const field = screen.getByRole('combobox', { name: /Where in the syllabus/ });
+    await waitFor(() => {
+      fireEvent.click(field);
+      expect(field).toHaveAttribute('aria-expanded', 'true');
+    });
+    fireEvent.keyDown(field, { key: 'ArrowUp' });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field).toHaveValue('Late work');
+
+    fireEvent.change(field, { target: { value: 'Page 3' } });
+    expect(field).toHaveAttribute('aria-expanded', 'false');
+    expect(field).toHaveValue('Page 3');
+    expect(addSeedMock).not.toHaveBeenCalled();
+  });
+
   it('rejects a question that has already been contributed', async () => {
     seeds = [
       {
@@ -309,12 +347,7 @@ describe('ContributePage', () => {
     expect(screen.queryByText('Your question was not saved. Try again in a moment.')).not.toBeInTheDocument();
   });
 
-  it('offers the parts of the syllabus, and works without them', async () => {
-    render(<ContributePage />);
-    await waitFor(() =>
-      expect([...document.querySelectorAll('datalist option')].map((one) => one.getAttribute('value'))).toEqual(['Grading', 'Late work']),
-    );
-    cleanup();
+  it('takes a typed part of the syllabus when the list cannot be loaded', async () => {
     fetchSyllabusSections.mockRejectedValue(new Error('down'));
     render(<ContributePage />);
     fireEvent.change(screen.getByLabelText(/Where in the syllabus/), { target: { value: 'Week 3' } });
