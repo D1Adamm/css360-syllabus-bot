@@ -48,7 +48,3 @@ const BY_KEY = new Map(APPROACHES.map((approach) => [approach.key, approach]));
 export function approachLabel(key: ModelKey): string {
   return BY_KEY.get(key)?.label ?? key;
 }
-
-export function approachDescription(key: ModelKey): string {
-  return BY_KEY.get(key)?.description ?? '';
-}

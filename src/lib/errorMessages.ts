@@ -338,11 +338,3 @@ export function toUserMessage(
 
   return { title: copy.title, message: fallback };
 }
-
-/** Convenience for the many places that only render a single line. */
-export function toUserMessageText(
-  error: unknown,
-  options: ToUserMessageOptions,
-): string {
-  return toUserMessage(error, options).message;
-}

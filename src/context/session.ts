@@ -65,11 +65,6 @@ export function canStaffCourse(session: Session, courseId: string): boolean {
   return session.user.role === 'admin' || session.user.courseIds.includes(courseId);
 }
 
-/** The courses this browser joined with a class code. */
-export function joinedCourseIds(session: Session): string[] {
-  return session.participants.map((participant) => participant.courseId);
-}
-
 export function isParticipantOf(session: Session, courseId: string): boolean {
   return session.participants.some((participant) => participant.courseId === courseId);
 }

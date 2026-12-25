@@ -32,10 +32,6 @@ export function exportCompleteJsonl(seeds: SeedExample[]): void {
   exportAsJsonl(seeds, 'syllabus-seed-data.jsonl');
 }
 
-export function exportUserSeedsJsonl(seeds: SeedExample[]): void {
-  exportAsJsonl(seeds, 'syllabus-user-seed-data.jsonl');
-}
-
 export function exportEvaluationsJson(evaluations: EvaluationRecord[]): void {
   exportAsJson(evaluations, 'syllabus-evaluations.json');
 }

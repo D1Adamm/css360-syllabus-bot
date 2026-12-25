@@ -63,18 +63,10 @@ export function isEvaluationRecord(value: unknown): value is EvaluationRecord {
   );
 }
 
-export function isEvaluationRecordArray(value: unknown): value is EvaluationRecord[] {
-  return Array.isArray(value) && value.every(isEvaluationRecord);
-}
-
 export function generateEvaluationId(): string {
   const timestamp = Date.now();
   const random = Math.random().toString(36).slice(2, 8);
   return `evaluation-${timestamp}-${random}`;
-}
-
-export function getTotalEvaluationCount(evaluations: EvaluationRecord[]): number {
-  return evaluations.length;
 }
 
 export function getUniqueQuestionCount(evaluations: EvaluationRecord[]): number {
@@ -185,13 +177,6 @@ export function formatTopModels(counts: ModelCounts): string {
   return `Tie: ${labels.join(' and ')}`;
 }
 
-export function calculatePercentage(count: number, total: number): number {
-  if (total === 0) {
-    return 0;
-  }
-  return Math.round((count / total) * 100);
-}
-
 export interface PerQuestionResult {
   comparisonId: string;
   question: string;
@@ -277,53 +262,4 @@ export function extractRecentComments(
       comment: evaluation.comment ?? '',
       createdAt: evaluation.createdAt,
     }));
-}
-
-export function getRecentEvaluations(
-  evaluations: EvaluationRecord[],
-  comparisons: ComparisonRecord[],
-  limit = 5,
-): {
-  id: string;
-  question: string;
-  preferredModel: string;
-  mostAccurate: string;
-  createdAt: string;
-}[] {
-  const comparisonMap = new Map(comparisons.map((record) => [record.id, record]));
-
-  return [...evaluations]
-    .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
-    .slice(0, limit)
-    .map((evaluation) => ({
-      id: evaluation.id,
-      question:
-        comparisonMap.get(evaluation.comparisonId)?.question ??
-        evaluation.questionText ??
-        evaluation.comparisonId,
-      preferredModel: getModelLabel(evaluation.preferredModel),
-      mostAccurate: getModelLabel(evaluation.mostAccurate),
-      createdAt: evaluation.createdAt,
-    }));
-}
-
-export function formatEvaluationDate(isoDate: string): string {
-  try {
-    return new Date(isoDate).toLocaleString(undefined, {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    });
-  } catch {
-    return isoDate;
-  }
-}
-
-export function resolveComparisonId(
-  paramId: string | null,
-  comparisons: ComparisonRecord[],
-): string {
-  if (paramId && comparisons.some((record) => record.id === paramId)) {
-    return paramId;
-  }
-  return comparisons[0]?.id ?? '';
 }

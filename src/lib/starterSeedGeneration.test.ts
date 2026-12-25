@@ -3,7 +3,6 @@ import type { CourseMetadata } from '../types';
 import {
   describeStarterGeneration,
   getStarterGeneration,
-  isGeneratingStarterExamples,
   parseStarterGeneration,
 } from './starterSeedGeneration';
 
@@ -82,13 +81,10 @@ describe('getStarterGeneration', () => {
     };
 
     expect(getStarterGeneration(metadata).state).toBe('generating');
-    expect(isGeneratingStarterExamples(metadata)).toBe(true);
   });
 
   it('says nothing about a course whose metadata has no record', () => {
     expect(getStarterGeneration(METADATA).state).toBe('not_started');
-    expect(isGeneratingStarterExamples(METADATA)).toBe(false);
-    expect(isGeneratingStarterExamples(null)).toBe(false);
   });
 
   it('keeps courses isolated', () => {
@@ -100,8 +96,8 @@ describe('getStarterGeneration', () => {
     };
     const quiet: CourseMetadata = { ...METADATA, name: 'CSS 360' };
 
-    expect(isGeneratingStarterExamples(busy)).toBe(true);
-    expect(isGeneratingStarterExamples(quiet)).toBe(false);
+    expect(getStarterGeneration(busy).state).toBe('generating');
+    expect(getStarterGeneration(quiet).state).toBe('not_started');
   });
 });
 

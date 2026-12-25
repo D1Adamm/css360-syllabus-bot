@@ -1,30 +1,4 @@
-import { DEFAULT_COURSE_ID, isValidCourseId } from './courseId';
-
-export const COURSE_PAGE_SEGMENTS = [
-  'home',
-  'syllabus',
-  'seeds',
-  'review',
-  'dataset',
-  'compare',
-  'evaluate',
-  'results',
-] as const;
-
-export type CoursePageSegment = (typeof COURSE_PAGE_SEGMENTS)[number];
-
-export function coursePagePath(
-  courseId: string,
-  segment: CoursePageSegment,
-  search = '',
-): string {
-  const normalizedSearch = search && !search.startsWith('?') ? `?${search}` : search;
-  return `/course/${courseId}/${segment}${normalizedSearch}`;
-}
-
-export function defaultCoursePagePath(segment: CoursePageSegment, search = ''): string {
-  return coursePagePath(DEFAULT_COURSE_ID, segment, search);
-}
+import { isValidCourseId } from './courseId';
 
 /**
  * Resolve courseId from any course-scoped pathname.

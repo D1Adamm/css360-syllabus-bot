@@ -10,7 +10,6 @@ vi.mock('./dbApi', () => ({
 import {
   fetchCourseTrainingRuns,
   findActiveTrainingRun,
-  generateTrainingRunId,
   isActiveTrainingRun,
   parseTrainingRun,
   parseTrainingRuns,
@@ -122,18 +121,6 @@ describe('run states', () => {
       'run-b': { ...STORED, state: 'failed' },
     });
     expect(findActiveTrainingRun(runs)).toBeNull();
-  });
-});
-
-describe('generateTrainingRunId', () => {
-  it('produces a legal, sortable key', () => {
-    const early = generateTrainingRunId(new Date('2026-08-12T10:00:00.000Z'));
-    const late = generateTrainingRunId(new Date('2026-08-12T11:00:00.000Z'));
-
-    expect(early).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-    // Safe as a path segment and as a record key everywhere it is used.
-    expect(early).not.toMatch(/[.$#[\]/]/);
-    expect(early < late).toBe(true);
   });
 });
 

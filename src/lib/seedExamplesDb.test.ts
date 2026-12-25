@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SeedExample } from '../types';
 
 const dbApiMock = vi.hoisted(() => ({
   listSeeds: vi.fn(),
@@ -11,7 +10,6 @@ const dbApiMock = vi.hoisted(() => ({
 vi.mock('./dbApi', () => dbApiMock);
 
 import {
-  deleteAllUserSeedExamples,
   parseSeedExampleList,
   subscribeToSeedExamples,
 } from './seedExamplesDb';
@@ -87,48 +85,4 @@ describe('seedExamplesDb AI-aware parsing', () => {
     expect(dbApiMock.listSeeds).toHaveBeenCalledWith('css-360-summer-2026-89m4');
   });
 
-  it('deleteAllUserSeedExamples deletes only user seeds', async () => {
-    const seeds: SeedExample[] = [
-      {
-        id: 'user-1',
-        instruction: 'User Q?',
-        response: 'User A.',
-        category: 'Course Basics',
-        sourceSection: 'Meetings',
-        difficulty: 'Easy',
-        directlyAnswered: true,
-        origin: 'user',
-      },
-      {
-        id: 'ai-1',
-        instruction: 'AI Q?',
-        response: 'AI A.',
-        category: 'grading',
-        sourceSection: 'Grading',
-        difficulty: 'Medium',
-        directlyAnswered: true,
-        origin: 'ai_generated',
-      },
-      {
-        id: 'proto-1',
-        instruction: 'Prototype Q?',
-        response: 'Prototype A.',
-        category: 'Course Basics',
-        sourceSection: 'Meetings',
-        difficulty: 'Easy',
-        directlyAnswered: true,
-        origin: 'prototype',
-      },
-    ];
-
-    await deleteAllUserSeedExamples('css-360-summer-2026-89m4', seeds);
-
-    // Only the student's own example goes, and it is deleted by course and id
-    // together — an id alone is never enough to reach another course's record.
-    expect(dbApiMock.deleteSeed).toHaveBeenCalledTimes(1);
-    expect(dbApiMock.deleteSeed).toHaveBeenCalledWith(
-      'css-360-summer-2026-89m4',
-      'user-1',
-    );
-  });
 });

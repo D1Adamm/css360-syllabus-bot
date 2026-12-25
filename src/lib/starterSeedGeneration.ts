@@ -113,10 +113,6 @@ export function getStarterGeneration(
   return metadata ? parseStarterGeneration(metadata.starterSeedGeneration) : NOT_STARTED;
 }
 
-export function isGeneratingStarterExamples(metadata: CourseMetadata | null): boolean {
-  return getStarterGeneration(metadata).state === 'generating';
-}
-
 export interface StarterGenerationPresentation {
   title: string;
   detail: string;
