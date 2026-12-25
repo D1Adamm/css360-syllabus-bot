@@ -12,7 +12,7 @@ import {
   generateFineTunedRag,
   generateRag,
 } from '../../lib/api';
-import { ComparePage } from './ComparePage';
+import { AskAndRatePage } from './AskAndRatePage';
 
 /*
  * A comparison belongs to the application, not to the Compare page: a student
@@ -70,7 +70,7 @@ function renderApp() {
             path="/student/course/:courseId/compare"
             element={
               <CourseProvider courseId={COURSE}>
-                <ComparePage />
+                <AskAndRatePage />
               </CourseProvider>
             }
           />
@@ -83,7 +83,7 @@ function renderApp() {
 }
 
 function ask(question = QUESTION) {
-  fireEvent.change(screen.getByLabelText('What would you like to ask about this course?'), {
+  fireEvent.change(screen.getByLabelText('Your question about this course'), {
     target: { value: question },
   });
   fireEvent.click(screen.getByRole('button', { name: /^(Ask|Asking…)$/ }));
@@ -136,7 +136,7 @@ describe('a comparison survives leaving the Compare page', () => {
       });
     });
     expect(screen.getByText('Tuesdays and Thursdays at 3:30.')).toBeInTheDocument();
-    expect(screen.getByText('Waiting for all four responses…')).toBeInTheDocument();
+    expect(screen.getByText('1 of 4 ready')).toBeInTheDocument();
 
     // Off to Contribute: the page unmounts, the requests do not.
     goTo('Go to Contribute');
@@ -170,7 +170,7 @@ describe('a comparison survives leaving the Compare page', () => {
       screen.getByText('Class meets Tuesdays and Thursdays, 3:30 to 5:30 pm.'),
     ).toBeInTheDocument();
     expect(screen.getByText(/temporarily unavailable/)).toBeInTheDocument();
-    expect(screen.getAllByText('Loading response…')).toHaveLength(1);
+    expect(screen.getAllByText('Loading this answer')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Asking…' })).toBeDisabled();
 
     // Coming back re-sent nothing.
@@ -193,7 +193,7 @@ describe('a comparison survives leaving the Compare page', () => {
       });
     });
     expect(
-      await screen.findByRole('link', { name: 'Evaluate these responses' }),
+      await screen.findByRole('button', { name: 'Submit rating' }),
     ).toBeInTheDocument();
     const stored = JSON.parse(window.sessionStorage.getItem(`sml.run.${COURSE}`) ?? 'null');
     expect(stored.question).toBe(QUESTION);
@@ -232,7 +232,7 @@ describe('a comparison survives leaving the Compare page', () => {
     expect(screen.getByText('I have no syllabus.')).toBeInTheDocument();
     expect(screen.getByText('Tuesdays.')).toBeInTheDocument();
     expect(screen.getAllByText(/temporarily unavailable/)).toHaveLength(2);
-    expect(screen.getByRole('link', { name: 'Evaluate these responses' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Submit rating' })).toBeInTheDocument();
     // Settled: the lock is released, so the next question can be asked.
     expect(screen.queryByRole('button', { name: 'Asking…' })).not.toBeInTheDocument();
     ask('Is there a final exam?');
@@ -251,6 +251,44 @@ describe('a comparison survives leaving the Compare page', () => {
     expect(fineTuned).toHaveBeenCalledTimes(1);
     expect(screen.getByText(QUESTION)).toBeInTheDocument();
     expect(screen.queryByText('A different question?')).not.toBeInTheDocument();
+  });
+});
+
+describe('reloading the page while answers load', () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    for (const mock of [base, rag, fineTuned, fineTunedRag]) {
+      mock.mockReset().mockReturnValue(new Promise(() => {}) as never);
+    }
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('keeps the question and the finished answer, and asks again only for the rest', async () => {
+    base.mockResolvedValue({
+      answer: 'Finished before the reload.',
+      model: 'm',
+      responseType: 'base',
+      courseId: COURSE,
+    });
+    renderApp();
+    ask();
+    await screen.findByText('Finished before the reload.');
+    cleanup();
+    for (const mock of [base, rag, fineTuned, fineTunedRag]) {
+      mock.mockClear();
+    }
+
+    renderApp();
+    expect(await screen.findByRole('heading', { name: QUESTION })).toBeInTheDocument();
+    expect(screen.getByText('Finished before the reload.')).toBeInTheDocument();
+    expect(screen.getByText('1 of 4 ready')).toBeInTheDocument();
+    await waitFor(() => expect(rag).toHaveBeenCalledTimes(1));
+    expect(fineTuned).toHaveBeenCalledTimes(1);
+    expect(fineTunedRag).toHaveBeenCalledTimes(1);
+    expect(base).not.toHaveBeenCalled();
   });
 });
 
@@ -283,10 +321,11 @@ describe('a rated comparison is not offered for rating again', () => {
     cleanup();
   });
 
-  it('offers to rate an unrated run from earlier in the session', () => {
+  it('shows an unrated run from earlier in the session, ready to rate', () => {
     window.sessionStorage.setItem(`sml.run.${COURSE}`, JSON.stringify(storedRun));
     renderApp();
-    expect(screen.getByRole('link', { name: 'Rate your last comparison' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Submit rating' })).toBeInTheDocument();
+    expect(screen.getByText('FT+RAG answer')).toBeInTheDocument();
   });
 
   it('does not offer to rate a run that was already rated', () => {
@@ -295,7 +334,7 @@ describe('a rated comparison is not offered for rating again', () => {
       JSON.stringify({ ...storedRun, ratedAt: '2026-01-01T00:05:00.000Z', evaluationId: 'e1' }),
     );
     renderApp();
-    expect(screen.queryByRole('link', { name: 'Rate your last comparison' })).not.toBeInTheDocument();
-    expect(screen.getByText(/You rated your last comparison/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Submit rating' })).not.toBeInTheDocument();
+    expect(screen.getByText('You already rated these answers')).toBeInTheDocument();
   });
 });

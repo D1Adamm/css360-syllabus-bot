@@ -14,11 +14,11 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  border-top: 1px solid var(--line-200);
+  border-top: 1px solid var(--c-line);
 }
 
 .course-row {
-  border-bottom: 1px solid var(--line-200);
+  border-bottom: 1px solid var(--c-line);
 }
 
 /* The whole row is the link. Keeps keyboard focus, middle-click and
@@ -36,15 +36,15 @@
 }
 
 .course-row__link:hover {
-  background-color: var(--purple-50);
+  background-color: var(--c-soft);
 }
 
 .course-row__link:hover .course-row__name {
-  color: var(--purple-800);
+  color: var(--c-action);
 }
 
 .course-row__link:hover .course-row__chevron {
-  color: var(--purple-700);
+  color: var(--c-action);
   transform: translateX(2px);
 }
 
@@ -60,23 +60,23 @@
   font-family: var(--font-display);
   font-size: var(--text-lg);
   font-weight: 600;
-  color: var(--ink-900);
+  color: var(--c-text);
   letter-spacing: var(--tracking-tight);
 }
 
 .course-row__title {
   font-size: var(--text-sm);
-  color: var(--ink-700);
+  color: var(--c-text);
 }
 
 .course-row__meta {
   font-size: var(--text-xs);
-  color: var(--ink-500);
+  color: var(--c-muted);
 }
 
 .course-row__detail {
   font-size: var(--text-xs);
-  color: var(--ink-400);
+  color: var(--c-muted);
   overflow-wrap: anywhere;
 }
 
@@ -86,7 +86,7 @@
 
 .course-row__chevron {
   flex: none;
-  color: var(--ink-400);
+  color: var(--c-muted);
   transition:
     color var(--dur-fast) var(--ease-standard),
     transform var(--dur-fast) var(--ease-standard);
@@ -116,7 +116,7 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  border-top: 1px solid var(--line-200);
+  border-top: 1px solid var(--c-line);
 }
 
 .admin-row {
@@ -125,7 +125,7 @@
   align-items: center;
   gap: var(--space-3) var(--space-4);
   padding: var(--space-3) var(--space-1);
-  border-bottom: 1px solid var(--line-200);
+  border-bottom: 1px solid var(--c-line);
   font-size: var(--text-sm);
 }
 
@@ -141,12 +141,12 @@
 .admin-row__label {
   min-width: 10rem;
   font-weight: var(--weight-medium);
-  color: var(--ink-900);
+  color: var(--c-text);
   margin: 0;
 }
 
 .admin-row__label--link {
-  color: var(--purple-700);
+  color: var(--c-action);
   text-decoration: none;
 }
 
@@ -158,7 +158,7 @@
 .admin-row__value {
   flex: 1;
   min-width: 12rem;
-  color: var(--ink-500);
+  color: var(--c-muted);
   margin: var(--space-1) 0 0;
   word-break: break-word;
 }
@@ -176,7 +176,7 @@
 }
 
 .admin-row__error {
-  color: var(--danger-700);
+  color: var(--c-alert);
 }
 
 @media (max-width: 40rem) {

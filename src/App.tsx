@@ -24,11 +24,9 @@ import { AcceptInvitePage } from './pages/auth/AcceptInvitePage';
 import { JoinPage } from './pages/auth/JoinPage';
 import { LoginPage } from './pages/auth/LoginPage';
 
-import { ComparePage } from './pages/student/ComparePage';
+import { AskAndRatePage } from './pages/student/AskAndRatePage';
 import { ContributePage } from './pages/student/ContributePage';
-import { EvaluatePage } from './pages/student/EvaluatePage';
 import { StudentCoursesPage } from './pages/student/StudentCoursesPage';
-import { StudentHomePage } from './pages/student/StudentHomePage';
 
 import { ClassroomPreparationPage } from './pages/professor/ClassroomPreparationPage';
 import { CourseOverviewPage } from './pages/professor/CourseOverviewPage';
@@ -91,10 +89,11 @@ export function AppRoutes() {
             </RequireCourseParticipant>
           }
         >
-          <Route index element={<StudentHomePage />} />
+          {/* A course opens on Ask and rate. Rating is part of it now. */}
+          <Route index element={<Navigate to="compare" replace />} />
           <Route path="contribute" element={<ContributePage />} />
-          <Route path="compare" element={<ComparePage />} />
-          <Route path="evaluate" element={<EvaluatePage />} />
+          <Route path="compare" element={<AskAndRatePage />} />
+          <Route path="evaluate" element={<Navigate to="../compare" replace />} />
           {/* Students no longer read the syllabus here; old links land on the
               course home. */}
           <Route path="syllabus" element={<LegacyCourseRedirect student="home" />} />
@@ -262,7 +261,7 @@ export function AppRoutes() {
         />
         <Route
           path="/course/:courseId/evaluate"
-          element={<LegacyCourseRedirect student="evaluate" />}
+          element={<LegacyCourseRedirect student="compare" />}
         />
         <Route
           path="/course/:courseId/review"
@@ -293,7 +292,7 @@ export function AppRoutes() {
           element={<LegacyFlatRedirect student="contribute" />}
         />
         <Route path="/compare" element={<LegacyFlatRedirect student="compare" />} />
-        <Route path="/evaluate" element={<LegacyFlatRedirect student="evaluate" />} />
+        <Route path="/evaluate" element={<LegacyFlatRedirect student="compare" />} />
         <Route path="/review" element={<LegacyFlatRedirect professor="examples" />} />
         <Route path="/results" element={<LegacyFlatRedirect professor="results" />} />
         <Route path="/dataset" element={<LegacyFlatRedirect admin="examples" />} />

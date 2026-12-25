@@ -57,7 +57,7 @@
 
 /* Text tones and sizes used often enough to justify a utility. */
 .ui-text-muted {
-  color: var(--ink-500);
+  color: var(--c-muted);
 }
 
 .ui-text-sm {

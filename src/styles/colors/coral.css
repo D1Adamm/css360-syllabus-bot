@@ -1,0 +1,23 @@
+/* Coral: soft lilac pages, plum buttons, coral pink highlight. */
+:root {
+  --c-page: #f8f6f9; /* Behind everything */
+  --c-surface: #ffffff; /* Cards, boxes and pop-ups */
+  --c-line: #e6dfe8; /* Thin lines and card edges */
+  --c-soft: #efe9f1; /* Quiet fills: chips, tracks, plain buttons */
+  --c-soft-hover: #e4dbe7; /* The same, pointed at */
+  --c-text: #2a2030; /* Main text */
+  --c-muted: #695d70; /* Quieter text */
+  --c-menu: #ffffff; /* Side menu background */
+  --c-menu-text: #51465a; /* Side menu text */
+  --c-menu-hover: #f3eef4; /* Side menu item, pointed at */
+  --c-highlight: #ff8a75; /* Where you are, and what you picked */
+  --c-on-highlight: #2a0b06; /* Text on the highlight */
+  --c-action: #3d2a48; /* Main buttons */
+  --c-on-action: #ffffff; /* Text on main buttons */
+  --c-action-hover: #573d66; /* Main buttons, pointed at */
+  --c-mark: #ffdcd4; /* Marker behind quoted syllabus words */
+  --c-field: #94879b; /* Edges of boxes you type or tick in */
+  --c-focus: #1f5fe0; /* Keyboard focus ring */
+  --c-alert: #9b2413; /* Problems and warnings */
+  --c-shadow: #2a2030; /* Shadows, and the shade behind a pop-up window */
+}

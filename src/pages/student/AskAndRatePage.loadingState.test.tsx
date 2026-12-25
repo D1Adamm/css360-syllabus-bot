@@ -28,17 +28,17 @@ vi.mock('../../lib/api', () => ({
 import { ComparisonRunProvider } from '../../context/ComparisonRunContext';
 import { CourseRoute } from '../../components/CourseRoute';
 import { GENERIC_SUGGESTIONS } from '../../hooks/useQuestionSuggestions';
-import { ComparePage } from './ComparePage';
+import { AskAndRatePage } from './AskAndRatePage';
 
 const COURSE_ID = 'css-360-winter-2026-a7rp';
 
-function renderComparePage() {
+function renderPage() {
   return render(
     <MemoryRouter initialEntries={[`/student/course/${COURSE_ID}/compare`]}>
       <ComparisonRunProvider>
         <Routes>
           <Route path="/student/course/:courseId" element={<CourseRoute />}>
-            <Route path="compare" element={<ComparePage />} />
+            <Route path="compare" element={<AskAndRatePage />} />
           </Route>
         </Routes>
       </ComparisonRunProvider>
@@ -63,38 +63,34 @@ afterEach(() => {
   cleanup();
 });
 
-describe('ComparePage suggestion loading state', () => {
+describe('AskAndRatePage suggestion loading state', () => {
   it('shows no suggestion chips at all on first render', () => {
     listCourseSeeds.mockReturnValue(new Promise(() => {}));
 
-    renderComparePage();
+    renderPage();
 
     // Not the generic fallback, and not anything else.
     for (const question of GENERIC_SUGGESTIONS) {
       expect(screen.queryByRole('button', { name: question })).toBeNull();
     }
-    expect(document.querySelectorAll('.ask__chip:not(.ask__chip--skeleton)')).toHaveLength(
-      0,
-    );
+    expect(screen.queryByRole('list')).toBeNull();
   });
 
-  it('reserves the row with placeholders instead of leaving it empty', () => {
+  it('keeps the place of the row while it is empty', () => {
     listCourseSeeds.mockReturnValue(new Promise(() => {}));
 
-    renderComparePage();
+    renderPage();
 
-    // Placeholders keep the question box from jumping when chips arrive, and
-    // are hidden from assistive technology.
-    expect(document.querySelectorAll('.ask__chip--skeleton').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('.suggestions--loading')).toHaveLength(1);
   });
 
   it('keeps the question box usable while suggestions load', () => {
     listCourseSeeds.mockReturnValue(new Promise(() => {}));
 
-    renderComparePage();
+    renderPage();
 
     expect(
-      screen.getByLabelText('What would you like to ask about this course?'),
+      screen.getByLabelText('Your question about this course'),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Ask$/ })).toBeInTheDocument();
   });
@@ -103,7 +99,7 @@ describe('ComparePage suggestion loading state', () => {
     const pending = deferred<{ seeds: unknown[] }>();
     listCourseSeeds.mockReturnValue(pending.promise);
 
-    renderComparePage();
+    renderPage();
 
     expect(
       screen.queryByRole('button', { name: 'Is there a required textbook?' }),
@@ -125,30 +121,28 @@ describe('ComparePage suggestion loading state', () => {
         name: 'How do we commit to user stories during sprint planning?',
       }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Questions from this course')).toBeInTheDocument();
-    expect(document.querySelectorAll('.ask__chip--skeleton')).toHaveLength(0);
+    expect(document.querySelectorAll('.suggestions--loading')).toHaveLength(0);
   });
 
   it('still falls back to generic questions for a course with none approved', async () => {
     listCourseSeeds.mockResolvedValue({ seeds: [] });
 
-    renderComparePage();
+    renderPage();
 
     // The fallback is a resolved answer, so it appears only after the request
     // settles — never as an initial guess.
     expect(
       await screen.findByRole('button', { name: GENERIC_SUGGESTIONS[0] }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Try an example')).toBeInTheDocument();
   });
 
   it('falls back to generic questions when the request fails', async () => {
     listCourseSeeds.mockRejectedValue(new Error('offline'));
 
-    renderComparePage();
+    renderPage();
 
     await waitFor(() => {
-      expect(document.querySelectorAll('.ask__chip--skeleton')).toHaveLength(0);
+      expect(document.querySelectorAll('.suggestions--loading')).toHaveLength(0);
     });
     expect(
       screen.getByRole('button', { name: GENERIC_SUGGESTIONS[0] }),

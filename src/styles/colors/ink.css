@@ -1,0 +1,23 @@
+/* Ink: white pages, dark blue ink, yellow highlight. */
+:root {
+  --c-page: #ffffff; /* Behind everything */
+  --c-surface: #ffffff; /* Cards, boxes and pop-ups */
+  --c-line: #dfe2ea; /* Thin lines and card edges */
+  --c-soft: #eef0f5; /* Quiet fills: chips, tracks, plain buttons */
+  --c-soft-hover: #e0e4ee; /* The same, pointed at */
+  --c-text: #172036; /* Main text */
+  --c-muted: #59627a; /* Quieter text */
+  --c-menu: #f3f4f8; /* Side menu background */
+  --c-menu-text: #3c465e; /* Side menu text */
+  --c-menu-hover: #e5e8f0; /* Side menu item, pointed at */
+  --c-highlight: #ffe04a; /* Where you are, and what you picked */
+  --c-on-highlight: #172036; /* Text on the highlight */
+  --c-action: #172036; /* Main buttons */
+  --c-on-action: #ffffff; /* Text on main buttons */
+  --c-action-hover: #2f3d63; /* Main buttons, pointed at */
+  --c-mark: #fff0a0; /* Marker behind quoted syllabus words */
+  --c-field: #868fa4; /* Edges of boxes you type or tick in */
+  --c-focus: #1f5fe0; /* Keyboard focus ring */
+  --c-alert: #9b2c00; /* Problems and warnings */
+  --c-shadow: #172036; /* Shadows, and the shade behind a pop-up window */
+}

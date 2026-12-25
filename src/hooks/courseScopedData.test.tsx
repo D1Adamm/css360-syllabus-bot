@@ -52,13 +52,14 @@ vi.mock('../lib/api', () => ({
   generateFineTuned: vi.fn(),
   generateFineTunedRag: vi.fn(),
   generateRag: vi.fn(),
+  listCourseSeeds: vi.fn(async () => ({ seeds: [] })),
 }));
 
 import { ComparisonRunProvider } from '../context/ComparisonRunContext';
 import { CourseProvider } from '../context/CourseContext';
 import { ContributePage } from '../pages/student/ContributePage';
 import { AdminExamplesPage } from '../pages/admin/AdminExamplesPage';
-import { EvaluatePage } from '../pages/student/EvaluatePage';
+import { AskAndRatePage } from '../pages/student/AskAndRatePage';
 import { ProfessorResultsPage } from '../pages/professor/ProfessorResultsPage';
 
 function mockSeedSubscription(courseId: string) {
@@ -180,7 +181,7 @@ describe('course-scoped seed and evaluation data', () => {
     expect(document.body.textContent).toMatch(/Results appear once students compare answers/);
   });
 
-  it('Evaluate page subscribes to course-specific evaluations for saves', async () => {
+  it('Ask and rate subscribes to course-specific evaluations for saves', async () => {
     const courseId = 'css360-default';
     mockEvaluationSubscription(courseId);
     // Without a comparison there is nothing to rate, and nothing to subscribe for.
@@ -201,7 +202,7 @@ describe('course-scoped seed and evaluation data', () => {
       }),
     );
 
-    renderWithCourse(courseId, <EvaluatePage />, 'evaluate');
+    renderWithCourse(courseId, <AskAndRatePage />, 'compare');
 
     await waitFor(() => {
       expect(subscribeToEvaluationsMock).toHaveBeenCalledWith(

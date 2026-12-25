@@ -20,10 +20,10 @@ describe('approach copy', () => {
 
   it('describes each approach consistently with its name', () => {
     expect(APPROACHES.map((approach) => approach.description)).toEqual([
-      'Base model, no course context',
-      'Base model with retrieved syllabus context',
-      'Course-specific fine-tuned model',
-      'Fine-tuned model with retrieved syllabus context',
+      'No course information',
+      'Reads the syllabus first',
+      'Trained on this course',
+      'Trained on this course, and reads the syllabus',
     ]);
   });
 

@@ -1,0 +1,136 @@
+import { useState } from 'react';
+import type { ApproachState, ApproachStates } from '../../context/comparisonRunner';
+import type { ModelKey } from '../../types';
+import { APPROACHES, type ApproachCopy } from '../compare/approaches';
+import { Icon } from '../ui/Icon';
+import { Segmented } from '../ui/Segmented';
+
+export interface AnswersProps {
+  states: ApproachStates;
+  /** Shown under each answer, e.g. the rating choices. */
+  below?: (approach: ApproachCopy) => React.ReactNode;
+}
+
+function settled(state: ApproachState): boolean {
+  return state.status === 'success' || state.status === 'error';
+}
+
+/**
+ * The four answers side by side, with how many are in.
+ *
+ * On a phone one is shown at a time and the names above switch between them.
+ * All four stay in the page, so a rating choice made on one is never lost.
+ */
+export function Answers({ states, below }: AnswersProps) {
+  const [shown, setShown] = useState<ModelKey>('base');
+  const ready = APPROACHES.filter((approach) => settled(states[approach.key])).length;
+  const total = APPROACHES.length;
+
+  return (
+    <section aria-label="Answers">
+      <div className="ready">
+        <span className="ready__bars" aria-hidden="true">
+          {APPROACHES.map((approach, index) => (
+            <span key={approach.key} data-on={index < ready} />
+          ))}
+        </span>
+        <p role="status">{ready === total ? `All ${total} ready` : `${ready} of ${total} ready`}</p>
+      </div>
+
+      <Segmented
+        className="seg--answers"
+        label="Which answer to show"
+        options={APPROACHES.map(({ key, label }) => ({ id: key, label }))}
+        value={shown}
+        onChange={setShown}
+      />
+
+      <div className="answers">
+        {APPROACHES.map((approach) => (
+          <Answer
+            key={approach.key}
+            approach={approach}
+            state={states[approach.key]}
+            shown={approach.key === shown}
+          >
+            {below?.(approach)}
+          </Answer>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+interface AnswerProps {
+  approach: ApproachCopy;
+  state: ApproachState;
+  shown: boolean;
+  children?: React.ReactNode;
+}
+
+function Answer({ approach, state, shown, children }: AnswerProps) {
+  return (
+    <article className="answer" data-shown={shown} aria-busy={state.status === 'loading'}>
+      <header>
+        <h2 id={`answer-${approach.key}`}>{approach.label}</h2>
+        <p className="answer__how">{approach.description}</p>
+      </header>
+
+      {state.status === 'loading' && (
+        <div className="answer__waiting">
+          {/* "Loading", not "Writing": a prepared answer is not being written. */}
+          <span className="ui-visually-hidden">Loading this answer</span>
+          <i />
+          <i />
+          <i />
+          <i />
+        </div>
+      )}
+      {state.status === 'error' && <p className="answer__problem">{state.message}</p>}
+      {state.status === 'success' && <p className="answer__text">{state.text}</p>}
+
+      <div>
+        {state.status === 'success' && <AnswerSource approach={approach} state={state} />}
+      </div>
+      {children}
+    </article>
+  );
+}
+
+function AnswerSource({
+  approach,
+  state,
+}: {
+  approach: ApproachCopy;
+  state: Extract<ApproachState, { status: 'success' }>;
+}) {
+  const passages = state.passages ?? state.sources.map((label) => ({ label, text: '' }));
+  const readsSyllabus = approach.key === 'rag' || approach.key === 'fineTunedRag';
+  return (
+    <details className="more">
+      <summary>
+        <Icon name="next" size={16} />
+        Where this came from
+      </summary>
+      <div className="more__body">
+        {passages.map((passage, index) => (
+          <p key={index}>
+            <b>{passage.label}</b>
+            {passage.text && <span className="answer__passage">{passage.text}</span>}
+          </p>
+        ))}
+        {passages.length === 0 && (
+          <p>
+            {readsSyllabus
+              ? 'Nothing in the syllabus matched this question.'
+              : approach.key === 'base'
+                ? 'Did not read the syllabus. This is general knowledge.'
+                : 'Did not read the syllabus. This is what it remembers from training.'}
+          </p>
+        )}
+        {/* Only staff testing asks for this. */}
+        {state.model && <p>Answered by {state.model}</p>}
+      </div>
+    </details>
+  );
+}

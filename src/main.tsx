@@ -2,12 +2,13 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 /*
- * Stylesheet order: tokens, base, then components and page styles.
+ * Stylesheet order: colors, tokens, base, then components and page styles.
  *
  * The legacy `global.css` is gone — every page now uses the design system, so
  * there is nothing left for it to style.
  */
 import './styles/fonts.css';
+import './styles/colors.css';
 import './styles/tokens.css';
 import './styles/base.css';
 import './components/ui/ui.css';

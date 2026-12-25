@@ -16,11 +16,21 @@ import type { ModelKey } from '../types';
  * without pulling in a React component.
  */
 
+export interface SyllabusPassage {
+  label: string;
+  text: string;
+}
+
 export interface ComparisonRunResponse {
   text: string;
   /** Student-facing message when this approach could not answer. */
   error: string | null;
   sources: string[];
+  /**
+   * The syllabus text this answer was given, for "Where this came from". Kept
+   * with the comparison on screen only; a rating records the labels above.
+   */
+  passages?: SyllabusPassage[];
   /**
    * Which model answered, as the backend reported it. Recorded on every run
    * (not only staff testing) so a rating can say what it rated: without this,
@@ -80,6 +90,51 @@ export function snapshotOf(response: ComparisonRunResponse): ComparisonRunRespon
 }
 
 const MODEL_KEYS: ModelKey[] = ['base', 'rag', 'fineTuned', 'fineTunedRag'];
+
+/**
+ * A comparison that has not finished: the question, and whichever answers have
+ * arrived. Written as each one arrives, so reloading the page keeps them and
+ * asks again only for the rest.
+ */
+export interface UnfinishedRun {
+  courseId: string;
+  question: string;
+  matchedComparisonId: string | null;
+  responses: Partial<Record<ModelKey, ComparisonRunResponse>>;
+}
+
+function unfinishedKey(courseId: string): string {
+  return `sml.asking.${courseId}`;
+}
+
+export function readUnfinishedRun(courseId: string): UnfinishedRun | null {
+  try {
+    const parsed = JSON.parse(
+      window.sessionStorage.getItem(unfinishedKey(courseId)) ?? 'null',
+    ) as UnfinishedRun | null;
+    return parsed && typeof parsed.question === 'string' && typeof parsed.responses === 'object'
+      ? parsed
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeUnfinishedRun(run: UnfinishedRun): void {
+  try {
+    window.sessionStorage.setItem(unfinishedKey(run.courseId), JSON.stringify(run));
+  } catch {
+    // Best effort, like the finished run below.
+  }
+}
+
+export function removeUnfinishedRun(courseId: string): void {
+  try {
+    window.sessionStorage.removeItem(unfinishedKey(courseId));
+  } catch {
+    // Nothing to do.
+  }
+}
 
 function storageKey(courseId: string): string {
   return `sml.run.${courseId}`;

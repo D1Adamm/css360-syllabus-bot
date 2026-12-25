@@ -24,22 +24,22 @@ export const APPROACHES: ApproachCopy[] = [
   {
     key: 'base',
     label: 'Base',
-    description: 'Base model, no course context',
+    description: 'No course information',
   },
   {
     key: 'rag',
     label: 'RAG',
-    description: 'Base model with retrieved syllabus context',
+    description: 'Reads the syllabus first',
   },
   {
     key: 'fineTuned',
     label: 'Fine-Tuned',
-    description: 'Course-specific fine-tuned model',
+    description: 'Trained on this course',
   },
   {
     key: 'fineTunedRag',
     label: 'Fine-Tuned + RAG',
-    description: 'Fine-tuned model with retrieved syllabus context',
+    description: 'Trained on this course, and reads the syllabus',
   },
 ];
 

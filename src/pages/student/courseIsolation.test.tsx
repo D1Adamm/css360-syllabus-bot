@@ -34,8 +34,7 @@ import {
 } from '../../lib/api';
 import { ComparisonRunProvider } from '../../context/ComparisonRunContext';
 import { CourseRoute } from '../../components/CourseRoute';
-import { ComparePage } from './ComparePage';
-import { EvaluatePage } from './EvaluatePage';
+import { AskAndRatePage } from './AskAndRatePage';
 
 const generateBaseModelMock = vi.mocked(generateBaseModel);
 const generateRagMock = vi.mocked(generateRag);
@@ -91,8 +90,7 @@ function renderAt(path: string, switchTo?: string) {
         {switchTo && <Link to={switchTo}>Switch course</Link>}
         <Routes>
           <Route path="/student/course/:courseId" element={<CourseRoute />}>
-            <Route path="compare" element={<ComparePage />} />
-            <Route path="evaluate" element={<EvaluatePage />} />
+            <Route path="compare" element={<AskAndRatePage />} />
           </Route>
         </Routes>
       </ComparisonRunProvider>
@@ -102,7 +100,7 @@ function renderAt(path: string, switchTo?: string) {
 
 function askQuestion(question: string) {
   fireEvent.change(
-    screen.getByLabelText('What would you like to ask about this course?'),
+    screen.getByLabelText('Your question about this course'),
     { target: { value: question } },
   );
   fireEvent.click(screen.getByRole('button', { name: /^(Ask|Asking…)$/ }));
@@ -166,7 +164,7 @@ describe('no comparison state leaks between courses', () => {
       expect(screen.queryByText('course A base answer')).not.toBeInTheDocument();
     });
     expect(screen.queryByText('course A rag answer')).not.toBeInTheDocument();
-    expect(screen.getByText('No question asked yet')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ask anything about this course' })).toBeInTheDocument();
   });
 
   it('keeps each course’s stored run separate', async () => {
@@ -199,11 +197,11 @@ describe('no comparison state leaks between courses', () => {
     await screen.findByText('course A base answer');
     cleanup();
 
-    // Course B has no run of its own, so Evaluate must be empty — not showing
+    // Course B has no run of its own, so its page must start empty, not show
     // course A's answers.
-    renderAt(`/student/course/${COURSE_B}/evaluate`);
+    renderAt(`/student/course/${COURSE_B}/compare`);
 
-    expect(screen.getByText('Nothing to evaluate yet')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ask anything about this course' })).toBeInTheDocument();
     expect(screen.queryByText('course A base answer')).not.toBeInTheDocument();
     expect(screen.queryByText('Course A question')).not.toBeInTheDocument();
   });

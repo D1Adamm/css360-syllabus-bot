@@ -6,7 +6,7 @@ import '@testing-library/jest-dom/vitest';
 import { ComparisonRunProvider } from '../../context/ComparisonRunContext';
 import { CourseProvider } from '../../context/CourseContext';
 import { ApiError, generateBaseModel, generateFineTuned, generateFineTunedRag, generateRag } from '../../lib/api';
-import { ComparePage } from './ComparePage';
+import { AskAndRatePage } from './AskAndRatePage';
 
 /*
  * Two suggested questions for this course. Suggestions come from the course's
@@ -128,7 +128,7 @@ function renderComparisonPage(courseId = COURSE_ID) {
           element={
             <ComparisonRunProvider>
               <CourseProvider courseId={courseId}>
-                <ComparePage />
+                <AskAndRatePage />
               </CourseProvider>
             </ComparisonRunProvider>
           }
@@ -140,7 +140,7 @@ function renderComparisonPage(courseId = COURSE_ID) {
 
 /** The question box. Free text is the primary way to ask. */
 function questionInput() {
-  return screen.getByLabelText('What would you like to ask about this course?');
+  return screen.getByLabelText('Your question about this course');
 }
 
 /** The single submit control; its label changes to "Asking…" while running. */
@@ -173,7 +173,7 @@ function expectNoInferenceRequests() {
   expect(generateFineTunedRagMock).not.toHaveBeenCalled();
 }
 
-describe('ComparePage manual comparison runs', () => {
+describe('AskAndRatePage manual comparison runs', () => {
   beforeEach(() => {
     window.sessionStorage.clear();
     generateBaseModelMock.mockReset();
@@ -188,14 +188,14 @@ describe('ComparePage manual comparison runs', () => {
   });
 
   function getActiveQuestionStatus() {
-    return screen.getByRole('status', { name: 'Active question' });
+    return screen.getByRole('heading', { level: 1 });
   }
 
   it('does not call any model endpoint on page load', () => {
     renderComparisonPage();
 
     // Nothing has been asked, so no question is shown yet.
-    expect(screen.queryByRole('status', { name: 'Active question' })).toBeNull();
+    expect(getActiveQuestionStatus()).toHaveTextContent('Ask anything about this course');
     expectNoInferenceRequests();
   });
 
@@ -203,7 +203,7 @@ describe('ComparePage manual comparison runs', () => {
     renderComparisonPage();
 
     // Nothing has been asked, so no question is shown yet.
-    expect(screen.queryByRole('status', { name: 'Active question' })).toBeNull();
+    expect(getActiveQuestionStatus()).toHaveTextContent('Ask anything about this course');
     expectNoInferenceRequests();
   });
 
@@ -263,7 +263,7 @@ describe('ComparePage manual comparison runs', () => {
 
     await waitFor(() => {
       expect(askButton()).toBeDisabled();
-      expect(exampleChip(FIRST_QUESTION)).toBeDisabled();
+      expect(exampleChip(SECOND_QUESTION)).toBeDisabled();
     });
 
     deferredBase.resolve({
@@ -312,7 +312,7 @@ describe('ComparePage manual comparison runs', () => {
 
     await waitFor(() => {
       expect(generateBaseModelMock).toHaveBeenCalledTimes(1);
-      expect(exampleChip(FIRST_QUESTION)).toBeDisabled();
+      expect(exampleChip(SECOND_QUESTION)).toBeDisabled();
     });
 
     fireEvent.change(questionInput(), {
@@ -393,7 +393,7 @@ describe('ComparePage manual comparison runs', () => {
 
     await waitFor(() => {
       expect(askButton()).toBeDisabled();
-      expect(exampleChip(FIRST_QUESTION)).toBeDisabled();
+      expect(exampleChip(SECOND_QUESTION)).toBeDisabled();
     });
 
     deferredBase.resolve({
@@ -437,7 +437,7 @@ describe('ComparePage manual comparison runs', () => {
     });
 
     await waitFor(() => {
-      expect(exampleChip(FIRST_QUESTION)).not.toBeDisabled();
+      expect(exampleChip(SECOND_QUESTION)).not.toBeDisabled();
     });
   });
 
@@ -602,7 +602,7 @@ describe('ComparePage manual comparison runs', () => {
 
     await waitFor(() => {
       expect(screen.getByText('First base answer')).toBeInTheDocument();
-      expect(exampleChip(FIRST_QUESTION)).not.toBeDisabled();
+      expect(exampleChip(SECOND_QUESTION)).not.toBeDisabled();
     });
 
     mockSuccessfulResponses({
@@ -624,18 +624,14 @@ describe('ComparePage manual comparison runs', () => {
     expect(generateRagMock).toHaveBeenLastCalledWith(COURSE_ID, SECOND_QUESTION, undefined, COMPARISON_ID);
   });
 
-  it('hands the settled run to Evaluate, including the failed approach', async () => {
+  it('keeps the settled run for rating, including the failed approach', async () => {
     generateBaseModelMock.mockRejectedValue(new ApiError('Base down', 503));
 
     renderComparisonPage();
     await suggestionsReady();
     fireEvent.click(exampleChip(FIRST_QUESTION));
 
-    await waitFor(() => {
-      expect(
-        screen.getByRole('link', { name: /Evaluate these responses/ }),
-      ).toBeInTheDocument();
-    });
+    await screen.findByRole('button', { name: 'Submit rating' });
 
     const stored = window.sessionStorage.getItem(`sml.run.${COURSE_ID}`);
     expect(stored).not.toBeNull();
@@ -652,7 +648,7 @@ describe('ComparePage manual comparison runs', () => {
     expect(run.responses.base.error).not.toContain('Base down');
   });
 
-  it('does not offer evaluation until every approach has settled', async () => {
+  it('does not offer rating until every approach has settled', async () => {
     const deferredRag = createDeferred<{
       courseId: string;
       answer: string;
@@ -670,8 +666,8 @@ describe('ComparePage manual comparison runs', () => {
     await waitFor(() => {
       expect(generateRagMock).toHaveBeenCalledTimes(1);
     });
-    expect(screen.queryByRole('link', { name: /Evaluate these responses/ })).toBeNull();
-    expect(screen.getByText('Waiting for all four responses…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Submit rating' })).toBeNull();
+    await screen.findByText('3 of 4 ready');
 
     deferredRag.resolve({
       courseId: COURSE_ID,
@@ -682,10 +678,6 @@ describe('ComparePage manual comparison runs', () => {
       retrievedChunks: [],
     });
 
-    await waitFor(() => {
-      expect(
-        screen.getByRole('link', { name: /Evaluate these responses/ }),
-      ).toBeInTheDocument();
-    });
+    await screen.findByRole('button', { name: 'Submit rating' });
   });
 });

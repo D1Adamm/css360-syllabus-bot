@@ -38,7 +38,7 @@ vi.mock('../../lib/classroomPreparation', () => ({
 import { ApiError } from '../../lib/api';
 import { ComparisonRunProvider } from '../../context/ComparisonRunContext';
 import { CourseRoute } from '../../components/CourseRoute';
-import { ComparePage } from './ComparePage';
+import { AskAndRatePage } from './AskAndRatePage';
 
 const COURSE_ID = 'css-360-winter-2026-a7rp';
 
@@ -48,7 +48,7 @@ function renderComparePage() {
       <ComparisonRunProvider>
         <Routes>
           <Route path="/student/course/:courseId" element={<CourseRoute />}>
-            <Route path="compare" element={<ComparePage />} />
+            <Route path="compare" element={<AskAndRatePage />} />
           </Route>
         </Routes>
       </ComparisonRunProvider>
@@ -69,11 +69,11 @@ afterEach(() => {
   cleanup();
 });
 
-describe('ComparePage instant questions', () => {
+describe('AskAndRatePage instant questions', () => {
   it('puts prepared questions first among the suggestions', async () => {
     renderComparePage();
     await screen.findByRole('button', { name: 'Prepared question?' });
-    const chips = Array.from(document.querySelectorAll('.ask__chip:not(.ask__chip--more)')).map(
+    const chips = Array.from(screen.getByRole('list', { name: 'Suggested questions' }).querySelectorAll('button')).map(
       (chip) => chip.textContent,
     );
     expect(chips).toEqual(['Prepared question?', 'Approved course question?']);

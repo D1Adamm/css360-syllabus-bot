@@ -6,7 +6,7 @@ import '@testing-library/jest-dom/vitest';
 import { ComparisonRunProvider } from '../../context/ComparisonRunContext';
 import { CourseProvider } from '../../context/CourseContext';
 import { generateBaseModel, generateFineTuned, generateFineTunedRag, generateRag } from '../../lib/api';
-import { ComparePage } from './ComparePage';
+import { AskAndRatePage } from './AskAndRatePage';
 
 vi.mock('../../lib/api', () => ({
   ApiError: class ApiError extends Error {
@@ -34,7 +34,7 @@ const generateFineTunedMock = vi.mocked(generateFineTuned);
 const generateFineTunedRagMock = vi.mocked(generateFineTunedRag);
 const generateRagMock = vi.mocked(generateRag);
 
-describe('ComparePage course-specific live requests', () => {
+describe('AskAndRatePage course-specific live requests', () => {
   beforeEach(() => {
     generateBaseModelMock.mockReset();
     generateFineTunedMock.mockReset();
@@ -104,7 +104,7 @@ describe('ComparePage course-specific live requests', () => {
               <ComparisonRunProvider>
                 <ComparisonRunProvider>
                   <CourseProvider courseId={courseId}>
-                    <ComparePage />
+                    <AskAndRatePage />
                   </CourseProvider>
                 </ComparisonRunProvider>
               </ComparisonRunProvider>
@@ -117,7 +117,7 @@ describe('ComparePage course-specific live requests', () => {
     expect(generateBaseModelMock).not.toHaveBeenCalled();
 
     fireEvent.change(
-      screen.getByLabelText('What would you like to ask about this course?'),
+      screen.getByLabelText('Your question about this course'),
       { target: { value: 'What is the late policy?' } },
     );
     fireEvent.click(screen.getByRole('button', { name: 'Ask' }));

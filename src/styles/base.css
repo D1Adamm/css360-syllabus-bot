@@ -15,6 +15,11 @@
  * prose that genuinely needs element defaults opts in via `.ui-prose`.
  */
 
+body {
+  margin: 0;
+  overflow-x: clip;
+}
+
 *,
 *::before,
 *::after {
@@ -28,9 +33,8 @@
   font-size: var(--text-base);
   font-weight: var(--weight-regular);
   line-height: var(--leading-normal);
-  color: var(--ink-900);
-  background-color: var(--canvas);
-  font-feature-settings: 'cv05' 1; /* Inter: single-storey l */
+  color: var(--c-text);
+  background-color: var(--c-page);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -38,9 +42,8 @@
 /* Focus is the one place we do override globally: a visible, brand-coloured
    ring everywhere is an accessibility improvement, not a layout risk. */
 .ui-root :focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 3px solid var(--c-focus);
   outline-offset: 2px;
-  border-radius: var(--radius-sm);
 }
 
 /* ---- Opt-in prose defaults ---- */
@@ -97,10 +100,10 @@
   top: -3rem;
   z-index: 200;
   padding: var(--space-2) var(--space-4);
-  background-color: var(--surface);
-  border: 1px solid var(--purple-700);
+  background-color: var(--c-surface);
+  border: 1px solid var(--c-action);
   border-radius: var(--radius-md);
-  color: var(--purple-800);
+  color: var(--c-action);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   text-decoration: none;

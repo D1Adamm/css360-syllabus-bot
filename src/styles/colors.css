@@ -1,0 +1,16 @@
+/*
+ * EVERY COLOR ON THE SITE COMES FROM THE ONE FILE NAMED BELOW.
+ *
+ * To change the whole site, change `ink` to the name of another file in the
+ * `colors` folder. `coral` is ready to use.
+ *
+ * To make a new set of colors, copy `colors/ink.css`, rename it, change the
+ * values and name it here. Keep every name on the left: `colors.test.ts` checks
+ * that none is missing and that the text stays readable.
+ *
+ * A separate set for people whose device is in dark mode goes on a second line:
+ * `@import './colors/night.css' (prefers-color-scheme: dark);`
+ *
+ * No other stylesheet or component may contain a color value.
+ */
+@import './colors/ink.css';

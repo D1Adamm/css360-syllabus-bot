@@ -79,20 +79,14 @@ function renderAsk(session: Session = PROFESSOR) {
 }
 
 function ask(question = 'When are office hours?') {
-  fireEvent.change(screen.getByLabelText('What would you like to ask about this course?'), {
+  fireEvent.change(screen.getByLabelText('Your question about this course'), {
     target: { value: question },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
 }
 
-const MARKERS: Record<string, string> = { Base: 'A', RAG: 'B', 'Fine-Tuned': 'C', 'Fine-Tuned + RAG': 'D' };
-
 function card(label: string): HTMLElement {
-  const grid = screen.getByRole('region', { name: 'Responses' });
-  const heading = within(grid)
-    .getAllByRole('heading')
-    .find((element) => element.textContent?.replace(/\s+/g, '') === `${MARKERS[label]}${label}`.replace(/\s+/g, ''));
-  return heading?.closest('article') as HTMLElement;
+  return screen.getByRole('heading', { level: 2, name: label }).closest('article') as HTMLElement;
 }
 
 beforeEach(() => {
@@ -121,9 +115,7 @@ afterEach(() => {
 describe('ProfessorAskPage', () => {
   it('says the answers are not saved before anything is asked', async () => {
     renderAsk();
-    expect(await screen.findByText('Staff testing — not saved')).toBeInTheDocument();
-    expect(screen.getByText(/not added to this course's examples, student contributions or evaluation results/))
-      .toBeInTheDocument();
+    expect(await screen.findByText(/Only you see this.*not saved/)).toBeInTheDocument();
   });
 
   it('asks all four approaches for this course, with no class code, and keeps nothing', async () => {
@@ -145,15 +137,15 @@ describe('ProfessorAskPage', () => {
     expect(within(card('Base')).getByText('Answered by llama3.2:3b')).toBeInTheDocument();
 
     // Sources are shown as on the student page.
-    fireEvent.click(within(card('RAG')).getByRole('button', { name: /Where this came from/ }));
-    expect(within(card('RAG')).getByText(/Office Hours/)).toBeInTheDocument();
+    expect(within(card('RAG')).getByText('Office Hours')).toBeInTheDocument();
+    expect(within(card('RAG')).getByText('Tuesdays 2-3pm')).toBeInTheDocument();
 
-    // Nothing for the study: no rating, no contribution, no run for Evaluate to find.
+    // Nothing for the study: no rating, no contribution, no run for the student page to find.
     expect(research.createEvaluation).not.toHaveBeenCalled();
     expect(research.previewEvaluation).not.toHaveBeenCalled();
     expect(research.createSeed).not.toHaveBeenCalled();
     expect(window.sessionStorage.length).toBe(0);
-    expect(screen.queryByRole('link', { name: /Evaluate/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Submit rating/ })).toBeNull();
   });
 
   it('reports a failed condition on its own card and keeps the other answers', async () => {

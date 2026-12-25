@@ -11,9 +11,9 @@
  * downloads the subsets their content actually uses.
  *
  * Family names exposed by these packages:
- *   Inter Variable          -> --font-sans    (all UI text)
- *   Source Serif 4 Variable -> --font-display (page and course titles only)
+ *   Figtree Variable             -> --font-sans    (all UI text)
+ *   Bricolage Grotesque Variable -> --font-display (headings and the question box)
  */
 
-@import '@fontsource-variable/inter/wght.css';
-@import '@fontsource-variable/source-serif-4/wght.css';
+@import '@fontsource-variable/figtree/wght.css';
+@import '@fontsource-variable/bricolage-grotesque/opsz.css';

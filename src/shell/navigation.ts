@@ -3,7 +3,6 @@ import type { Role } from '../context/role';
 import {
   professorCourseHomePath,
   professorCoursePath,
-  studentCourseHomePath,
   studentCoursePath,
 } from '../lib/roleRoutes';
 
@@ -13,88 +12,62 @@ export interface NavItem {
   icon: IconName;
   /** Match this path exactly rather than as a prefix. */
   end?: boolean;
+  /** Other paths that belong to this item, so it stays marked on them. */
+  also?: string[];
 }
 
-/**
- * Primary navigation, defined once per role and rendered once per viewport.
- *
- * The old shell built an eleven-item list that mixed every role's concerns
- * together and rendered it twice — a desktop `<nav>` and a duplicate mobile
- * `<nav>`. Both problems are fixed here: each role gets at most five items,
- * and a single rendered list is restyled by CSS at narrow widths.
- */
-export function primaryNavItems(role: Role, courseId: string | null): NavItem[] {
+/** The pages that are not about one course. Everyone's first entry is their start page. */
+export function topNavItems(role: Role): NavItem[] {
   if (role === 'student') {
-    if (!courseId) {
-      return [{ to: '/student', label: 'My courses', icon: 'course', end: true }];
-    }
-    return [
-      { to: studentCourseHomePath(courseId), label: 'Home', icon: 'course', end: true },
-      {
-        to: studentCoursePath(courseId, 'contribute'),
-        label: 'Contribute',
-        icon: 'contribute',
-      },
-      { to: studentCoursePath(courseId, 'compare'), label: 'Compare', icon: 'compare' },
-      {
-        to: studentCoursePath(courseId, 'evaluate'),
-        label: 'Evaluate',
-        icon: 'evaluate',
-      },
-    ];
+    return [{ to: '/student', label: 'Your courses', icon: 'reading', end: true }];
   }
-
   if (role === 'professor') {
-    // Just Courses. The cross-course "Reviews" and "Models" hubs listed the
-    // same courses again with one extra number each — a second way to reach
-    // the same place, which made the active-nav state ambiguous and taught
-    // nothing. Everything a professor does is scoped to one course, so the
-    // course list is the only top-level destination. The routes still exist
-    // and redirect, so old links keep working.
-    return [{ to: '/professor/courses', label: 'Courses', icon: 'course' }];
+    return [{ to: '/professor/courses', label: 'Your courses', icon: 'reading' }];
   }
-
   return [
-    { to: '/admin', label: 'Overview', icon: 'status', end: true },
-    { to: '/admin/courses', label: 'Courses', icon: 'course' },
-    { to: '/admin/people', label: 'People', icon: 'students' },
-    { to: '/admin/training', label: 'Training', icon: 'upload' },
-    { to: '/admin/models', label: 'Models', icon: 'model' },
-    { to: '/admin/audit', label: 'Audit', icon: 'review' },
-    { to: '/admin/system', label: 'System', icon: 'admin' },
+    { to: '/admin', label: 'To do', icon: 'todo', end: true },
+    { to: '/professor/courses', label: 'Courses', icon: 'reading', also: ['/admin/courses'] },
+    { to: '/admin/people', label: 'People', icon: 'person' },
+    { to: '/admin/audit', label: 'Activity', icon: 'activity' },
   ];
 }
 
-/** Compact secondary navigation shown inside a course. */
+/**
+ * The pages of one course. Professors and administrators get the same ones:
+ * what differs between them is on the pages, not in the menu.
+ */
 export function courseNavItems(role: Role, courseId: string): NavItem[] {
-  if (role === 'professor') {
+  if (role === 'student') {
     return [
-      // Exact match: the overview path is a prefix of every other course page.
+      { to: studentCoursePath(courseId, 'compare'), label: 'Ask and rate', icon: 'ask' },
       {
-        to: professorCourseHomePath(courseId),
-        label: 'Overview',
-        icon: 'course',
-        end: true,
-      },
-      {
-        to: professorCoursePath(courseId, 'syllabus'),
-        label: 'Syllabus',
-        icon: 'syllabus',
-      },
-      {
-        to: professorCoursePath(courseId, 'examples'),
-        label: 'Examples',
-        icon: 'review',
-      },
-      { to: professorCoursePath(courseId, 'model'), label: 'Model', icon: 'model' },
-      { to: professorCoursePath(courseId, 'ask'), label: 'Ask questions', icon: 'compare' },
-      {
-        to: professorCoursePath(courseId, 'results'),
-        label: 'Results',
-        icon: 'evaluate',
+        to: studentCoursePath(courseId, 'contribute'),
+        label: 'Add a question',
+        icon: 'contribute',
       },
     ];
   }
+  return [
+    // Exact match: the home path is a prefix of every other course page.
+    { to: professorCourseHomePath(courseId), label: 'Home', icon: 'home', end: true },
+    { to: professorCoursePath(courseId, 'examples'), label: 'Questions', icon: 'questions' },
+    { to: professorCoursePath(courseId, 'model'), label: 'Model', icon: 'model' },
+    {
+      to: professorCoursePath(courseId, 'invite'),
+      label: 'Class',
+      icon: 'students',
+      also: [professorCoursePath(courseId, 'prepare'), professorCoursePath(courseId, 'ask')],
+    },
+    { to: professorCoursePath(courseId, 'results'), label: 'Results', icon: 'results' },
+    { to: professorCoursePath(courseId, 'syllabus'), label: 'Settings', icon: 'settings' },
+  ];
+}
 
-  return [];
+export function isCurrent(item: NavItem, pathname: string): boolean {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  const under = (to: string) => path === to || path.startsWith(`${to}/`);
+  if (item.end ? path === item.to : under(item.to)) {
+    return true;
+  }
+  return (item.also ?? []).some(under);
 }

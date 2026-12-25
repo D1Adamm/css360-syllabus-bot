@@ -19,7 +19,7 @@ export type ButtonVariant =
   | 'ghost'
   | 'danger';
 
-export type ButtonSize = 'sm' | 'md';
+export type ButtonSize = 'sm' | 'md' | 'lg';
 
 interface ButtonAppearance {
   variant?: ButtonVariant;

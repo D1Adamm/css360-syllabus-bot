@@ -1,16 +1,23 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import {
   readStoredRun,
+  readUnfinishedRun,
   removeStoredRun,
+  removeUnfinishedRun,
   writeStoredRun,
+  writeUnfinishedRun,
   type ComparisonRun,
+  type UnfinishedRun,
 } from './comparisonRun';
 import {
   generateRunId,
   LOADING_STATES,
   runFourConditions,
+  stateOf,
   type ApproachStates,
 } from './comparisonRunner';
+
+import type { ModelKey } from '../types';
 
 export type { ComparisonRun, ComparisonRunResponse } from './comparisonRun';
 
@@ -41,6 +48,11 @@ interface ComparisonRunContextValue {
    * second set of requests.
    */
   startComparison: (courseId: string, question: string, matchedComparisonId: string | null) => void;
+  /**
+   * Carry on with a comparison that a page reload cut short: the answers that
+   * had arrived are kept, and only the missing ones are asked for.
+   */
+  resumeComparison: (courseId: string) => void;
 }
 
 const ComparisonRunContext = createContext<ComparisonRunContextValue | null>(null);
@@ -53,9 +65,8 @@ const ComparisonRunContext = createContext<ComparisonRunContextValue | null>(nul
  * question with whichever answers have arrived. The requests belong to this
  * provider, not to the Compare page, so leaving the page cancels nothing.
  *
- * Completed runs are also mirrored to `sessionStorage` for Evaluate, as before.
- * A comparison still running when the tab is reloaded is not recovered: the
- * student asks again.
+ * Completed runs are mirrored to `sessionStorage`, and so are the answers of a
+ * comparison still running, so a reload of the tab loses neither.
  */
 export function ComparisonRunProvider({ children }: { children: React.ReactNode }) {
   // Kept in state as well as storage so navigating between Compare and
@@ -118,33 +129,50 @@ export function ComparisonRunProvider({ children }: { children: React.ReactNode 
 
   const getActive = useCallback((courseId: string) => active[courseId] ?? null, [active]);
 
-  const startComparison = useCallback(
-    (courseId: string, question: string, matchedComparisonId: string | null) => {
-      const trimmed = question.trim();
-      if (!trimmed || running.current.has(courseId)) {
+  const run = useCallback(
+    (unfinished: UnfinishedRun) => {
+      const { courseId, question, matchedComparisonId, responses: already } = unfinished;
+      if (!question || running.current.has(courseId)) {
         return;
       }
       running.current.add(courseId);
+      const states: ApproachStates = { ...LOADING_STATES };
+      for (const key of Object.keys(states) as ModelKey[]) {
+        const received = already[key];
+        if (received) {
+          states[key] = stateOf(received);
+        }
+      }
       setActive((current) => ({
         ...current,
-        [courseId]: { question: trimmed, states: LOADING_STATES, isRunning: true },
+        [courseId]: { question, states, isRunning: true },
       }));
+      let received = already;
+      writeUnfinishedRun(unfinished);
 
-      void runFourConditions(courseId, trimmed, {
-        onSettled: (key, state) => {
-          setActive((current) => {
-            const entry = current[courseId];
-            if (!entry) {
-              return current;
-            }
-            return {
-              ...current,
-              [courseId]: { ...entry, states: { ...entry.states, [key]: state } },
-            };
-          });
+      void runFourConditions(
+        courseId,
+        question,
+        {
+          onSettled: (key, state, response) => {
+            received = { ...received, [key]: response };
+            writeUnfinishedRun({ ...unfinished, responses: received });
+            setActive((current) => {
+              const entry = current[courseId];
+              if (!entry) {
+                return current;
+              }
+              return {
+                ...current,
+                [courseId]: { ...entry, states: { ...entry.states, [key]: state } },
+              };
+            });
+          },
         },
-      }).then((responses) => {
+        { already },
+      ).then((responses) => {
         running.current.delete(courseId);
+        removeUnfinishedRun(courseId);
         setActive((current) => {
           const entry = current[courseId];
           return entry ? { ...current, [courseId]: { ...entry, isRunning: false } } : current;
@@ -152,7 +180,7 @@ export function ComparisonRunProvider({ children }: { children: React.ReactNode 
         saveRun({
           runId: generateRunId(),
           courseId,
-          question: trimmed,
+          question,
           matchedComparisonId,
           createdAt: new Date().toISOString(),
           responses,
@@ -162,9 +190,25 @@ export function ComparisonRunProvider({ children }: { children: React.ReactNode 
     [saveRun],
   );
 
+  const startComparison = useCallback(
+    (courseId: string, question: string, matchedComparisonId: string | null) =>
+      run({ courseId, question: question.trim(), matchedComparisonId, responses: {} }),
+    [run],
+  );
+
+  const resumeComparison = useCallback(
+    (courseId: string) => {
+      const unfinished = readUnfinishedRun(courseId);
+      if (unfinished) {
+        run(unfinished);
+      }
+    },
+    [run],
+  );
+
   const value = useMemo(
-    () => ({ getRun, saveRun, clearRun, markRated, getActive, startComparison }),
-    [getRun, saveRun, clearRun, markRated, getActive, startComparison],
+    () => ({ getRun, saveRun, clearRun, markRated, getActive, startComparison, resumeComparison }),
+    [getRun, saveRun, clearRun, markRated, getActive, startComparison, resumeComparison],
   );
 
   return (

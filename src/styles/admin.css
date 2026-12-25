@@ -12,19 +12,19 @@
   gap: var(--space-10);
   margin: 0;
   padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--line-200);
+  border-bottom: 1px solid var(--c-line);
 }
 
 .admin-stat dt {
   font-size: var(--text-xs);
-  color: var(--ink-500);
+  color: var(--c-muted);
 }
 
 .admin-stat dd {
   margin: var(--space-1) 0 0;
   font-size: var(--text-2xl);
   font-weight: var(--weight-semibold);
-  color: var(--ink-900);
+  color: var(--c-text);
 }
 
 .admin-filters {
@@ -46,13 +46,13 @@
   margin: 0;
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
-  color: var(--ink-900);
+  color: var(--c-text);
 }
 
 .admin-example__answer {
   margin: var(--space-1) 0 0;
   font-size: var(--text-sm);
-  color: var(--ink-500);
+  color: var(--c-muted);
   line-height: var(--leading-normal);
 }
 
@@ -67,13 +67,13 @@
   font-size: var(--text-2xs);
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
-  color: var(--ink-400);
+  color: var(--c-muted);
 }
 
 .admin-example__meta dd {
   margin: 0;
   font-size: var(--text-xs);
-  color: var(--ink-700);
+  color: var(--c-text);
   overflow-wrap: anywhere;
 }
 
@@ -86,7 +86,7 @@
 
 .admin-probe summary {
   cursor: pointer;
-  color: var(--purple-700);
+  color: var(--c-action);
 }
 
 .admin-chunks {
@@ -95,12 +95,12 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  color: var(--ink-500);
+  color: var(--c-muted);
 }
 
 .admin-chunks code {
   font-family: var(--font-mono);
-  color: var(--ink-700);
+  color: var(--c-text);
 }
 
 /* Raw report output. Scrolls inside itself so the page never scrolls sideways —
@@ -112,11 +112,11 @@
   max-height: 22rem;
   overflow: auto;
   border-radius: var(--radius-md);
-  background-color: var(--canvas-sunken);
+  background-color: var(--c-soft);
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
   line-height: var(--leading-normal);
-  color: var(--ink-700);
+  color: var(--c-text);
 }
 
 /* ---------------- Bar chart (shared with professor results) ------------- */
@@ -131,7 +131,7 @@
   margin: 0;
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
-  color: var(--ink-900);
+  color: var(--c-text);
 }
 
 .results-chart__list {
@@ -152,24 +152,24 @@
 }
 
 .results-chart__label {
-  color: var(--ink-700);
+  color: var(--c-text);
 }
 
 .results-chart__value {
-  color: var(--ink-500);
+  color: var(--c-muted);
   white-space: nowrap;
 }
 
 .results-chart__track {
   height: 0.5rem;
   border-radius: var(--radius-pill);
-  background-color: var(--canvas-sunken);
+  background-color: var(--c-soft);
   overflow: hidden;
 }
 
 .results-chart__bar {
   height: 100%;
   border-radius: var(--radius-pill);
-  background-color: var(--purple-600);
+  background-color: var(--c-action-hover);
   transition: width var(--dur-base) var(--ease-standard);
 }
