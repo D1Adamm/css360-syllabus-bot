@@ -579,7 +579,7 @@ class ExternalServiceIsolationTests(unittest.TestCase):
 
     def test_local_requests_are_still_allowed(self) -> None:
         """Ollama and the fine-tuned tunnel are loopback; they must pass."""
-        response = self.client.get("/health")
+        response = self.client.get("/api/health")
         self.assertEqual(response.status_code, 200)
 
     def test_postgres_is_unconfigured_during_tests(self) -> None:

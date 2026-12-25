@@ -296,7 +296,6 @@ app.include_router(research_benchmark_router)
 # and local `curl localhost:8001/health` all use them, and this backend is
 # reachable directly on the VM as well as through the proxy.
 @app.get("/api/health")
-@app.get("/health")
 def health() -> dict[str, str]:
     return {
         "status": "ok",
@@ -305,7 +304,6 @@ def health() -> dict[str, str]:
 
 
 @app.post("/api/base-model/generate", response_model=BaseModelGenerateResponse)
-@app.post("/base-model/generate", response_model=BaseModelGenerateResponse)
 async def generate_base_model(
     request: BaseModelGenerateRequest,
     http_request: Request,
@@ -421,7 +419,6 @@ answer_cache.register_pipeline("fineTunedRag", _fine_tuned_rag_answer, FineTuned
 
 
 @app.get("/api/fine-tuned/health", response_model=FineTunedHealthResponse)
-@app.get("/fine-tuned/health", response_model=FineTunedHealthResponse)
 async def fine_tuned_health(principal: Principal = Depends(require_admin)) -> FineTunedHealthResponse:
     # The probe keeps the exact hostname, port and tunnel URL — this route does
     # not hand them to a browser. See `finetuned_client.public_service_health`.
@@ -480,7 +477,6 @@ def generation_mode_status(principal: Principal = Depends(require_admin)) -> dic
 
 
 @app.post("/api/fine-tuned/generate", response_model=FineTunedGenerateResponse)
-@app.post("/fine-tuned/generate", response_model=FineTunedGenerateResponse)
 async def generate_fine_tuned(
     request: FineTunedGenerateRequest,
     http_request: Request,
@@ -501,7 +497,6 @@ async def generate_fine_tuned(
 
 
 @app.post("/api/rag/generate", response_model=RagGenerateResponse)
-@app.post("/rag/generate", response_model=RagGenerateResponse)
 async def generate_rag_response(
     request: RagGenerateRequest,
     http_request: Request,
@@ -522,7 +517,6 @@ async def generate_rag_response(
 
 
 @app.post("/api/fine-tuned-rag/generate", response_model=FineTunedRagGenerateResponse)
-@app.post("/fine-tuned-rag/generate", response_model=FineTunedRagGenerateResponse)
 async def generate_fine_tuned_rag(
     request: FineTunedRagGenerateRequest,
     http_request: Request,

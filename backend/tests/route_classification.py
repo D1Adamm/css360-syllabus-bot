@@ -65,17 +65,11 @@ _Q = "/api/training-queue"
 
 CLASSIFICATION: dict[tuple[str, str], str] = {
     # ---- health and inference (main.py); the root paths are on-VM aliases ----
-    ("GET", "/health"): PUBLIC,
     ("GET", "/api/health"): PUBLIC,
-    ("POST", "/base-model/generate"): COURSE_ACCESS_BODY,
     ("POST", "/api/base-model/generate"): COURSE_ACCESS_BODY,
-    ("POST", "/rag/generate"): COURSE_ACCESS_BODY,
     ("POST", "/api/rag/generate"): COURSE_ACCESS_BODY,
-    ("POST", "/fine-tuned/generate"): COURSE_ACCESS_BODY,
     ("POST", "/api/fine-tuned/generate"): COURSE_ACCESS_BODY,
-    ("POST", "/fine-tuned-rag/generate"): COURSE_ACCESS_BODY,
     ("POST", "/api/fine-tuned-rag/generate"): COURSE_ACCESS_BODY,
-    ("GET", "/fine-tuned/health"): REQUIRE_ADMIN,
     ("GET", "/api/fine-tuned/health"): REQUIRE_ADMIN,
     # Counts and limits of the shared generation queue; nothing per request.
     ("GET", "/api/admin/generation-queue"): REQUIRE_ADMIN,

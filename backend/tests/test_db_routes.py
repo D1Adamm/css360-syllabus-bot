@@ -679,7 +679,7 @@ class RouteCompositionTests(unittest.TestCase):
             self.assertTrue(path.startswith("/api/db/"), path)
 
     def test_health_is_unaffected(self) -> None:
-        response = self.client.get("/health")
+        response = self.client.get("/api/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "ok")
 

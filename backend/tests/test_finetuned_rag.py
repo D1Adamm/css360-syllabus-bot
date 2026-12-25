@@ -413,7 +413,7 @@ class FineTunedRagEndpointTests(unittest.TestCase):
             new=AsyncMock(side_effect=fake_generate),
         ):
             response = self.client.post(
-                "/fine-tuned-rag/generate",
+                "/api/fine-tuned-rag/generate",
                 json={
                     "courseId": self.course_id,
                     "question": "What is the late policy?",
@@ -441,7 +441,7 @@ class FineTunedRagEndpointTests(unittest.TestCase):
             ),
         ):
             response = self.client.post(
-                "/fine-tuned-rag/generate",
+                "/api/fine-tuned-rag/generate",
                 json={
                     "courseId": self.course_id,
                     "question": "What is the late policy?",
