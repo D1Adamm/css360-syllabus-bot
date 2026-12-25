@@ -1,8 +1,10 @@
 # Classroom preparation and the answer cache
 
 Written 2026-11-10 on branch `feat/compare-answer-cache`. **Not deployed, and
-off by default.** Local tests pass and the feature was exercised end to end on
-a laptop; it has not yet been measured or verified on the VM. This page says
+off by default.** Tested on an isolated copy on the VM, including a load test
+(2026-12-14; results under
+[What has and has not been verified](#what-has-and-has-not-been-verified)).
+This page says
 what the feature does, how to operate it, what it does not cover, and how to
 deploy it.
 
@@ -206,16 +208,22 @@ run all live in that process.
 
 Nothing below has been run. It follows the standing procedure in
 [deployment.md](deployment.md#uwb-vm) and adds only what this
-feature needs: one migration and, later, one setting. The branch changes no
-Python or Node dependency and nothing under `training/inference_service/`, so
-there is no `pip install` and the fine-tuned service is not restarted.
+feature needs: one migration and, later, one setting. No Python dependency
+changes, so there is no `pip install`; nothing changes under
+`training/inference_service/`, so the fine-tuned service is not restarted. The
+Node dependencies do change (security updates to react-router-dom, vite and
+undici), so `npm ci` in step 6 is required.
 
-Do it outside class time, and only after the isolated test
-([answer-cache-vm-test.md](answer-cache-vm-test.md)) has passed.
+Do it outside class time, with the test copy (ports 8011 and 5180) stopped.
+The isolated test ([answer-cache-vm-test.md](answer-cache-vm-test.md)) passed
+on 2026-12-14.
 
 Everything up to the backend restart leaves production serving the old code,
 so any step before it is a safe place to stop. The feature stays **off** until
-step 8.
+step 8, but three things change as soon as steps 6 and 7 are done: the
+Classroom answers page and its question import appear for staff, students stop
+receiving other people's example answers with the course's examples, and the
+Node security updates are in the published site.
 
 ### 1. Merge (on the development machine, on approval)
 
@@ -231,20 +239,41 @@ untracked files, three `active`, `MODE: VM (normal)`, and `0`):
 cd ~/css360-syllabus-bot && git rev-parse --short HEAD && git status --short && systemctl --user is-active aiswe-backend aiswe-finetuned aiswe-gpu-failback.timer; ./scripts/classroom_gpu_mode.sh status | head -4; journalctl --user-unit aiswe-backend --since '-15 min' --no-pager -o cat | grep -c 'generation condition='
 ```
 
+Migration 003 must already be in place, and the server's clock decides when
+automatic preparation runs (both read-only; expect `2`, then the local time
+zone):
+
+```bash
+cd ~/css360-syllabus-bot && (set -a && source backend/.env && set +a && psql "$DATABASE_URL" -Atc "select count(*) from information_schema.columns where (table_name, column_name) in (('evaluations','responses'),('training_runs','dataset_sha256'))"); date
+```
+
+If it is not `2`, stop: apply `003_evaluation_provenance_and_dataset_pinning.sql`
+first, after the backup below. If the clock is UTC, set
+`CLASSROOM_AUTO_PREPARE_HOURS` in step 8 to the UTC equivalent of the night.
+
 Back up what a rollback would need, including the database (the fuller
 backup in [deployment.md](deployment.md#before-pulling) also covers service
 units and the Nginx configuration, which this deployment does not touch).
-Keep the same shell so `$B` stays set:
+`~/backups/latest-deploy` remembers the directory if the shell is closed; get
+it back with `B=$(cat ~/backups/latest-deploy)`:
 
 ```bash
-B=~/backups/deploy-$(date -u +%Y%m%dT%H%M%SZ) && mkdir -p "$B" && chmod 700 "$B" && echo "$B"
+B=~/backups/deploy-$(date -u +%Y%m%dT%H%M%SZ) && mkdir -p "$B" && chmod 700 "$B" && echo "$B" | tee ~/backups/latest-deploy
 ```
 ```bash
-cd ~/css360-syllabus-bot && cp -a $(git ls-files --others --exclude-standard) "$B/" 2>/dev/null; cp -p backend/.env "$B/backend.env" && chmod 600 "$B/backend.env" && git rev-parse HEAD > "$B/previous-commit.txt" && (set -a && source backend/.env && set +a && pg_dump "$DATABASE_URL" -Fc -f "$B/db-before.dump") && ls -la "$B"
+cd ~/css360-syllabus-bot && cp -a $(git ls-files --others --exclude-standard) "$B/" 2>/dev/null; cp -p backend/.env "$B/backend.env" && chmod 600 "$B/backend.env" && git rev-parse HEAD > "$B/previous-commit.txt" && (set -a && source backend/.env && set +a && pg_dump "$DATABASE_URL" -Fc -f "$B/db-before.dump") && cp -a /usr/share/nginx/html "$B/html" && ls -la "$B"
 ```
 
-What will arrive (expect `backend/db/migrations/004_classroom_answer_cache.sql`
-and no `requirements.txt`, `package.json` or `training/inference_service/`):
+Check that the database backup is readable (expect a count of tables, at least
+16, and no error). Do not go on without it:
+
+```bash
+pg_restore -l "$B/db-before.dump" | grep -c 'TABLE DATA'
+```
+
+What will arrive (expect exactly `backend/db/migrations/004_classroom_answer_cache.sql`,
+`backend/db/schema.sql`, `package-lock.json` and `package.json`; no
+`requirements.txt` and nothing under `training/inference_service/`):
 
 ```bash
 cd ~/css360-syllabus-bot && git fetch origin && git log --oneline HEAD..origin/main && git diff --name-only HEAD origin/main | grep -E 'requirements\.txt|package(-lock)?\.json|training/inference_service/|backend/db/'
@@ -309,7 +338,15 @@ Appends one line to `backend/.env` and prints nothing from the file:
 cd ~/css360-syllabus-bot && grep -q '^ANSWER_CACHE_ENABLED=' backend/.env || printf '\nANSWER_CACHE_ENABLED=true\n' >> backend/.env; grep -c '^ANSWER_CACHE_ENABLED=true' backend/.env
 ```
 
-Expect `1`, then restart the backend with the command in step 7. Prepare a
+Expect `1`, then restart the backend with the command in step 7.
+
+**From this moment automatic preparation is on too.** That night, between
+22:00 and 06:00 server time, every course's approved questions (up to 50 per
+course) are selected and answered, one course at a time, at roughly 40 s per
+question. To turn on stored answers without it, also append
+`CLASSROOM_AUTO_PREPARE=false` before the restart.
+
+To see it work without waiting for the night, prepare a
 few questions for one course, ask one of them on Compare, and watch for a
 `classroom preparation: … started` line followed by `generation` lines:
 
@@ -317,8 +354,11 @@ few questions for one course, ask one of them on Compare, and watch for a
 journalctl --user-unit aiswe-backend --since '-10 min' --no-pager -o cat | grep -E 'classroom preparation|generation condition=' | tail -12
 ```
 
-Measure with `scripts/classroom_load_test.py` at low levels before relying on
-it in a class.
+The next morning, see what the night did (read-only):
+
+```bash
+cd ~/css360-syllabus-bot && (set -a && source backend/.env && set +a && psql "$DATABASE_URL" -c "select course_id, state, generated_count, failed_count, finished_at from classroom_preparation order by course_id"); journalctl --user-unit aiswe-backend --since yesterday --no-pager -o cat | grep 'auto-prepare' | tail -20
+```
 
 ### Turning it off, and rolling back
 
@@ -328,12 +368,33 @@ Off, without undoing anything (stored answers stay and are simply not used):
 cd ~/css360-syllabus-bot && sed -i 's/^ANSWER_CACHE_ENABLED=.*/ANSWER_CACHE_ENABLED=false/' backend/.env && grep -c '^ANSWER_CACHE_ENABLED=false' backend/.env
 ```
 
-then restart the backend (step 7).
+then restart the backend (step 7). To turn it on again, run the same command
+with `false` changed to `true`.
 
-Code, as in [deployment.md](deployment.md#rolling-back): `git reset --hard
-"$(cat "$B/previous-commit.txt")"`, rebuild and republish the frontend,
-restart the backend. The three new tables can stay: the old code never reads
-them. The database backup from step 2 is there if they must go.
+That is the first thing to try for any problem that began at step 8. If the
+problem began with the deployment itself (steps 6 and 7), put the previous
+code and site back, as in [deployment.md](deployment.md#rolling-back):
+
+```bash
+B=$(cat ~/backups/latest-deploy) && cd ~/css360-syllabus-bot && git reset --hard "$(cat "$B/previous-commit.txt")" && git rev-parse --short HEAD && git status --short
+```
+```bash
+B=$(cat ~/backups/latest-deploy) && sudo cp -a "$B/html/." /usr/share/nginx/html/ && sudo restorecon -R /usr/share/nginx/html && sudo nginx -t && sudo systemctl reload nginx
+```
+
+then restart the backend (step 7). `git reset --hard` discards changes to
+tracked files only; untracked files stay. Do not pull again on the VM until
+`main` carries a fix, or the pull brings the same code back.
+
+**Leave the database alone.** The three new tables stay: the old code never
+reads them (its PostgreSQL tests pass against a migrated database). Restoring
+`db-before.dump` is not part of a rollback: it would erase every rating,
+sign-up and question recorded since the backup. It is there only for damage to
+the data itself.
+
+If a step fails before step 7, nothing has reached users except, after step 6,
+the new page files. Stop there and put back whichever of the two above has
+already changed.
 
 On Tillicum nothing changes for this feature; `git pull origin main` in the
 cluster checkout keeps it in step whenever convenient.
@@ -378,15 +439,35 @@ Verified locally (2026-11-10):
   (Base shown at 0.4 s, RAG at 0.8 s, no model run), and six identical
   uncached requests costing one generation.
 
+Verified on the VM's isolated test copy (2026-12-13 and 2026-12-14):
+
+- All four approaches, including the two fine-tuned ones, prepared and served
+  from the store; automatic preparation started by itself and finished CSS
+  360E's three questions (12 answers, 0 failed).
+- A load test at `3aefbee` (CSS 360E, 3 prepared questions, 70% of students
+  asking a prepared one, the rest typing their own):
+
+  | Students | Got all four answers | Answers refused as busy | Timeouts, other failures |
+  |---|---|---|---|
+  | 10 | 10 | 0 of 40 | 0 |
+  | 20 | 18 | 6 of 80 | 0 |
+  | 40 | 32 | 24 of 160 | 0 |
+
+  The median answer took 0.4 to 2.4 s; the slowest 5% took between about 40 s
+  and 162 s.
+
+Verified on a trial merge with `main` at `53b0c8a` (2026-12-25, development
+machine): every automated suite, the production build, and migration 004
+applied twice to a PostgreSQL 16 database built from `main`'s schema.
+
 Not verified:
 
-- **Anything on the VM**: its timings, its two Ollama servers, the fine-tuned
-  service's `/health` reporting `ollamaUrl` and `models` as the code expects.
-- **The two fine-tuned approaches end to end.** The laptop has no fine-tuned
-  service, so they were tested only against fakes.
+- **A whole night of automatic preparation** at the default hours and with
+  many questions.
 - **How often VM answers repeat**, and whether batching saves time there
   (`scripts/answer_repeatability_check.py`).
-- **A classroom.** No load test has been run with the cache on.
+- **A real class.** The load test assumed 70% prepared questions; a class that
+  types more of its own will see more busy answers.
 
 ## Found on the way, not changed
 
