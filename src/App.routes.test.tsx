@@ -232,7 +232,7 @@ function courseMetadata(name: string) {
 
 async function expectLocation(view: ReturnType<typeof render>, expected: string) {
   await waitFor(() => {
-    expect(view.getByTestId('location')).toHaveTextContent(expected);
+    expect(view.getByTestId('location').textContent).toBe(expected);
   });
 }
 
@@ -240,7 +240,7 @@ describe('landing', () => {
   it('sends each session to its own home from the root route', async () => {
     // One remembered course: straight back into it.
     const student = renderAt('/', 'student');
-    await expectLocation(student, `/student/course/${COURSE}`);
+    await expectLocation(student, `/student/course/${COURSE}/compare`);
     cleanup();
 
     const professor = renderAt('/', 'professor');
@@ -275,7 +275,7 @@ describe('landing', () => {
         </SessionProvider>
       </MemoryRouter>,
     );
-    const list = await view.findByRole('list', { name: 'Your courses' });
+    const list = await view.findByRole('list', { name: 'Courses' });
     expect(view.getByTestId('location')).toHaveTextContent(/^\/student$/);
     expect(within(list).getByText('CSS 360')).toBeInTheDocument();
     expect(within(list).getByText('CSS 350')).toBeInTheDocument();
@@ -291,7 +291,7 @@ describe('landing', () => {
       return () => {};
     });
     const view = renderAt('/student', 'student');
-    await view.findByRole('list', { name: 'Your courses' });
+    await view.findByRole('list', { name: 'Courses' });
     expect(view.getByTestId('location')).toHaveTextContent(/^\/student$/);
     expect(view.getByRole('link', { name: /Join another course/ })).toBeInTheDocument();
   });
@@ -389,7 +389,7 @@ describe('route guards', () => {
     cleanup();
 
     const anyCourse = renderAt(`/admin/courses/${OTHER}`, 'admin');
-    await expectLocation(anyCourse, `/admin/courses/${OTHER}`);
+    await expectLocation(anyCourse, `/professor/course/${OTHER}`);
   });
 
   it('sends an anonymous visitor in the admin area to sign in', async () => {
@@ -404,69 +404,30 @@ describe('route guards', () => {
       expect(await admin.findByRole('group', { name: /which questions/i })).toBeInTheDocument();
       cleanup();
     }
-    const professor = renderAt(`/admin/courses/${COURSE}/review`, 'professor');
+    const professor = renderAt(`/admin/courses/${OTHER}/review`, 'professor');
     await expectLocation(professor, '/forbidden');
   });
 
-  it('mounts the same Classroom answers page for a professor and an administrator', async () => {
+  it('gives administrators and professors the same Class page, from the old addresses too', async () => {
     const professor = renderAt(`/professor/course/${COURSE}/prepare`, 'professor');
-    await expectLocation(professor, `/professor/course/${COURSE}/prepare`);
-    expect(await professor.findByRole('heading', { name: 'Classroom answers' })).toBeInTheDocument();
-    expect(await professor.findByText('Partially ready')).toBeInTheDocument();
-    expect(professor.getByRole('link', { name: 'Back to course' })).toHaveAttribute(
-      'href',
-      `/professor/course/${COURSE}`,
-    );
+    await expectLocation(professor, `/professor/course/${COURSE}/invite`);
+    expect(await professor.findByRole('heading', { name: 'Answers ready before class' })).toBeInTheDocument();
+    expect(professor.getByRole('link', { name: 'View as student' })).toHaveAttribute('href', `/professor/course/${COURSE}/ask`);
     cleanup();
 
-    // An administrator reaches it for any course, from the admin tree.
     const admin = renderAt(`/admin/courses/${OTHER}/prepare`, 'admin');
-    await expectLocation(admin, `/admin/courses/${OTHER}/prepare`);
-    expect(await admin.findByRole('heading', { name: 'Classroom answers' })).toBeInTheDocument();
-    expect(await admin.findByRole('button', { name: 'Prepare remaining answers' })).toBeInTheDocument();
-    expect(admin.getByRole('link', { name: 'Back to course' })).toHaveAttribute(
-      'href',
-      `/admin/courses/${OTHER}`,
-    );
+    await expectLocation(admin, `/professor/course/${OTHER}/invite`);
+    expect(await admin.findByRole('heading', { name: 'Answers ready before class' })).toBeInTheDocument();
+    expect(admin.getByRole('link', { name: 'View as student' })).toHaveAttribute('href', `/student/course/${OTHER}`);
     cleanup();
 
-    // A professor has no admin route, and no way into another instructor's course.
-    const wrongTree = renderAt(`/admin/courses/${COURSE}/prepare`, 'professor');
-    await expectLocation(wrongTree, '/forbidden');
-    cleanup();
-    const wrongCourse = renderAt(`/professor/course/${OTHER}/prepare`, 'professor');
+    const wrongCourse = renderAt(`/admin/courses/${OTHER}/prepare`, 'professor');
     await expectLocation(wrongCourse, '/forbidden');
-  });
-
-  it('reaches Classroom answers from the course overview and from the admin course page', async () => {
-    const professor = renderAt(`/professor/course/${COURSE}`, 'professor');
-    const row = (await professor.findByText('Classroom answers')).closest('.overview__row') as HTMLElement;
-    expect(await within(row).findByText('Partially ready')).toBeInTheDocument();
-    expect(within(row).getByText(/20 of 30 questions ready/)).toBeInTheDocument();
-    fireEvent.click(within(row).getByRole('link', { name: 'Manage' }));
-    await expectLocation(professor, `/professor/course/${COURSE}/prepare`);
     cleanup();
 
-    const admin = renderAt(`/admin/courses/${OTHER}`, 'admin');
-    const adminRow = (await admin.findByText('Classroom answers')).closest('.admin-row') as HTMLElement;
-    expect(await within(adminRow).findByText('Partially ready')).toBeInTheDocument();
-    fireEvent.click(within(adminRow).getByRole('link', { name: 'Manage preparation' }));
-    await expectLocation(admin, `/admin/courses/${OTHER}/prepare`);
-  });
-
-  it('does not add Classroom answers to the course navigation or to any student page', async () => {
-    const professor = renderAt(`/professor/course/${COURSE}`, 'professor');
-    await professor.findByText('Classroom answers');
-    const navigation = professor.getAllByRole('navigation');
-    for (const nav of navigation) {
-      expect(within(nav).queryByRole('link', { name: /Classroom answers|Prepare/ })).toBeNull();
-    }
-    cleanup();
-
-    // A student has no preparation page: the path falls back to their course home.
+    // A student has no such page: the path falls back to their course.
     const student = renderAt(`/student/course/${COURSE}/prepare`, 'student');
-    await expectLocation(student, `/student/course/${COURSE}`);
-    expect(student.queryByRole('heading', { name: 'Classroom answers' })).toBeNull();
+    await expectLocation(student, `/student/course/${COURSE}/compare`);
   });
 
   it('lets a professor walk the student flow of their own course', async () => {
@@ -477,13 +438,6 @@ describe('route guards', () => {
 
 describe('administrator preview of the student pages', () => {
   const BANNER = /You are looking at this as a student/;
-
-  it('starts from the admin course page and opens that course\'s Compare page', async () => {
-    const view = renderAt(`/admin/courses/${OTHER}`, 'admin');
-    expect(
-      await view.findByRole('link', { name: 'Preview Student Experience' }),
-    ).toHaveAttribute('href', `/student/course/${OTHER}/compare`);
-  });
 
   it('tells an administrator on any course that nothing is saved, with a way back', async () => {
     const view = renderAt(`/student/course/${OTHER}/compare`, 'admin');
@@ -504,7 +458,7 @@ describe('administrator preview of the student pages', () => {
     cleanup();
 
     const adminElsewhere = renderAt(`/admin/courses/${COURSE}`, 'admin');
-    await expectLocation(adminElsewhere, `/admin/courses/${COURSE}`);
+    await expectLocation(adminElsewhere, `/professor/course/${COURSE}`);
     expect(adminElsewhere.queryByText(BANNER)).toBeNull();
   });
 
@@ -559,7 +513,7 @@ describe('the menu', () => {
 
 describe('the admin pages', () => {
   it('stay closed to a professor', async () => {
-    for (const path of ['/admin', '/admin/people', `/admin/courses/${COURSE}`]) {
+    for (const path of ['/admin', '/admin/people', '/admin/audit']) {
       const denied = renderAt(path, 'professor');
       await expectLocation(denied, '/forbidden');
       cleanup();
@@ -642,9 +596,9 @@ describe('legacy URL redirects', () => {
     { from: '/compare', to: `/student/course/${COURSE}/compare` },
     { from: '/review', to: `/professor/course/${COURSE}/examples`, who: 'professor' },
     { from: '/dataset', to: `/professor/course/${COURSE}/examples`, who: 'admin' },
-    { from: '/home', to: `/student/course/${COURSE}`, who: 'student' },
+    { from: '/home', to: `/student/course/${COURSE}/compare`, who: 'student' },
     { from: '/home', to: `/professor/course/${COURSE}`, who: 'professor' },
-    { from: `/course/${COURSE}`, to: `/student/course/${COURSE}`, who: 'student' },
+    { from: `/course/${COURSE}`, to: `/student/course/${COURSE}/compare`, who: 'student' },
   ];
 
   for (const { from, to, who } of cases) {

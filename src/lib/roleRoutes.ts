@@ -20,7 +20,6 @@ export const PROFESSOR_COURSE_SEGMENTS = [
   'results',
   'invite',
   'ask',
-  'prepare',
 ] as const;
 
 export type StudentCourseSegment = (typeof STUDENT_COURSE_SEGMENTS)[number];
@@ -79,15 +78,6 @@ export function professorCoursePath(
   return withSearch(`/professor/course/${courseId}/${segment}`, search);
 }
 
-export function adminCoursePath(courseId: string): string {
-  return `/admin/courses/${courseId}`;
-}
-
-/** Classroom preparation, mounted in the admin tree for any course. */
-export function adminCoursePreparePath(courseId: string): string {
-  return `/admin/courses/${courseId}/prepare`;
-}
-
 /**
  * Which role area a pathname belongs to, or `null` for role-neutral routes.
  *
@@ -111,7 +101,6 @@ export function getRoleAreaFromPathname(pathname: string): Role | null {
 const COURSE_PATH_PATTERNS = [
   /^\/student\/course\/([^/]+)/,
   /^\/professor\/course\/([^/]+)/,
-  /^\/admin\/courses\/([^/]+)/,
 ];
 
 /** Resolve a courseId from any role-scoped course URL. */

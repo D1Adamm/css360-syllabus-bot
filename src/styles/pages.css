@@ -1,0 +1,454 @@
+/*
+ * Pieces the course pages share: a heading with a button beside it, rows that
+ * open a page, cards, and lists of boxes to tick.
+ */
+
+.page-narrow {
+  max-width: 54rem;
+}
+
+.page-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+}
+
+.page-top > h1 {
+  flex: 1 1 24rem;
+}
+
+.page-action {
+  margin: var(--space-6) 0 0;
+}
+
+.page-foot {
+  margin: var(--space-6) 0 0;
+  color: var(--c-muted);
+}
+
+.problem {
+  margin: var(--space-4) 0 0;
+  color: var(--c-alert);
+  font-weight: var(--weight-semibold);
+}
+
+.problem:empty {
+  display: none;
+}
+
+.good {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  font-weight: var(--weight-semibold);
+}
+
+/* ============================ Rows that open a page ============================ */
+
+.rows {
+  margin: var(--space-8) 0 0;
+  padding: 0;
+  overflow: hidden;
+  border: var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background-color: var(--c-surface);
+  box-shadow: var(--elev-1);
+  list-style: none;
+}
+
+.rows li + li {
+  border-top: var(--border-hairline);
+}
+
+.rows a {
+  display: flex;
+  align-items: center;
+  gap: 1.125rem;
+  min-height: 5rem;
+  padding: 0.875rem 1.25rem;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--dur-fast);
+}
+
+.rows a:hover {
+  background-color: var(--c-soft);
+}
+
+.rows a:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--radius-lg);
+}
+
+.rows a > svg {
+  flex: none;
+  transition: transform var(--dur-base) var(--ease-standard);
+}
+
+.rows a:hover > svg {
+  transform: translateX(4px);
+}
+
+.rows__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 14px;
+  background-color: var(--c-soft);
+  transition: background-color var(--dur-fast);
+}
+
+.rows a:hover .rows__mark {
+  background-color: var(--c-surface);
+}
+
+.rows__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rows__text > * {
+  display: block;
+}
+
+.rows__text b {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.rows__text span {
+  color: var(--c-muted);
+}
+
+.rows__end {
+  flex: none;
+  max-width: 45%;
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--c-highlight);
+  color: var(--c-on-highlight);
+  font-size: 0.9375rem;
+}
+
+/* ============================ Cards ============================ */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+  align-items: start;
+  gap: var(--space-5);
+  margin-top: var(--space-8);
+}
+
+.card {
+  min-width: 0;
+  padding: 1.625rem 1.75rem;
+  border: var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background-color: var(--c-surface);
+  box-shadow: var(--elev-1);
+}
+
+.card h2 {
+  margin: 0;
+  font-size: var(--text-2xl);
+  line-height: var(--leading-tight);
+}
+
+.card__lead {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-lg);
+}
+
+.card__note {
+  margin: var(--space-3) 0 0;
+  color: var(--c-muted);
+}
+
+.card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  margin-top: var(--space-5);
+}
+
+.card__actions:empty {
+  display: none;
+}
+
+.card .more {
+  margin-top: var(--space-3);
+}
+
+.card .more .card__actions {
+  margin-top: var(--space-3);
+}
+
+.plain-text {
+  max-height: 26rem;
+  margin: 0;
+  padding: var(--space-4);
+  overflow: auto;
+  border-radius: var(--radius-md);
+  background-color: var(--c-soft);
+  color: var(--c-text);
+  font: inherit;
+  white-space: pre-wrap;
+}
+
+/* ============================ Class ============================ */
+
+.checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr));
+  gap: 0.25rem var(--space-8);
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checks li {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+}
+
+.checks svg {
+  flex: none;
+}
+
+.checks li[data-state='todo'] {
+  font-weight: var(--weight-semibold);
+}
+
+.checks li[data-state='todo'] svg {
+  color: var(--c-alert);
+}
+
+.checks li[data-state='wait'],
+.checks li[data-state='unknown'] {
+  color: var(--c-muted);
+}
+
+.checks a {
+  flex: none;
+  color: inherit;
+  font-weight: var(--weight-semibold);
+}
+
+.live {
+  display: inline-block;
+  margin: var(--space-5) 0 0;
+  padding: 0.5rem 1.125rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--c-highlight);
+  color: var(--c-on-highlight);
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+.board {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-4) 0 0;
+  padding: 1.25rem 1.5rem;
+  border-radius: var(--radius-md);
+  background-color: var(--c-soft);
+}
+
+.board dt {
+  color: var(--c-muted);
+}
+
+.board dd {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.board .board__code {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 6vw, 3.25rem);
+  font-weight: var(--weight-bold);
+  line-height: 1.1;
+}
+
+.meter-line {
+  margin-top: var(--space-4);
+  color: var(--c-muted);
+}
+
+.meter-line progress {
+  display: block;
+  width: 100%;
+  height: 0.625rem;
+  margin-bottom: var(--space-2);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background-color: var(--c-soft);
+  appearance: none;
+}
+
+.meter-line progress::-webkit-progress-bar {
+  background-color: var(--c-soft);
+}
+
+.meter-line progress::-webkit-progress-value {
+  border-radius: var(--radius-pill);
+  background-color: var(--c-action);
+  transition: width var(--dur-base) var(--ease-standard);
+}
+
+.meter-line progress::-moz-progress-bar {
+  border-radius: var(--radius-pill);
+  background-color: var(--c-action);
+}
+
+/* ============================ Boxes to tick ============================ */
+
+.search--full {
+  width: 100%;
+}
+
+.ticks {
+  max-height: 26rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border-top: var(--border-hairline);
+  list-style: none;
+}
+
+.ticks li + li {
+  border-top: var(--border-hairline);
+}
+
+.tick {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.625rem 0.25rem;
+  color: var(--c-text);
+  font-size: var(--text-base);
+  cursor: pointer;
+}
+
+.tick input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0.125rem 0 0;
+  accent-color: var(--c-action);
+}
+
+.tick small {
+  display: block;
+  color: var(--c-muted);
+  font-size: 0.875rem;
+}
+
+.tick--plain {
+  display: inline-flex;
+  margin-top: var(--space-4);
+}
+
+/* ============================ People and forms ============================ */
+
+.people {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.people li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0.5rem 0;
+}
+
+.people li + li {
+  border-top: var(--border-hairline);
+}
+
+.people span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.people small {
+  display: block;
+  color: var(--c-muted);
+  font-size: 0.9375rem;
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  margin-top: var(--space-3);
+}
+
+.inline-form > select {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.form {
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-6);
+}
+
+.form__pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: var(--space-5);
+}
+
+.form .card__actions,
+.form .problem {
+  margin-top: 0;
+}
+
+@media (max-width: 48rem) {
+  .cards,
+  .rows {
+    margin-top: var(--space-6);
+  }
+
+  .card {
+    padding: 1.25rem;
+  }
+
+  .rows a {
+    gap: 0.875rem;
+    padding: 0.875rem 1rem;
+  }
+
+  /* What a row waits for takes its own line under the text. */
+  .rows a:has(.rows__end) {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+
+  .rows a:has(.rows__end) .rows__text {
+    flex-basis: calc(100% - 3rem);
+  }
+
+  .rows__end {
+    order: 1;
+    max-width: 100%;
+  }
+}

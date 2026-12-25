@@ -191,6 +191,41 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(fr.readiness_check_interval(), 0.0)
 
 
+class CourseModelAnsweringTests(unittest.TestCase):
+    """What a course's own staff are told: a version, and whether it answers."""
+
+    def ask(self, courses: list[dict[str, Any]], probe: AsyncMock) -> dict[str, Any]:
+        return asyncio.run(
+            fr.course_model_answering(D, probe=probe, read_courses=lambda: courses)
+        )
+
+    def test_a_served_version_answers(self) -> None:
+        got = self.ask(
+            [course(E, version("v9", deployment="online")), course(D, version("v1", deployment="online"))],
+            AsyncMock(return_value=health(**{D: ["v1"]})),
+        )
+        self.assertEqual(got, {"courseId": D, "version": "v1", "answering": True})
+
+    def test_a_version_the_service_does_not_list_does_not(self) -> None:
+        got = self.ask(
+            [course(D, version("v2", deployment="online"))],
+            AsyncMock(return_value=health(**{D: ["v1"], E: ["v2"]})),
+        )
+        self.assertEqual(got, {"courseId": D, "version": "v2", "answering": False})
+
+    def test_an_outage_says_nothing_about_the_service(self) -> None:
+        got = self.ask(
+            [course(D, version("v1", deployment="online"))],
+            AsyncMock(side_effect=HTTPException(status_code=503, detail="http://10.0.0.1:9000 refused")),
+        )
+        self.assertEqual(got, {"courseId": D, "version": "v1", "answering": False})
+
+    def test_a_course_without_a_model_is_not_asked_about(self) -> None:
+        probe = AsyncMock()
+        self.assertEqual(self.ask([], probe), {"courseId": D, "version": None, "answering": None})
+        probe.assert_not_awaited()
+
+
 class RegistryReadTests(unittest.TestCase):
     def test_versions_are_grouped_by_course_newest_first(self) -> None:
         rows = [

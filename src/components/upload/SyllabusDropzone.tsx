@@ -6,7 +6,6 @@ export interface SyllabusDropzoneProps {
   onSelect: (file: File | null) => void;
   disabled?: boolean;
   error?: string;
-  errorId?: string;
 }
 
 function formatSize(bytes: number): string {
@@ -34,9 +33,9 @@ export function SyllabusDropzone({
   onSelect,
   disabled = false,
   error,
-  errorId,
 }: SyllabusDropzoneProps) {
   const inputId = useId();
+  const errorId = `${inputId}-error`;
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -55,7 +54,7 @@ export function SyllabusDropzone({
   return (
     <div className="dropzone-field">
       <label className="ui-field__label" htmlFor={inputId}>
-        Syllabus file <span className="ui-field__requirement">(required)</span>
+        Syllabus file
       </label>
 
       <div
@@ -111,9 +110,9 @@ export function SyllabusDropzone({
         ) : (
           <div className="dropzone__prompt">
             <Icon name="upload" size={22} />
-            <p className="dropzone__title">Drop your syllabus here, or browse</p>
+            <p className="dropzone__title">Drop the syllabus here, or choose a file</p>
             <p className="dropzone__hint" id={`${inputId}-hint`}>
-              PDF or plain text
+              PDF or text, up to 10 MB
             </p>
           </div>
         )}

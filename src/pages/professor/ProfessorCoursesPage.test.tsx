@@ -12,6 +12,9 @@ vi.mock('../../lib/coursesDb', () => ({
   subscribeToCourses: subscribeToCoursesMock,
 }));
 
+const listCourseSeeds = vi.hoisted(() => vi.fn());
+vi.mock('../../lib/api', () => ({ listCourseSeeds }));
+
 import { SessionProvider, type Session } from '../../context/SessionContext';
 import { mineOnlyStorageKey, ProfessorCoursesPage } from './ProfessorCoursesPage';
 
@@ -62,6 +65,7 @@ function sampleCourse(
 describe('ProfessorCoursesPage', () => {
   beforeEach(() => {
     subscribeToCoursesMock.mockReset();
+    listCourseSeeds.mockResolvedValue({ seeds: [] });
   });
 
   afterEach(() => {
@@ -102,13 +106,34 @@ describe('ProfessorCoursesPage', () => {
       '/professor/course/css-430-summer-2026-ibce',
     );
 
-    expect(screen.getByText('Management Principles')).toBeInTheDocument();
-    expect(screen.getByText('Operating Systems')).toBeInTheDocument();
-    expect(screen.getAllByText('Syllabus ready').length).toBe(2);
+    expect(screen.getByText('Management Principles, Summer 2026')).toBeInTheDocument();
+    expect(screen.getByText('Operating Systems, Summer 2026')).toBeInTheDocument();
 
     const rows = screen.getAllByRole('listitem');
     expect(within(rows[0] as HTMLElement).getByRole('link', { name: /^CSS 350/ })).toBeInTheDocument();
     expect(within(rows[1] as HTMLElement).getByRole('link', { name: /^CSS 430/ })).toBeInTheDocument();
+  });
+
+  it('says what each course waits for, and nothing about one that waits for nothing', async () => {
+    listCourseSeeds.mockImplementation(async (id: string) => ({
+      seeds:
+        id === 'css-1-a-2026-aaaa'
+          ? [{ reviewStatus: 'generated' }, { reviewStatus: 'edited' }, { reviewStatus: 'approved' }]
+          : [{ reviewStatus: 'approved' }],
+    }));
+    subscribeToCoursesMock.mockImplementation((onData: (courses: CourseListItem[]) => void) => {
+      onData([
+        sampleCourse('css-1-a-2026-aaaa', { name: 'CSS 1' }),
+        sampleCourse('css-2-a-2026-aaaa', { name: 'CSS 2' }),
+        sampleCourse('css-3-a-2026-aaaa', { name: 'CSS 3', syllabusStatus: 'index_failed' }),
+      ]);
+      return () => undefined;
+    });
+    renderCoursePicker();
+    const row = (name: RegExp) => screen.getByRole('link', { name });
+    await vi.waitFor(() => expect(row(/^CSS 1/)).toHaveTextContent('2 to check'));
+    expect(row(/^CSS 2/)).not.toHaveTextContent('to check');
+    expect(row(/^CSS 3/)).toHaveTextContent('The syllabus could not be read');
   });
 
   it('does not expose course ids or chunk counts to professors', async () => {
@@ -137,7 +162,7 @@ describe('ProfessorCoursesPage', () => {
 
     renderCoursePicker();
 
-    expect(await screen.findByText('No courses yet')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Create your first course' })).toBeInTheDocument();
   });
 
   it('reports a load failure without naming the database', async () => {
@@ -151,7 +176,7 @@ describe('ProfessorCoursesPage', () => {
     renderCoursePicker();
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Courses unavailable');
+    expect(alert).toHaveTextContent('Your courses could not be loaded');
     expect(alert).not.toHaveTextContent(/postgres/i);
   });
 
@@ -186,7 +211,7 @@ describe('ProfessorCoursesPage', () => {
       participants: [{ courseId: 'css-350-spring-2026-abcd' }],
     });
 
-    const list = await screen.findByRole('list', { name: 'Your courses' });
+    const list = await screen.findByRole('list', { name: 'Courses' });
     expect(within(list).getAllByRole('link')).toHaveLength(1);
     expect(within(list).getByText('CSS 430')).toBeInTheDocument();
     expect(within(list).queryByText('CSS 350')).not.toBeInTheDocument();
@@ -203,7 +228,7 @@ describe('ProfessorCoursesPage', () => {
       participants: [],
     });
 
-    const list = await screen.findByRole('list', { name: 'Your courses' });
+    const list = await screen.findByRole('list', { name: 'Courses' });
     expect(within(list).getByText('CSS 430')).toBeInTheDocument();
   });
 
@@ -229,7 +254,7 @@ describe('ProfessorCoursesPage', () => {
     });
 
     function names(): string[] {
-      const list = screen.getByRole('list', { name: 'Your courses' });
+      const list = screen.getByRole('list', { name: 'Courses' });
       return within(list).getAllByRole('link').map((link) => link.textContent ?? '');
     }
 
@@ -252,8 +277,8 @@ describe('ProfessorCoursesPage', () => {
     it('says so when nothing is assigned, rather than looking like there are no courses', async () => {
       renderCoursePicker(ADMIN_SESSION);
       fireEvent.click(await screen.findByRole('checkbox', { name: 'My courses only' }));
-      expect(await screen.findByText('No courses are assigned to you')).toBeInTheDocument();
-      expect(screen.queryByText('No courses yet')).not.toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'You teach no course yet' })).toBeInTheDocument();
+      expect(screen.queryByText('Create your first course')).not.toBeInTheDocument();
     });
 
     it('remembers the choice for this signed-in user only', async () => {

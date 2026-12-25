@@ -157,7 +157,7 @@
 
 .dropzone {
   position: relative;
-  border: 1px dashed var(--c-line);
+  border: 1.5px dashed var(--c-field);
   border-radius: var(--radius-lg);
   background-color: var(--c-surface);
   padding: var(--space-8) var(--space-5);

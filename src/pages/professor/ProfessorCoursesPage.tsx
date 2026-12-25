@@ -1,49 +1,14 @@
-import { useEffect, useId, useState } from 'react';
-import { CourseExampleSummary } from '../../components/course/CourseExampleSummary';
-import { CourseRow } from '../../components/course/CourseRow';
-import { ErrorState } from '../../components/ui/ErrorState';
-import { EmptyState } from '../../components/ui/EmptyState';
+import { useEffect, useState } from 'react';
+import { CourseList } from '../../components/course/CourseList';
 import { LinkButton } from '../../components/ui/Button';
-import { PageHeader } from '../../components/ui/PageHeader';
-import { StatusPill } from '../../components/ui/StatusPill';
+import { ErrorState } from '../../components/ui/ErrorState';
 import { useSession } from '../../context/SessionContext';
 import { canStaffCourse, isAdmin, isParticipantOf } from '../../context/session';
+import { useCourseExampleCounts } from '../../hooks/useCourseExampleCounts';
 import { useCourses } from '../../hooks/useCourses';
-import { toUserMessage } from '../../lib/errorMessages';
+import type { CourseListItem } from '../../lib/coursesDb';
+import { syllabusLine } from '../../lib/courseHome';
 import { professorCourseHomePath } from '../../lib/roleRoutes';
-import type { SyllabusStatus } from '../../types';
-
-/**
- * Professor course list.
- *
- * Deliberately omits course ids and chunk counts — those are index internals,
- * and a professor has no decision to make with them. They remain visible in
- * the admin course list.
- */
-
-interface SyllabusPresentation {
-  label: string;
-  tone: 'neutral' | 'success' | 'warning' | 'danger' | 'progress';
-}
-
-function syllabusPresentation(status: SyllabusStatus): SyllabusPresentation {
-  switch (status) {
-    case 'indexed':
-    case 'ready':
-      return { label: 'Syllabus ready', tone: 'success' };
-    case 'processing':
-      return { label: 'Preparing syllabus', tone: 'progress' };
-    case 'uploaded':
-    case 'extracted':
-      return { label: 'Preparing syllabus', tone: 'progress' };
-    case 'upload_failed':
-    case 'index_failed':
-    case 'error':
-      return { label: 'Needs attention', tone: 'danger' };
-    default:
-      return { label: 'No syllabus yet', tone: 'neutral' };
-  }
-}
 
 /**
  * "My courses only", remembered per signed-in administrator in this browser.
@@ -79,14 +44,27 @@ function writeMineOnly(userId: string, value: boolean): void {
   }
 }
 
+/** What the course waits for, if anything. Says nothing when that is not known. */
+function Waiting({ courseId, metadata }: CourseListItem) {
+  const state = useCourseExampleCounts(courseId);
+  if (!['indexed', 'ready'].includes(metadata.syllabusStatus)) {
+    return <span className="rows__end">{syllabusLine(metadata.syllabusStatus, null)}</span>;
+  }
+  const waiting = state.status === 'ready' ? state.counts.pending + state.counts.edited : 0;
+  return waiting > 0 ? (
+    <span className="rows__end">
+      <b>{waiting}</b> to check
+    </span>
+  ) : null;
+}
+
+/** The courses somebody teaches, or for an admin every course. */
 export function ProfessorCoursesPage() {
   const { state, retry } = useCourses();
   const { session } = useSession();
-  const checkboxId = useId();
   const userId = session.user?.userId;
-  // Administrators reach every course; the list can be narrowed to the courses
-  // they are explicitly assigned to teach. A filter on what is shown, never on
-  // what they may open. Professors only ever receive their own courses.
+  // Admins reach every course; the list can be narrowed to the ones they
+  // teach. A filter on what is shown, never on what they may open.
   const admin = isAdmin(session);
   const [mineOnly, setMineOnly] = useState(() => readMineOnly(userId));
   useEffect(() => {
@@ -106,30 +84,31 @@ export function ProfessorCoursesPage() {
             (!narrowed || assigned.has(courseId)),
         )
       : [];
+  const none = state.status === 'ready' && courses.length === 0;
 
   return (
-    <div className="ui-stack ui-stack--loose">
-      <PageHeader
-        title="Courses"
-        description={
-          admin && !narrowed
-            ? 'Every course in Syllabus Model Lab. You can open all of them as an administrator.'
-            : 'Your courses in Syllabus Model Lab.'
-        }
-        actions={
-          <LinkButton to="/professor/courses/new" variant="primary" iconLeft="add">
-            Create course
-          </LinkButton>
-        }
-      />
+    <div className="page-narrow">
+      <div className="page-top">
+        <h1 className="ui-page-header__title">
+          {none ? (narrowed ? 'You teach no course yet' : 'Create your first course') : 'Which course?'}
+        </h1>
+        <LinkButton to="/professor/courses/new" variant={none && !narrowed ? 'primary' : 'secondary'} iconLeft="add">
+          Create course
+        </LinkButton>
+      </div>
+      {none && (
+        <p className="lead">
+          {narrowed
+            ? 'Untick “My courses only” to see all of them, or add yourself to a course on its Settings page.'
+            : 'All it needs is a name and the syllabus.'}
+        </p>
+      )}
 
       {admin && (
-        <div className="ui-checkbox-row">
+        <label className="tick tick--plain">
           <input
-            id={checkboxId}
             type="checkbox"
             checked={mineOnly}
-            aria-describedby={`${checkboxId}-hint`}
             onChange={(event) => {
               setMineOnly(event.target.checked);
               if (userId) {
@@ -137,73 +116,24 @@ export function ProfessorCoursesPage() {
               }
             }}
           />
-          <label htmlFor={checkboxId}>My courses only</label>
-          <span id={`${checkboxId}-hint`} className="ui-text-xs ui-text-muted">
-            Courses you are assigned to teach. Your administrator access is unchanged.
-          </span>
-        </div>
+          <span>My courses only</span>
+        </label>
       )}
 
       {state.status === 'loading' && (
-        <p className="ui-text-muted" role="status" aria-live="polite">
+        <p className="lead" role="status">
           Loading your courses…
         </p>
       )}
-
       {state.status === 'error' && (
         <ErrorState
-          title="Courses unavailable"
-          message={
-            toUserMessage(new Error(state.message), {
-              audience: 'professor',
-              context: 'course-list',
-            }).message
-          }
+          title="Your courses could not be loaded"
+          message="Nothing in them has changed. Try again in a moment."
           onRetry={retry}
         />
       )}
-
-      {state.status === 'ready' && courses.length === 0 && narrowed && (
-        <EmptyState
-          illustration="empty-course"
-          title="No courses are assigned to you"
-          description="You are not assigned as an instructor on any course. Clear “My courses only” to see every course, or assign yourself to a course you teach under Admin → People."
-        />
-      )}
-
-      {state.status === 'ready' && courses.length === 0 && !narrowed && (
-        <EmptyState
-          illustration="empty-course"
-          size="full"
-          title="No courses yet"
-          description="Create your first course and upload its syllabus to get started."
-          action={
-            <LinkButton to="/professor/courses/new" variant="primary">
-              Create course
-            </LinkButton>
-          }
-        />
-      )}
-
-      {state.status === 'ready' && courses.length > 0 && (
-        <ul className="course-rows" aria-label="Your courses">
-          {courses.map(({ courseId, metadata }) => {
-            const syllabus = syllabusPresentation(metadata.syllabusStatus);
-            const instructor = metadata.instructorName.trim();
-
-            return (
-              <CourseRow
-                key={courseId}
-                to={professorCourseHomePath(courseId)}
-                name={metadata.name}
-                title={metadata.title}
-                meta={[metadata.term, instructor].filter(Boolean).join(' · ')}
-                detail={<CourseExampleSummary courseId={courseId} />}
-                status={<StatusPill tone={syllabus.tone}>{syllabus.label}</StatusPill>}
-              />
-            );
-          })}
-        </ul>
+      {courses.length > 0 && (
+        <CourseList courses={courses} to={professorCourseHomePath} end={(course) => <Waiting {...course} />} />
       )}
     </div>
   );

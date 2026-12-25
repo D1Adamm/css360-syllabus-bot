@@ -175,6 +175,42 @@ async def collect_readiness(
     )
 
 
+async def course_model_answering(
+    course_id: str,
+    *,
+    probe: HealthProbe = check_finetuned_service_health,
+    read_courses: Callable[[], list[dict[str, Any]]] = _read_registered_courses,
+) -> dict[str, Any]:
+    """One course's row of the readiness check, for the people who teach it.
+
+    `version` is the one the class is given, or None. `answering` says whether
+    the service can answer with it, and is None when the class has no version.
+    Nothing about other courses, the service or its address is included.
+    """
+    courses = [
+        course
+        for course in await run_in_threadpool(read_courses)
+        if str(course["courseId"]) == course_id
+    ]
+    if courses:
+        activated, _source = select_servable_version(
+            _registry_from_versions(list(courses[0].get("versions") or []))
+        )
+    else:
+        activated = None
+    if activated is None:
+        return {"courseId": course_id, "version": None, "answering": None}
+    try:
+        health = await probe()
+    except HTTPException:
+        return {"courseId": course_id, "version": activated, "answering": False}
+    answering = (
+        str(health.get("status", "")).lower() == "ok"
+        and activated in servable_versions(health, course_id)
+    )
+    return {"courseId": course_id, "version": activated, "answering": answering}
+
+
 def _problem_signature(readiness: Mapping[str, Any]) -> tuple[tuple[str, str], ...]:
     return tuple(
         sorted((str(item["courseId"]), str(item["problem"])) for item in readiness["problems"])

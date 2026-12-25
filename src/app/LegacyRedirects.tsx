@@ -4,7 +4,6 @@ import { useSession } from '../context/SessionContext';
 import { isAnonymous, roleForSession } from '../context/session';
 import { DEFAULT_COURSE_ID, isValidCourseId } from '../lib/courseId';
 import {
-  adminCoursePath,
   professorCourseHomePath,
   professorCoursePath,
   joinPath,
@@ -72,7 +71,6 @@ interface CourseRedirectProps {
   /** Where this segment lives for each role. */
   student?: StudentCourseSegment | 'home';
   professor?: ProfessorCourseSegment | 'home';
-  admin?: 'course';
 }
 
 /**
@@ -86,7 +84,6 @@ interface CourseRedirectProps {
 export function LegacyCourseRedirect({
   student,
   professor,
-  admin,
 }: CourseRedirectProps) {
   const { courseId } = useParams<{ courseId: string }>();
   const { search } = useLocation();
@@ -102,7 +99,7 @@ export function LegacyCourseRedirect({
     return <SessionPending />;
   }
 
-  const targets: Record<string, string | null> = {
+  const targets = {
     student: student
       ? student === 'home'
         ? studentCourseHomePath(courseId)
@@ -113,12 +110,12 @@ export function LegacyCourseRedirect({
         ? professorCourseHomePath(courseId)
         : professorCoursePath(courseId, professor, search)
       : null,
-    admin: admin ? adminCoursePath(courseId) : null,
   };
 
-  // Prefer the current role's destination, then any role this segment supports.
+  // The student page for a student, the course's own page for staff, or the
+  // one kind this old address ever had.
   const destination =
-    targets[role] ?? targets.student ?? targets.professor ?? targets.admin;
+    role === 'student' ? (targets.student ?? targets.professor) : (targets.professor ?? targets.student);
 
   return <Navigate to={destination ?? roleHomePath(role)} replace />;
 }
@@ -136,7 +133,7 @@ export function LegacyFlatRedirect(props: CourseRedirectProps) {
     return <SessionPending />;
   }
 
-  const targets: Record<string, string | null> = {
+  const targets = {
     student: props.student
       ? props.student === 'home'
         ? studentCourseHomePath(DEFAULT_COURSE_ID)
@@ -147,11 +144,12 @@ export function LegacyFlatRedirect(props: CourseRedirectProps) {
         ? professorCourseHomePath(DEFAULT_COURSE_ID)
         : professorCoursePath(DEFAULT_COURSE_ID, props.professor, search)
       : null,
-    admin: props.admin ? adminCoursePath(DEFAULT_COURSE_ID) : null,
   };
 
+  // The student page for a student, the course's own page for staff, or the
+  // one kind this old address ever had.
   const destination =
-    targets[role] ?? targets.student ?? targets.professor ?? targets.admin;
+    role === 'student' ? (targets.student ?? targets.professor) : (targets.professor ?? targets.student);
 
   return <Navigate to={destination ?? roleHomePath(role)} replace />;
 }

@@ -37,11 +37,11 @@ function open(path: string) {
         <Routes>
           <Route
             path="/course/:courseId/syllabus"
-            element={<LegacyCourseRedirect student="home" professor="syllabus" admin="course" />}
+            element={<LegacyCourseRedirect student="home" professor="syllabus" />}
           />
           <Route
             path="/syllabus"
-            element={<LegacyFlatRedirect student="home" professor="syllabus" admin="course" />}
+            element={<LegacyFlatRedirect student="home" professor="syllabus" />}
           />
           <Route path="*" element={null} />
         </Routes>
@@ -55,8 +55,8 @@ afterEach(cleanup);
 describe('old links opened in a new tab', () => {
   it.each([
     ['professor', `/professor/course/${COURSE}/syllabus`],
-    ['admin', `/admin/courses/${COURSE}`],
-  ] as const)('wait to know who is signed in before sending a %s anywhere', async (role, to) => {
+    ['admin', `/professor/course/${COURSE}/syllabus`],
+  ] as const)('wait to know who is signed in before sending the %s anywhere', async (role, to) => {
     let answer: (session: Session) => void = () => undefined;
     fetchSession.mockReturnValue(new Promise<Session>((resolve) => (answer = resolve)));
     open(`/course/${COURSE}/syllabus`);

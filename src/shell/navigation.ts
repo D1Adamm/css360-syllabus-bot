@@ -26,7 +26,7 @@ export function topNavItems(role: Role): NavItem[] {
   }
   return [
     { to: '/admin', label: 'To do', icon: 'todo', end: true },
-    { to: '/professor/courses', label: 'Courses', icon: 'reading', also: ['/admin/courses'] },
+    { to: '/professor/courses', label: 'Courses', icon: 'reading' },
     { to: '/admin/people', label: 'People', icon: 'person' },
     { to: '/admin/audit', label: 'Activity', icon: 'activity' },
   ];
@@ -56,7 +56,7 @@ export function courseNavItems(role: Role, courseId: string): NavItem[] {
       to: professorCoursePath(courseId, 'invite'),
       label: 'Class',
       icon: 'students',
-      also: [professorCoursePath(courseId, 'prepare'), professorCoursePath(courseId, 'ask')],
+      also: [professorCoursePath(courseId, 'ask')],
     },
     { to: professorCoursePath(courseId, 'results'), label: 'Results', icon: 'results' },
     { to: professorCoursePath(courseId, 'syllabus'), label: 'Settings', icon: 'settings' },

@@ -58,7 +58,11 @@ from app.error_classification import (
 )
 from app.finetuned_rag import generate_course_finetuned_rag_answer
 from app.dataset_pinning import pin_dataset_for_enqueue
-from app.finetuned_readiness import collect_readiness, start_readiness_monitor
+from app.finetuned_readiness import (
+    collect_readiness,
+    course_model_answering,
+    start_readiness_monitor,
+)
 from app.generation_mode import current_mode, describe as describe_generation_mode, on_mode_change
 from app.generation_queue import bind_request, get_generation_queue
 from app.grounded_rag import (
@@ -445,6 +449,14 @@ async def model_readiness(principal: Principal = Depends(require_admin)) -> dict
     and writes to the journal when it changes (`finetuned_readiness`).
     """
     return await collect_readiness()
+
+
+@app.get("/api/courses/{course_id}/model-check")
+async def course_model_check(
+    course_id: str, principal: Principal = Depends(require_course_staff)
+) -> dict[str, Any]:
+    """Can the class get Fine-Tuned answers right now? For the course's Class page."""
+    return await course_model_answering(course_id)
 
 
 @app.get("/api/admin/generation-mode")

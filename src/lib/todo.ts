@@ -140,9 +140,12 @@ export function courseTodos(course: CourseFacts, now = new Date()): Todo[] {
 
 const WORDS = ['Nothing', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 
+/** "Three", for the start of a heading. */
+export const countWord = (count: number): string => WORDS[count] ?? String(count);
+
 export function todoHeading(count: number): string {
   if (count === 0) {
     return 'Nothing needs you right now';
   }
-  return count === 1 ? 'One thing needs you' : `${WORDS[count] ?? count} things need you`;
+  return count === 1 ? 'One thing needs you' : `${countWord(count)} things need you`;
 }

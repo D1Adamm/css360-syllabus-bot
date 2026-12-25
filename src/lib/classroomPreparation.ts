@@ -1,5 +1,4 @@
 import { getJson, sendJson } from './httpClient';
-import type { StatusTone } from '../components/ui/StatusPill';
 
 /**
  * Classroom preparation for one course: which existing course questions staff
@@ -8,8 +7,8 @@ import type { StatusTone } from '../components/ui/StatusPill';
  * scopes every one to the course in the path and to course staff.
  *
  * The backend decides everything that matters here (what is ready, what may be
- * started, what to say about it). This module only names the shapes and turns
- * a status into the few words and the one button the pages show.
+ * started, what to say about it). This module names the shapes and picks which
+ * questions to offer.
  */
 
 export type ApproachKey = 'base' | 'rag' | 'fineTuned' | 'fineTunedRag';
@@ -148,116 +147,56 @@ export function stopPreparation(courseId: string): Promise<PreparationStatus> {
 // What the pages say about a status
 // --------------------------------------------------------------------------- //
 
-export interface PreparationPresentation {
-  label: string;
-  tone: StatusTone;
+/** How many questions are chosen for a course that has none chosen yet. */
+export const SUGGESTED_QUESTIONS = 50;
+
+/** Behaviour examples (off-topic and refusal questions) are not for class. */
+const forClass = (question: PreparationQuestion) =>
+  question.eligible && question.reviewStatus === 'approved' && question.source !== 'authored';
+
+/** The newest approved questions that are not chosen yet, up to what still fits. */
+export function suggestedQuestions({ questions }: PreparationStatus): PreparationQuestion[] {
+  const chosen = questions.filter((question) => question.selected).length;
+  // The server lists them newest first.
+  return questions
+    .filter((question) => !question.selected && forClass(question))
+    .slice(0, Math.max(0, SUGGESTED_QUESTIONS - chosen));
 }
 
-const PRESENTATION: Record<PreparationState, PreparationPresentation> = {
-  not_started: { label: 'Not started', tone: 'neutral' },
-  preparing: { label: 'Preparing', tone: 'progress' },
-  stopping: { label: 'Stopping', tone: 'progress' },
-  ready: { label: 'Ready', tone: 'success' },
-  partially_ready: { label: 'Partially ready', tone: 'info' },
-  stopped: { label: 'Stopped', tone: 'warning' },
-  failed: { label: 'Needs attention', tone: 'danger' },
-};
-
-export function preparationPresentation(state: PreparationState): PreparationPresentation {
-  return PRESENTATION[state] ?? PRESENTATION.not_started;
-}
-
-function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`;
-}
-
-/** The short line beside the pill on a course page: real counts, nothing inferred. */
-export function preparationSummary(status: PreparationStatus): string {
-  const { selectedQuestions, fullyPreparedQuestions, readyAnswers, expectedAnswers } = status.counts;
-  if (selectedQuestions === 0) {
-    return 'No questions selected yet';
-  }
-  if (status.running) {
-    return `${readyAnswers} of ${plural(expectedAnswers, 'answer')} ready`;
-  }
-  return `${fullyPreparedQuestions} of ${plural(selectedQuestions, 'question')} ready`;
-}
-
-export type PreparationAction =
-  /** Start, or carry on with what is missing: the same request. */
-  | { kind: 'start'; label: string }
-  | { kind: 'stop'; label: string }
-  /** A stop is in progress: shown disabled so the page never looks idle. */
-  | { kind: 'stopping'; label: string }
-  | null;
-
-/**
- * The one action that makes sense right now, or none.
- *
- * Start, resume and retry are one request ("prepare whatever is missing"), so
- * they are one button whose words depend on whether anything is prepared yet.
- * When nothing can be prepared there is no button at all.
- */
-export function primaryAction(status: PreparationStatus): PreparationAction {
-  if (status.running) {
-    return status.stopping
-      ? { kind: 'stopping', label: 'Stopping…' }
-      : { kind: 'stop', label: 'Stop preparation' };
-  }
-  if (!status.canStart) {
-    return null;
-  }
-  return {
-    kind: 'start',
-    label: status.counts.readyAnswers > 0 ? 'Prepare remaining answers' : 'Prepare answers',
-  };
-}
-
-/** What a per-question indicator says to a screen reader and on hover. */
-export const ANSWER_STATE_LABELS: Record<AnswerState, string> = {
-  ready: 'ready',
-  missing: 'not prepared yet',
-  outdated: 'out of date',
-  unavailable: 'cannot be prepared right now',
-  not_expected: 'not used by this course',
-};
-
-export const SOURCE_FILTERS: { value: string; label: string }[] = [
-  { value: 'all', label: 'All sources' },
-  { value: 'prototype', label: 'Staff-curated' },
-  { value: 'ai_generated', label: 'AI-generated' },
-  { value: 'user', label: 'Student contributions' },
-  { value: 'authored', label: 'Behaviour examples' },
-];
-
-/** Behaviour examples (off-topic and refusal questions) are hidden unless asked for. */
-export const BEHAVIOUR_SOURCE = 'authored';
-
-export interface QuestionFilter {
-  search: string;
-  source: string;
-  selectedOnly: boolean;
-}
-
-export function filterQuestions(
-  questions: PreparationQuestion[],
-  { search, source, selectedOnly }: QuestionFilter,
-): PreparationQuestion[] {
+/** The questions offered when choosing by hand. A chosen one always stays in the list. */
+export function choosableQuestions({ questions }: PreparationStatus, search = ''): PreparationQuestion[] {
   const needle = search.trim().toLowerCase();
-  return questions.filter((question) => {
-    if (selectedOnly && !question.selected) {
-      return false;
-    }
-    if (source === 'all') {
-      // A selected behaviour example stays visible so it can be deselected.
-      if (question.source === BEHAVIOUR_SOURCE && !question.selected) {
-        return false;
-      }
-    } else if (question.source !== source) {
-      return false;
-    }
-    return !needle || question.question.toLowerCase().includes(needle);
-  });
+  return questions.filter(
+    (question) =>
+      (question.selected || (question.eligible && question.source !== 'authored')) &&
+      question.question.toLowerCase().includes(needle),
+  );
+}
+
+/** Where one chosen question stands, in a few words. */
+export function answersLine(question: PreparationQuestion): string {
+  if (!question.eligible) {
+    return 'No longer approved, so it is skipped';
+  }
+  const states = Object.values(question.answers ?? {}).filter((state) => state !== 'not_expected');
+  const ready = states.filter((state) => state === 'ready').length;
+  if (states.length === 0 || ready === 0) {
+    return 'Not prepared yet';
+  }
+  return ready === states.length ? 'Ready' : `${ready} of ${states.length} answers ready`;
+}
+
+/** The mark on the version students get, for one course's staff. */
+export interface ModelCheck {
+  courseId: string;
+  /** The version the class was given, or null. */
+  version: string | null;
+  /** Whether it can answer now. Null when there is no version. */
+  answering: boolean | null;
+}
+
+export function fetchModelCheck(courseId: string): Promise<ModelCheck> {
+  return getJson<ModelCheck>(`/courses/${courseId}/model-check`, 'The course model could not be checked.', UNREACHABLE);
 }
 
 /**
