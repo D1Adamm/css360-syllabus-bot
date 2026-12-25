@@ -987,9 +987,15 @@ describe('ReviewExamplesPage list view', () => {
   });
 
   describe('keyboard workflow', () => {
+    /** Rows on screen and the key handler for them attached, which follows a moment later. */
+    async function listReady() {
+      await screen.findByText('Can I submit late?');
+      await act(async () => undefined);
+    }
+
     it('moves the highlight with the arrow keys and approves the highlighted row', async () => {
       renderPage();
-      await screen.findByText('Can I submit late?');
+      await listReady();
 
       fireEvent.keyDown(document, { key: 'ArrowDown' });
       expect(rowFor('Can I submit late?')).toHaveClass('review-row--focused');
@@ -1007,7 +1013,7 @@ describe('ReviewExamplesPage list view', () => {
 
     it('rejects the highlighted row with r and opens the editor with e', async () => {
       renderPage();
-      await screen.findByText('Can I submit late?');
+      await listReady();
 
       fireEvent.keyDown(document, { key: 'j' });
       fireEvent.keyDown(document, { key: 'e' });
@@ -1024,7 +1030,7 @@ describe('ReviewExamplesPage list view', () => {
 
     it('moves on after a decision, but one held or repeated key decides one example', async () => {
       renderPage();
-      await screen.findByText('Can I submit late?');
+      await listReady();
       fireEvent.keyDown(document, { key: 'j' });
 
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -1061,7 +1067,7 @@ describe('ReviewExamplesPage list view', () => {
       Element.prototype.scrollIntoView = scrollIntoView;
       try {
         renderPage();
-        await screen.findByText('Can I submit late?');
+        await listReady();
 
         fireEvent.focusIn(screen.getByRole('button', { name: 'Approve example 2' }));
         expect(rowFor('Where are office hours?')).toHaveClass('review-row--focused');
@@ -1077,7 +1083,7 @@ describe('ReviewExamplesPage list view', () => {
 
     it('does not fire shortcuts while typing in the inline editor', async () => {
       renderPage();
-      await screen.findByText('Can I submit late?');
+      await listReady();
 
       fireEvent.click(
         within(rowFor('Can I submit late?')).getByRole('button', {
@@ -1097,7 +1103,7 @@ describe('ReviewExamplesPage list view', () => {
 
     it('does not fire shortcuts while typing in the search box', async () => {
       renderPage();
-      await screen.findByText('Can I submit late?');
+      await listReady();
 
       const search = screen.getByLabelText('Search examples');
       fireEvent.keyDown(search, { key: 'a' });
