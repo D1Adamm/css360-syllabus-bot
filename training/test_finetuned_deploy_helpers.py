@@ -159,12 +159,6 @@ class StateDescriptionTests(unittest.TestCase):
     def test_an_unknown_code_is_shown_rather_than_hidden(self) -> None:
         self.assertEqual(helpers.describe_slurm_state("RQ"), "RQ")
 
-    def test_pending_states_are_recognised(self) -> None:
-        self.assertTrue(helpers.is_pending_slurm_state("PD"))
-        self.assertTrue(helpers.is_pending_slurm_state("CF"))
-        self.assertFalse(helpers.is_pending_slurm_state("R"))
-
-
 class PendingReasonTests(unittest.TestCase):
     def test_a_qos_wall_limit_says_the_job_will_never_start(self) -> None:
         """The reason that cost a serving session, explained rather than echoed."""
@@ -245,13 +239,6 @@ class ExcludeNodeTests(unittest.TestCase):
                 offenders.append(str(path))
 
         self.assertEqual(offenders, [])
-
-    def test_active_and_running_helpers(self) -> None:
-        self.assertTrue(helpers.is_active_slurm_state("PD"))
-        self.assertTrue(helpers.is_active_slurm_state("RUNNING"))
-        self.assertTrue(helpers.is_running_slurm_state("R"))
-        self.assertFalse(helpers.is_running_slurm_state("PD"))
-
 
 class HostnameValidationTests(unittest.TestCase):
     def test_accepts_simple_node(self) -> None:

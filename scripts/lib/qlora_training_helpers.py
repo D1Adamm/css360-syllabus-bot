@@ -571,17 +571,6 @@ def is_qlora_training_job_name(name: str) -> bool:
     return True
 
 
-def course_id_from_slurm_job_name(name: str) -> str | None:
-    """Extract course id from a course-scoped job name; None for legacy names."""
-    match = _QLORA_JOB_NAME_RE.fullmatch(name.strip())
-    if not match:
-        return None
-    try:
-        return validate_course_id(match.group(2))
-    except ValueError:
-        return None
-
-
 def log_prefix_for_slurm_job_name(name: str) -> str | None:
     """Return ``smoke`` or ``train`` log-file prefix for a recognized job name."""
     stripped = name.strip()

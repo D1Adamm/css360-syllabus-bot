@@ -660,22 +660,6 @@ class ParseTests(unittest.TestCase):
         self.assertFalse(queue_module.is_claimable(run, NOW))
 
 
-class SelectionTests(unittest.TestCase):
-    def test_oldest_claimable_run_wins(self) -> None:
-        runs = queue_module.parse_runs(
-            {
-                "run-new": make_run_record(enqueued_at="2026-08-12T17:30:00Z"),
-                "run-old": make_run_record(enqueued_at="2026-08-12T09:00:00Z"),
-                "run-done": make_run_record(
-                    state="succeeded", enqueued_at="2026-08-11T09:00:00Z"
-                ),
-            }
-        )
-        chosen = queue_module.select_next_run(runs, NOW)
-        assert chosen is not None
-        self.assertEqual(chosen.run_id, "run-old")
-
-
 class ClaimTests(unittest.TestCase):
     def setUp(self) -> None:
         self.fake = FakeQueueApi(runs={COURSE_A: {"run-1": make_run_record()}})

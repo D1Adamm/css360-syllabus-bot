@@ -600,14 +600,6 @@ def is_claimable(run: TrainingRun, now: datetime) -> bool:
     return False
 
 
-def select_next_run(runs: list[TrainingRun], now: datetime) -> Optional[TrainingRun]:
-    """Oldest claimable run first, so nothing waits behind newer work."""
-    claimable = [run for run in runs if is_claimable(run, now)]
-    if not claimable:
-        return None
-    return min(claimable, key=lambda run: run.enqueued_at)
-
-
 # --------------------------------------------------------------------------- #
 # Queue operations
 # --------------------------------------------------------------------------- #

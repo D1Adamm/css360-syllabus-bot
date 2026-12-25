@@ -105,17 +105,6 @@ def parse_squeue_job_line(line: str) -> dict[str, str] | None:
     }
 
 
-def is_active_slurm_state(state: str) -> bool:
-    """Return True for PENDING / RUNNING (and common abbreviations)."""
-    normalized = state.strip().upper()
-    return normalized in {"PD", "PENDING", "R", "RUNNING", "CF", "CONFIGURING"}
-
-
-def is_running_slurm_state(state: str) -> bool:
-    normalized = state.strip().upper()
-    return normalized in {"R", "RUNNING"}
-
-
 #: Slurm state codes an operator sees, in words.
 #:
 #: Both the abbreviation squeue prints with `%t` and the long form sacct prints,
@@ -162,11 +151,6 @@ def describe_slurm_state(state: str) -> str:
     # sacct writes "CANCELLED by 12345"; the first word is the state.
     head = raw.split()[0].upper()
     return SLURM_STATE_LABELS.get(head, raw)
-
-
-def is_pending_slurm_state(state: str) -> bool:
-    normalized = (state or "").strip().upper()
-    return normalized in {"PD", "PENDING", "CF", "CONFIGURING"}
 
 
 def describe_pending_reason(reason: str) -> str:
