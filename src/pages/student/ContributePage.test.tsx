@@ -14,6 +14,7 @@ import type { SeedExample } from '../../types';
 const addSeedMock = vi.fn();
 const deleteSeedMock = vi.fn();
 let seeds: SeedExample[] = [];
+let saveError: string | null = null;
 
 vi.mock('../../hooks/useSeedExamples', () => ({
   useSeedExamples: () => ({
@@ -21,7 +22,7 @@ vi.mock('../../hooks/useSeedExamples', () => ({
     loading: false,
     error: null,
     saving: false,
-    saveError: null,
+    saveError,
     addSeed: addSeedMock,
     deleteSeed: deleteSeedMock,
     deleteAllSeeds: vi.fn(),
@@ -51,6 +52,7 @@ function fillAndSubmit(question = QUESTION, answer = ANSWER) {
 beforeEach(() => {
   vi.clearAllMocks();
   seeds = [];
+  saveError = null;
   addSeedMock.mockResolvedValue(undefined);
 });
 
@@ -210,5 +212,66 @@ describe('ContributePage', () => {
 
     expect(screen.getByText('Older question with no section')).toBeInTheDocument();
     expect(screen.queryByText('Not specified')).not.toBeInTheDocument();
+  });
+
+  it('says a question was added beside the button that added it', async () => {
+    render(<ContributePage />);
+    fillAndSubmit();
+
+    const added = (await screen.findByText('Added — thanks')).closest('[role="status"]')!;
+    const topic = screen.getByLabelText(/Topic/);
+    const button = screen.getByRole('button', { name: /Add question/ });
+    expect(topic.compareDocumentPosition(added)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(added.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // Not the first field, which would scroll the message off a phone's screen.
+    expect(button).toHaveFocus();
+  });
+
+  it('keeps what was typed and explains when adding fails', async () => {
+    addSeedMock.mockImplementation(async () => {
+      saveError = 'boom';
+      throw new Error('boom');
+    });
+    const { rerender } = render(<ContributePage />);
+    fillAndSubmit();
+    await waitFor(() => expect(addSeedMock).toHaveBeenCalled());
+    // The real hook re-renders with its error; this one is a plain mock.
+    rerender(<ContributePage />);
+
+    expect(await screen.findByText('Not saved')).toBeInTheDocument();
+    expect(screen.queryByText('Added — thanks')).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Your question/)).toHaveValue(QUESTION);
+  });
+
+  it('shows a failed removal on that question, not on the form', async () => {
+    seeds = [
+      {
+        id: 'seed-mine',
+        instruction: QUESTION,
+        response: ANSWER,
+        category: 'General',
+        sourceSection: 'Grading',
+        difficulty: 'Medium',
+        directlyAnswered: true,
+        origin: 'user',
+        mine: true,
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+    ];
+    deleteSeedMock.mockImplementation(async () => {
+      saveError = 'boom';
+      throw new Error('boom');
+    });
+    render(<ContributePage />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }),
+    );
+
+    const list = screen.getByRole('list', { name: 'Questions you added' });
+    expect(await within(list).findByText('Not removed')).toBeInTheDocument();
+    expect(screen.queryByText('Not saved')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 });

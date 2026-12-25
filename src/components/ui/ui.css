@@ -177,6 +177,12 @@
 
 /* ============================ Callout ============================ */
 
+/* The shell header is sticky, so an outcome scrolled to must clear it. */
+.ui-form-outcome {
+  scroll-margin-top: calc(var(--shell-header-h) + var(--space-3));
+  scroll-margin-bottom: var(--space-3);
+}
+
 .ui-callout {
   display: flex;
   gap: var(--space-3);

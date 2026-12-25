@@ -149,6 +149,7 @@ class FakeConnection:
                 dict(row)
                 for key, row in sorted(self.runs.items())
                 if key[0] == course_id
+                and not ("NOT (state = ANY" in statement and row["state"] in params[1])
             ]
             rows.sort(key=lambda row: (str(row["enqueued_at"]), row["run_id"]))
             return (rows, len(rows))
@@ -635,6 +636,18 @@ class RetryRefusalTests(unittest.TestCase):
 
         self.assertEqual(caught.exception.status_code, 404)
         self.assertIn("Queue one instead", str(caught.exception))
+
+    def test_a_waiting_run_the_request_does_not_name_can_still_be_replaced(self) -> None:
+        # Queueing wrote the run, then the write to the request failed.
+        for pointer in (None, "run-20260101t000000z-000000"):
+            with self.subTest(pointer=pointer):
+                connection = _stale_store(state="queued", job_id=None, error="dataset_changed")
+                connection.requests[COURSE]["current_run_id"] = pointer
+                result = retry_training_run(connection, COURSE, now=NOW)
+                self.assertEqual(result["superseded"]["runId"], STALE_RUN_ID)
+                self.assertEqual(
+                    connection.requests[COURSE]["current_run_id"], result["run"]["runId"]
+                )
 
     def test_a_dangling_current_run_pointer_is_a_404(self) -> None:
         connection = FakeConnection()
@@ -1237,6 +1250,29 @@ class RetryPinsTheReplacementTests(unittest.TestCase):
         self.assertEqual(result["superseded"]["state"], "failed")
         self.assertEqual(result["run"]["state"], "queued")
         self.assertNotEqual(result["run"]["datasetSha256"], "0" * 64)
+
+    def test_a_replacement_for_re_prepared_data_records_that_datas_approved_count(self) -> None:
+        from app.dataset_artifacts import describe_dataset
+
+        connection = _stale_store(state="queued", job_id=None, attempt=0)
+        connection.runs[(COURSE, STALE_RUN_ID)]["dataset_sha256"] = "0" * 64
+        connection.requests[COURSE]["preparation"].update(
+            sourceApprovedExampleCount=52,
+            datasetSha256=describe_dataset(COURSE)["datasetSha256"],
+        )
+
+        created = retry_training_run(connection, COURSE, now=NOW)["run"]
+
+        self.assertEqual(created["approvedExampleCount"], 52)
+        self.assertEqual(created["trainExamples"], 3)
+
+    def test_a_preparation_of_other_files_does_not_lend_its_count(self) -> None:
+        connection = _stale_store()
+        connection.requests[COURSE]["preparation"].update(
+            sourceApprovedExampleCount=52, datasetSha256="1" * 64
+        )
+        created = retry_training_run(connection, COURSE, now=NOW)["run"]
+        self.assertEqual(created["approvedExampleCount"], 42)
 
     def test_a_queued_run_pinned_to_the_current_data_is_still_refused(self) -> None:
         from app.dataset_artifacts import describe_dataset

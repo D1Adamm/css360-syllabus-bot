@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/Button';
 import { Callout } from '../../components/ui/Callout';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { FormOutcome } from '../../components/ui/FormOutcome';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { SectionHeader } from '../../components/ui/SectionHeader';
 import { useAdminPreview } from '../../context/AdminPreviewContext';
@@ -37,6 +38,9 @@ export function ContributePage() {
   const [addedThisVisit, setAddedThisVisit] = useState<SeedExample[]>([]);
   const [justAdded, setJustAdded] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<SeedExample | null>(null);
+  // The question being removed, until it is gone. The hook reports one error
+  // for adding and removing; this says which of the two it belongs to.
+  const [removingId, setRemovingId] = useState<string | null>(null);
 
   // Only student-written examples appear here. AI-generated ones live in the
   // instructor's review queue.
@@ -76,6 +80,8 @@ export function ContributePage() {
   const handleSubmit = useCallback(
     async (example: SeedExample) => {
       clearSaveError();
+      setRemovingId(null);
+      setJustAdded(false);
       if (preview) {
         setJustAdded(true);
         return;
@@ -92,10 +98,37 @@ export function ContributePage() {
       return;
     }
     clearSaveError();
-    await deleteSeed(pendingDelete.id);
-    setAddedThisVisit((current) => current.filter((seed) => seed.id !== pendingDelete.id));
+    setRemovingId(pendingDelete.id);
     setPendingDelete(null);
+    try {
+      await deleteSeed(pendingDelete.id);
+    } catch {
+      // Shown on the question itself, through `saveError`.
+      return;
+    }
+    setRemovingId(null);
+    setAddedThisVisit((current) => current.filter((seed) => seed.id !== pendingDelete.id));
   }, [clearSaveError, deleteSeed, pendingDelete]);
+
+  const addOutcome =
+    saveError && !removingId ? (
+      <Callout tone="danger" title="Not saved">
+        {toUserMessage(new Error(saveError), {
+          audience: 'student',
+          context: 'example-save',
+        }).message}
+      </Callout>
+    ) : !justAdded ? null : preview ? (
+      <Callout tone="warning" title="Preview mode — contributions are not saved">
+        A student&apos;s question would go to the instructor for review here.
+        Nothing was submitted.
+      </Callout>
+    ) : (
+      <Callout tone="success" title="Added — thanks">
+        Your question was added. Your instructor may review or edit it before
+        it is used. Your name is not attached to it.
+      </Callout>
+    );
 
   return (
     <div className="ui-stack ui-stack--section">
@@ -113,33 +146,11 @@ export function ContributePage() {
         </Callout>
       )}
 
-      {saveError && (
-        <Callout tone="danger" title="Not saved">
-          {toUserMessage(new Error(saveError), {
-            audience: 'student',
-            context: 'example-save',
-          }).message}
-        </Callout>
-      )}
-
-      {justAdded &&
-        !saveError &&
-        (preview ? (
-          <Callout tone="warning" title="Preview mode — contributions are not saved">
-            A student&apos;s question would go to the instructor for review here.
-            Nothing was submitted.
-          </Callout>
-        ) : (
-          <Callout tone="success" title="Added — thanks">
-            Your question was added. Your instructor may review or edit it before
-            it is used. Your name is not attached to it.
-          </Callout>
-        ))}
-
       <ContributeForm
         existing={contributions}
         sections={sections}
         isSaving={saving}
+        status={addOutcome}
         onSubmit={handleSubmit}
       />
 
@@ -179,6 +190,13 @@ export function ContributePage() {
                     Remove
                   </Button>
                 </div>
+                {saveError && removingId === seed.id && (
+                  <FormOutcome busy={false}>
+                    <Callout tone="danger" title="Not removed">
+                      This question is still in the course. Try again in a moment.
+                    </Callout>
+                  </FormOutcome>
+                )}
               </li>
             ))}
           </ul>

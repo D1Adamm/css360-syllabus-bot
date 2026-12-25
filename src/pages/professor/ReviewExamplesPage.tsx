@@ -38,6 +38,30 @@ const FILTERS: { id: ReviewFilter; label: string }[] = [
 
 const ALL_CATEGORIES = 'All categories';
 
+/** How long after the list moves a press is taken to be a leftover one. */
+const SETTLE_MS = 1000;
+
+const DECISION_KEYS: Record<string, 'approved' | 'rejected' | undefined> = {
+  a: 'approved',
+  r: 'rejected',
+};
+
+const NOTHING_HELD: ReadonlySet<string> = new Set();
+
+interface DecidedExamples {
+  /** What was being looked at when these were decided. */
+  scope: string;
+  ids: ReadonlySet<string>;
+}
+
+function holdDecided(held: DecidedExamples, scope: string, seedId: string): DecidedExamples {
+  return { scope, ids: new Set(held.scope === scope ? held.ids : []).add(seedId) };
+}
+
+function withoutIds(ids: Set<string>, gone: string[]): Set<string> {
+  return new Set([...ids].filter((id) => !gone.includes(id)));
+}
+
 function matchesFilter(status: string, filter: ReviewFilter): boolean {
   if (filter === 'all') {
     return true;
@@ -141,9 +165,50 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
     { seedId: string; question: string; answer: string } | null
   >(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  /** True when the keyboard put the highlight where it is, so the row may scroll. */
+  const [focusedByKeyboard, setFocusedByKeyboard] = useState(false);
   const [confirmingBulkReject, setConfirmingBulkReject] = useState(false);
+  /*
+   * A decision in the list shows on its own row. Announcing it above the list as
+   * well pushed every row down by the height of the message, mid-review.
+   */
+  const [quietSuccess, setQuietSuccess] = useState(false);
+  /** The row whose last save failed. It says so itself; the page top may be far away. */
+  const [unsavedId, setUnsavedId] = useState<string | null>(null);
 
   const needle = search.trim().toLowerCase();
+
+  /*
+   * Decided examples keep their place.
+   *
+   * Taking a decided row out of the list slid the next one under the pointer
+   * with its Approve button in the same spot, so a double click approved an
+   * example nobody had read. A decided row now stays where it is, showing what
+   * was decided, until the professor clears it or looks at something else:
+   * `scope` names what is being looked at, and a decision only counts in its own.
+   */
+  const scope = JSON.stringify([courseId, view, filter, needle, category, hideReviewed]);
+  const [decided, setDecided] = useState<DecidedExamples>({ scope, ids: NOTHING_HELD });
+  if (decided.scope !== scope) {
+    // Forgotten on the way out, so coming back does not bring them back.
+    setDecided({ scope, ids: NOTHING_HELD });
+  }
+  const heldIds = decided.scope === scope ? decided.ids : NOTHING_HELD;
+  const clearDecided = useCallback(() => setDecided({ scope, ids: NOTHING_HELD }), [scope]);
+
+  /*
+   * Set for a moment after another example takes the decided one's place, which
+   * still happens in card view, after a bulk action and when an editor closes.
+   * A second press inside it was meant for the example that has gone.
+   */
+  const [settling, setSettling] = useState(false);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const settle = useCallback(() => {
+    clearTimeout(settleTimer.current);
+    setSettling(true);
+    settleTimer.current = setTimeout(() => setSettling(false), SETTLE_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
 
   const categories = useMemo(() => {
     const names = new Set<string>();
@@ -156,14 +221,19 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [examples]);
 
+  /** Whether the filters show this example without it being held in place. */
+  const belongsHere = useCallback(
+    (example: CourseSeedReviewRecord) => {
+      const status = resolveExampleStatus(example);
+      return matchesFilter(status, filter) && !(hideReviewed && isReviewed(status));
+    },
+    [filter, hideReviewed],
+  );
+
   const visible = useMemo(
     () =>
       examples.filter((example) => {
-        const status = resolveExampleStatus(example);
-        if (!matchesFilter(status, filter)) {
-          return false;
-        }
-        if (hideReviewed && isReviewed(status)) {
+        if (!belongsHere(example) && !heldIds.has(seedIdOf(example))) {
           return false;
         }
         if (
@@ -174,7 +244,7 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
         }
         return matchesSearch(example, needle);
       }),
-    [examples, filter, hideReviewed, category, needle],
+    [examples, belongsHere, heldIds, category, needle],
   );
 
   const duplicateIds = useMemo(() => findDuplicateExampleIds(examples), [examples]);
@@ -239,9 +309,52 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
       const example = visible[next];
       if (example) {
         setFocusedId(seedIdOf(example));
+        setFocusedByKeyboard(true);
       }
     },
     [focusedIndex, visible],
+  );
+
+  const focusRowFromPointer = useCallback((seedId: string) => {
+    setFocusedId(seedId);
+    setFocusedByKeyboard(false);
+  }, []);
+
+  /** Decide one example. Its tick goes too, so no bulk action picks it up again. */
+  const decide = useCallback(
+    async (seedId: string, reviewStatus: 'approved' | 'rejected'): Promise<boolean> => {
+      setQuietSuccess(view === 'list');
+      setUnsavedId(null);
+      if (view === 'list') {
+        setDecided((held) => holdDecided(held, scope, seedId));
+      } else {
+        settle();
+      }
+      const saved = await (reviewStatus === 'approved' ? approve(seedId) : reject(seedId));
+      if (saved) {
+        setSelectedIds((ids) => withoutIds(ids, [seedId]));
+      } else if (view === 'list') {
+        // The message makes the row taller, which moves the rows below.
+        settle();
+        setUnsavedId(seedId);
+      }
+      return saved;
+    },
+    [approve, reject, scope, settle, view],
+  );
+
+  /** From the keyboard the highlight moves on by itself, to the next undecided row. */
+  const decideFocused = useCallback(
+    async (seedId: string, reviewStatus: 'approved' | 'rejected') => {
+      const from = visible.findIndex((example) => seedIdOf(example) === seedId);
+      const next = visible.find((example, at) => at > from && belongsHere(example));
+      if ((await decide(seedId, reviewStatus)) && next) {
+        settle();
+        setFocusedId((current) => (current === seedId ? seedIdOf(next) : current));
+        setFocusedByKeyboard(true);
+      }
+    },
+    [decide, belongsHere, settle, visible],
   );
 
   const startEdit = useCallback(
@@ -283,6 +396,9 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
         return;
       }
 
+      // A held-down key is one decision, not one for every example it reaches.
+      const decision = event.repeat || settling ? null : DECISION_KEYS[event.key];
+
       if (view === 'card') {
         if (busy || !current) {
           return;
@@ -291,10 +407,8 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
           goPrevious();
         } else if (event.key === 'ArrowRight' || event.key === 'j') {
           goNext();
-        } else if (event.key === 'a') {
-          void approve(seedIdOf(current));
-        } else if (event.key === 'r') {
-          void reject(seedIdOf(current));
+        } else if (decision) {
+          void decide(seedIdOf(current), decision);
         }
         return;
       }
@@ -314,10 +428,10 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
       if (!focused || busy) {
         return;
       }
-      if (event.key === 'a') {
-        void approve(seedIdOf(focused));
-      } else if (event.key === 'r') {
-        void reject(seedIdOf(focused));
+      if (decision) {
+        if (resolveExampleStatus(focused) !== decision) {
+          void decideFocused(seedIdOf(focused), decision);
+        }
       } else if (event.key === 'e') {
         startEdit(seedIdOf(focused));
       }
@@ -326,14 +440,15 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [
-    approve,
     busy,
     current,
+    decide,
+    decideFocused,
     focusedId,
     goNext,
     goPrevious,
     moveFocus,
-    reject,
+    settling,
     startEdit,
     view,
     visible,
@@ -341,42 +456,42 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
 
   const handleSaveEdit = useCallback(
     (seedId: string, draft: ReviewDraft) => {
+      setQuietSuccess(false);
+      settle();
       void saveEdit(seedId, draft);
     },
-    [saveEdit],
+    [saveEdit, settle],
   );
 
   const handleSaveAndApprove = useCallback(
     (seedId: string, draft: ReviewDraft) => {
+      setQuietSuccess(false);
+      settle();
       void saveEdit(seedId, draft, { approve: true });
     },
-    [saveEdit],
+    [saveEdit, settle],
   );
 
   /*
    * Inline save closes the editor only once the write has landed. Closing it
    * optimistically would show the new wording next to an unchanged database.
    */
-  const handleRowSaveEdit = useCallback(
-    (seedId: string, draft: ReviewDraft) => {
-      void saveEdit(seedId, draft).then((saved) => {
-        if (saved) {
-          setEdit((current) => (current?.seedId === seedId ? null : current));
-        }
-      });
+  const saveRowEdit = useCallback(
+    async (seedId: string, draft: ReviewDraft, options?: { approve: boolean }) => {
+      setQuietSuccess(false);
+      setUnsavedId(null);
+      setDecided((held) => holdDecided(held, scope, seedId));
+      const saved = await saveEdit(seedId, draft, options);
+      // The row changes height either way, which moves the rows below.
+      settle();
+      if (!saved) {
+        setUnsavedId(seedId);
+      } else {
+        setEdit((current) => (current?.seedId === seedId ? null : current));
+        setSelectedIds((ids) => withoutIds(ids, [seedId]));
+      }
     },
-    [saveEdit],
-  );
-
-  const handleRowSaveAndApprove = useCallback(
-    (seedId: string, draft: ReviewDraft) => {
-      void saveEdit(seedId, draft, { approve: true }).then((saved) => {
-        if (saved) {
-          setEdit((current) => (current?.seedId === seedId ? null : current));
-        }
-      });
-    },
-    [saveEdit],
+    [saveEdit, scope, settle],
   );
 
   const toggleExpanded = useCallback((seedId: string) => {
@@ -412,27 +527,41 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
   }, []);
 
   const selectAllVisible = useCallback(() => {
-    setSelectedIds(new Set(visible.map(seedIdOf).filter(Boolean)));
-  }, [visible]);
+    // Not the decided ones still on screen: "reject selected" would undo them.
+    setSelectedIds(new Set(visible.filter(belongsHere).map(seedIdOf).filter(Boolean)));
+  }, [belongsHere, visible]);
 
   const clearSelection = useCallback(() => {
     setSelectedIds(new Set());
   }, []);
 
   /*
-   * Bulk review keeps whatever failed selected, so a retry is one more click
-   * and the professor can see exactly which examples did not go through.
+   * A bulk action covers the ticked examples on screen, and nothing else. A tick
+   * hidden by a search or a filter is kept for when it is back on screen, and
+   * the bar says it is being left out.
    */
-  const runBulk = useCallback(
-    async (reviewStatus: 'approved' | 'rejected') => {
-      const ids = [...selectedIds];
-      const result = await reviewMany(ids, reviewStatus);
-      setSelectedIds(new Set(result.failed));
-    },
-    [reviewMany, selectedIds],
-  );
+  const selectedVisibleIds = visible.map(seedIdOf).filter((id) => selectedIds.has(id));
+  const selectedCount = selectedVisibleIds.length;
+  const hiddenSelectedCount = selectedIds.size - selectedCount;
 
-  const selectedCount = selectedIds.size;
+  /*
+   * Whatever failed stays selected, so a retry is one more click and the
+   * professor can see exactly which examples did not go through.
+   */
+  async function runBulk(reviewStatus: 'approved' | 'rejected') {
+    setQuietSuccess(false);
+    setUnsavedId(null);
+    const result = await reviewMany(selectedVisibleIds, reviewStatus);
+    settle();
+    setSelectedIds((ids) => withoutIds(ids, result.succeeded));
+  }
+
+  // Said on the row while that row is on screen, above the list otherwise.
+  const failureOnRow =
+    actionFailed &&
+    view === 'list' &&
+    unsavedId !== null &&
+    visible.some((example) => seedIdOf(example) === unsavedId);
 
   const viewToggle = (
     <div className="review-view-toggle" role="group" aria-label="View mode">
@@ -473,7 +602,10 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
           <Button
             variant="tertiary"
             iconLeft="status"
-            onClick={() => void reload()}
+            onClick={() => {
+              clearDecided();
+              void reload();
+            }}
             disabled={loading || busy}
           >
             Refresh
@@ -498,9 +630,15 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
         />
       ) : (
         <>
-          {actionMessage && (
-            <Callout tone={actionFailed ? 'danger' : 'success'}>{actionMessage}</Callout>
-          )}
+          {actionMessage &&
+            !failureOnRow &&
+            (quietSuccess && !actionFailed ? (
+              <p className="ui-visually-hidden" role="status">
+                {actionMessage}
+              </p>
+            ) : (
+              <Callout tone={actionFailed ? 'danger' : 'success'}>{actionMessage}</Callout>
+            ))}
 
           {/* Examples have started arriving and more are still coming. A professor
               looking at six examples has no other way to know that. When there are
@@ -693,8 +831,9 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
                       key={seedIdOf(current) || String(index)}
                       example={current}
                       busy={busyId === seedIdOf(current)}
-                      onApprove={(seedId) => void approve(seedId)}
-                      onReject={(seedId) => void reject(seedId)}
+                      locked={settling}
+                      onApprove={(seedId) => void decide(seedId, 'approved')}
+                      onReject={(seedId) => void decide(seedId, 'rejected')}
                       onSaveEdit={handleSaveEdit}
                       onSaveAndApprove={handleSaveAndApprove}
                     />
@@ -715,6 +854,15 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
                       Showing {visible.length} of {counts.total}
                     </p>
                     <div className="review-list-bar__controls">
+                      {/* Always there, so that a first decision moves nothing. */}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={clearDecided}
+                        disabled={!visible.some((example) => !belongsHere(example))}
+                      >
+                        Clear decided
+                      </Button>
                       <Button size="sm" variant="ghost" onClick={expandAll}>
                         Expand all
                       </Button>
@@ -731,6 +879,8 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
                     <div className="review-bulk-bar" role="region" aria-label="Bulk actions">
                       <p className="review-bulk-bar__count" aria-live="polite">
                         {selectedCount} selected
+                        {hiddenSelectedCount > 0 &&
+                          ` · ${hiddenSelectedCount} more ticked but not shown here, left alone`}
                       </p>
                       <div className="review-bulk-bar__actions">
                         <Button
@@ -739,6 +889,7 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
                           onClick={() => void runBulk('approved')}
                           loading={bulkBusy}
                           loadingLabel="Saving…"
+                          disabled={busyId !== null}
                         >
                           Approve selected
                         </Button>
@@ -746,7 +897,7 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
                           size="sm"
                           variant="tertiary"
                           onClick={() => setConfirmingBulkReject(true)}
-                          disabled={bulkBusy}
+                          disabled={busy}
                         >
                           Reject selected
                         </Button>
@@ -779,12 +930,16 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
                               : null
                           }
                           focused={focusedId === seedId}
+                          revealWhenFocused={focusedByKeyboard}
                           busy={busyId === seedId}
-                          disabled={bulkBusy || (busyId !== null && busyId !== seedId)}
+                          disabled={
+                            bulkBusy || settling || (busyId !== null && busyId !== seedId)
+                          }
                           duplicate={duplicateIds.has(seedId)}
+                          problem={failureOnRow && unsavedId === seedId ? actionMessage : null}
                           onToggleExpanded={toggleExpanded}
                           onToggleSelected={toggleSelected}
-                          onFocusRow={setFocusedId}
+                          onFocusRow={focusRowFromPointer}
                           onStartEdit={startEdit}
                           onDraftChange={(patch) =>
                             setEdit((current) =>
@@ -794,10 +949,12 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
                             )
                           }
                           onCancelEdit={() => setEdit(null)}
-                          onSaveEdit={handleRowSaveEdit}
-                          onSaveAndApprove={handleRowSaveAndApprove}
-                          onApprove={(id) => void approve(id)}
-                          onReject={(id) => void reject(id)}
+                          onSaveEdit={(id, draft) => void saveRowEdit(id, draft)}
+                          onSaveAndApprove={(id, draft) =>
+                            void saveRowEdit(id, draft, { approve: true })
+                          }
+                          onApprove={(id) => void decide(id, 'approved')}
+                          onReject={(id) => void decide(id, 'rejected')}
                         />
                       );
                     })}

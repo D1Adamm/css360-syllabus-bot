@@ -5,6 +5,7 @@ const enqueueTrainingRun = vi.fn();
 const fetchCourseTrainingRuns = vi.fn();
 const updateCourseModelRequest = vi.fn();
 const retryTrainingRun = vi.fn();
+const refreshTrainingData = vi.fn();
 
 vi.mock('./trainingRunDb', async () => {
   const actual = await vi.importActual<typeof import('./trainingRunDb')>(
@@ -31,6 +32,10 @@ vi.mock('./courseModelRequestDb', () => ({
   updateCourseModelRequest: (...args: unknown[]) => updateCourseModelRequest(...args),
 }));
 
+vi.mock('./prepareTrainingData', () => ({
+  refreshTrainingData: (...args: unknown[]) => refreshTrainingData(...args),
+}));
+
 import { DuplicateTrainingRunError } from './trainingRunDb';
 import { ApiError } from './api';
 import {
@@ -38,12 +43,13 @@ import {
   canQueueTraining,
   canRetryTraining,
   findRetryTargetRun,
-  findReusableDataset,
-  NoReusableDatasetError,
+  lastTrainedExampleCount,
+  prepareAndReplaceWaitingRun,
   queueNewVersionForRequest,
   queueTrainingForRequest,
   retryTrainingForRequest,
   TrainingNotPreparedError,
+  waitingRunIsOutOfDate,
 } from './queueTraining';
 
 const COURSE_490 = 'css-490-spring-2026-cgvl';
@@ -87,6 +93,20 @@ beforeEach(() => {
     run: QUEUED_RUN,
   });
   updateCourseModelRequest.mockResolvedValue(undefined);
+});
+
+/** What preparing again finds: more is approved than when v1 was trained. */
+const REFRESHED = {
+  preparedAt: '2026-12-25T12:00:00.000Z',
+  sourceApprovedExampleCount: 52,
+  datasetRef: `exports/${COURSE_490}`,
+  trainExamples: 46,
+  validationExamples: 6,
+  datasetSha256: 'c'.repeat(64),
+};
+
+beforeEach(() => {
+  refreshTrainingData.mockResolvedValue({ preparation: REFRESHED });
 });
 
 describe('canQueueTraining', () => {
@@ -209,6 +229,16 @@ describe('the queue write goes through FastAPI to PostgreSQL', () => {
       DuplicateTrainingRunError,
     );
     expect(updateCourseModelRequest).not.toHaveBeenCalled();
+  });
+
+  it('passes on what the backend said when the prepared data is the problem', async () => {
+    const { ApiError } = await import('./api');
+    const message = 'Prepare the training data again, then queue the run.';
+    enqueueTrainingRun.mockRejectedValue(new ApiError(message, 409, 'dataset_changed'));
+
+    const refused = queueTrainingForRequest(COURSE_490, PREPARED);
+    await expect(refused).rejects.toThrow(message);
+    await expect(refused).rejects.not.toBeInstanceOf(DuplicateTrainingRunError);
   });
 
   it('lets a real backend failure through rather than calling it a duplicate', async () => {
@@ -580,13 +610,11 @@ describe('canQueueNewVersion', () => {
     );
   });
 
-  it('is refused when there is no dataset to reuse', () => {
+  it('needs no earlier dataset, because the data is prepared again first', () => {
     const { preparation, ...withoutPreparation } = READY_REQUEST;
     void preparation;
 
-    expect(canQueueNewVersion(withoutPreparation as CourseModelRequest, [])).toBe(
-      false,
-    );
+    expect(canQueueNewVersion(withoutPreparation as CourseModelRequest, [])).toBe(true);
   });
 
   it('is refused when there is no request at all', () => {
@@ -594,58 +622,103 @@ describe('canQueueNewVersion', () => {
   });
 });
 
-describe('findReusableDataset', () => {
-  it('prefers the request preparation record', () => {
-    expect(findReusableDataset(READY_REQUEST, [SUCCEEDED_RUN])).toEqual({
-      datasetRef: `exports/${COURSE_490}`,
-      approvedExampleCount: 42,
-      trainExamples: 37,
-      validationExamples: 5,
-    });
-  });
-
-  it('falls back to the newest run that carried a dataset', () => {
-    // A course whose model was registered by hand has no preparation record,
-    // and must still be retrainable.
-    const { preparation, ...withoutPreparation } = READY_REQUEST;
-    void preparation;
-
+describe('lastTrainedExampleCount', () => {
+  it('reads the newest finished run, not a failed or waiting one after it', () => {
     expect(
-      findReusableDataset(withoutPreparation as CourseModelRequest, [
-        { ...SUCCEEDED_RUN, datasetRef: '' },
+      lastTrainedExampleCount([
+        { ...SUCCEEDED_RUN, approvedExampleCount: 30 },
         SUCCEEDED_RUN,
+        { ...SUCCEEDED_RUN, state: 'failed', approvedExampleCount: 99 },
       ]),
-    ).toEqual({
-      datasetRef: `exports/${COURSE_490}`,
-      approvedExampleCount: 42,
-      trainExamples: 37,
-      validationExamples: 5,
-    });
+    ).toBe(42);
   });
 
-  it('is null when nothing anywhere names a dataset', () => {
-    const { preparation, ...withoutPreparation } = READY_REQUEST;
-    void preparation;
+  it('is null when nothing finished', () => {
+    expect(lastTrainedExampleCount([])).toBeNull();
+    expect(lastTrainedExampleCount([QUEUED_RUN])).toBeNull();
+  });
+});
 
+describe('waitingRunIsOutOfDate', () => {
+  const request = (digest?: string): CourseModelRequest => ({
+    ...PREPARED,
+    preparation: { ...PREPARED.preparation!, ...(digest ? { datasetSha256: digest } : {}) },
+  });
+
+  it('compares the run with the latest preparation', () => {
+    const run = { ...QUEUED_RUN, datasetSha256: 'a'.repeat(64) };
+    expect(waitingRunIsOutOfDate(request('a'.repeat(64)), run)).toBe(false);
+    expect(waitingRunIsOutOfDate(request('b'.repeat(64)), run)).toBe(true);
+    // An older record without a digest proves nothing.
+    expect(waitingRunIsOutOfDate(request(), run)).toBe(false);
+  });
+
+  it('is only about waiting runs', () => {
     expect(
-      findReusableDataset(withoutPreparation as CourseModelRequest, [
-        { ...SUCCEEDED_RUN, datasetRef: '' },
-      ]),
-    ).toBeNull();
+      waitingRunIsOutOfDate(request('b'.repeat(64)), {
+        ...QUEUED_RUN,
+        state: 'succeeded',
+        datasetSha256: 'a'.repeat(64),
+      }),
+    ).toBe(false);
+  });
+});
+
+describe('findRetryTargetRun', () => {
+  it('finds a waiting run the request does not name', () => {
+    const pointsElsewhere = { ...READY_REQUEST, currentRunId: SUCCEEDED_RUN.runId };
+    expect(findRetryTargetRun(pointsElsewhere, [SUCCEEDED_RUN, QUEUED_RUN])).toBe(QUEUED_RUN);
+    expect(findRetryTargetRun(pointsElsewhere, [SUCCEEDED_RUN])).toBe(SUCCEEDED_RUN);
+  });
+});
+
+describe('prepareAndReplaceWaitingRun', () => {
+  it('prepares again, then retires the waiting run and queues its replacement', async () => {
+    retryTrainingRun.mockResolvedValue({
+      runId: 'run-new',
+      run: { state: 'queued' },
+      supersededRunId: QUEUED_RUN.runId,
+    });
+
+    const result = await prepareAndReplaceWaitingRun(COURSE_490);
+
+    expect(refreshTrainingData.mock.invocationCallOrder[0]).toBeLessThan(
+      retryTrainingRun.mock.invocationCallOrder[0],
+    );
+    expect(result.run.runId).toBe('run-new');
+    expect(result.supersededRunId).toBe(QUEUED_RUN.runId);
+    expect(result.preparation).toEqual(REFRESHED);
+  });
+
+  it('leaves the waiting run alone when the data could not be prepared', async () => {
+    refreshTrainingData.mockRejectedValue(new Error('Only 12 approved'));
+    await expect(prepareAndReplaceWaitingRun(COURSE_490)).rejects.toThrow('Only 12 approved');
+    expect(retryTrainingRun).not.toHaveBeenCalled();
   });
 });
 
 describe('queueNewVersionForRequest', () => {
-  it('reuses the prepared dataset rather than re-exporting anything', async () => {
-    await queueNewVersionForRequest(COURSE_490, READY_REQUEST, [SUCCEEDED_RUN]);
+  it('prepares the data again and queues what is approved now, not the last split', async () => {
+    const { preparation } = await queueNewVersionForRequest(COURSE_490, READY_REQUEST);
 
+    expect(refreshTrainingData).toHaveBeenCalledWith(COURSE_490);
     expect(enqueueTrainingRun).toHaveBeenCalledWith(COURSE_490, {
       mode: 'full',
       datasetRef: `exports/${COURSE_490}`,
-      approvedExampleCount: 42,
-      trainExamples: 37,
-      validationExamples: 5,
+      approvedExampleCount: 52,
+      trainExamples: 46,
+      validationExamples: 6,
     });
+    expect(preparation).toEqual(REFRESHED);
+  });
+
+  it('queues nothing when the data could not be prepared', async () => {
+    refreshTrainingData.mockRejectedValue(new Error('The export failed.'));
+    await expect(queueNewVersionForRequest(COURSE_490, READY_REQUEST)).rejects.toThrow(
+      'The export failed.',
+    );
+    expect(enqueueTrainingRun).not.toHaveBeenCalled();
+    expect(updateCourseModelRequest).not.toHaveBeenCalled();
   });
 
   it('points the request at the new run', async () => {
@@ -655,7 +728,7 @@ describe('queueNewVersionForRequest', () => {
      * run's own submission and completion reports 409 as superseded — it would
      * train and then be unable to say so.
      */
-    await queueNewVersionForRequest(COURSE_490, READY_REQUEST, [SUCCEEDED_RUN]);
+    await queueNewVersionForRequest(COURSE_490, READY_REQUEST);
 
     expect(updateCourseModelRequest).toHaveBeenCalledWith(COURSE_490, {
       currentRunId: QUEUED_RUN.runId,
@@ -666,7 +739,7 @@ describe('queueNewVersionForRequest', () => {
   it('does not move the request status', async () => {
     // It is `ready`, and it is still true: the professor has a model and it
     // keeps working. The cluster moves it to `training` when a job exists.
-    await queueNewVersionForRequest(COURSE_490, READY_REQUEST, [SUCCEEDED_RUN]);
+    await queueNewVersionForRequest(COURSE_490, READY_REQUEST);
 
     const patch = updateCourseModelRequest.mock.calls[0]?.[1] as Record<
       string,
@@ -678,15 +751,13 @@ describe('queueNewVersionForRequest', () => {
   it('never retires the finished run', async () => {
     // The whole difference from Retry. A succeeded run keeps its state, its
     // job id and its place in the history.
-    await queueNewVersionForRequest(COURSE_490, READY_REQUEST, [SUCCEEDED_RUN]);
+    await queueNewVersionForRequest(COURSE_490, READY_REQUEST);
 
     expect(retryTrainingRun).not.toHaveBeenCalled();
   });
 
   it('gets a fresh run id from the backend rather than inventing one', async () => {
-    const result = await queueNewVersionForRequest(COURSE_490, READY_REQUEST, [
-      SUCCEEDED_RUN,
-    ]);
+    const result = await queueNewVersionForRequest(COURSE_490, READY_REQUEST);
 
     expect(result.run.runId).toBe(QUEUED_RUN.runId);
     expect(result.run.runId).not.toBe(SUCCEEDED_RUN.runId);
@@ -694,22 +765,8 @@ describe('queueNewVersionForRequest', () => {
 
   it('refuses when the course is not finished with its current work', async () => {
     await expect(
-      queueNewVersionForRequest(COURSE_490, PREPARED, []),
+      queueNewVersionForRequest(COURSE_490, PREPARED),
     ).rejects.toBeInstanceOf(TrainingNotPreparedError);
-    expect(enqueueTrainingRun).not.toHaveBeenCalled();
-  });
-
-  it('refuses when there is no prepared dataset to reuse', async () => {
-    const { preparation, ...withoutPreparation } = READY_REQUEST;
-    void preparation;
-
-    await expect(
-      queueNewVersionForRequest(
-        COURSE_490,
-        withoutPreparation as CourseModelRequest,
-        [],
-      ),
-    ).rejects.toBeInstanceOf(NoReusableDatasetError);
     expect(enqueueTrainingRun).not.toHaveBeenCalled();
   });
 
@@ -719,9 +776,11 @@ describe('queueNewVersionForRequest', () => {
     ]);
 
     await expect(
-      queueNewVersionForRequest(COURSE_490, READY_REQUEST, [SUCCEEDED_RUN]),
+      queueNewVersionForRequest(COURSE_490, READY_REQUEST),
     ).rejects.toBeInstanceOf(DuplicateTrainingRunError);
     expect(enqueueTrainingRun).not.toHaveBeenCalled();
+    // Nor is the data that run is pinned to touched.
+    expect(refreshTrainingData).not.toHaveBeenCalled();
   });
 
   it('translates the backend 409 into the same duplicate error', async () => {
@@ -732,14 +791,14 @@ describe('queueNewVersionForRequest', () => {
     );
 
     await expect(
-      queueNewVersionForRequest(COURSE_490, READY_REQUEST, [SUCCEEDED_RUN]),
+      queueNewVersionForRequest(COURSE_490, READY_REQUEST),
     ).rejects.toBeInstanceOf(DuplicateTrainingRunError);
     expect(updateCourseModelRequest).not.toHaveBeenCalled();
   });
 
   it('rejects an invalid course id before any request is made', async () => {
     await expect(
-      queueNewVersionForRequest('../etc', READY_REQUEST, [SUCCEEDED_RUN]),
+      queueNewVersionForRequest('../etc', READY_REQUEST),
     ).rejects.toBeInstanceOf(Error);
     expect(enqueueTrainingRun).not.toHaveBeenCalled();
   });

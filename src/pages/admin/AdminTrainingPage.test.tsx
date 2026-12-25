@@ -47,6 +47,7 @@ const prepareTrainingDataForRequest = vi.fn();
 const queueTrainingForRequest = vi.fn();
 const queueNewVersionForRequest = vi.fn();
 const retryTrainingForRequest = vi.fn();
+const prepareAndReplaceWaitingRun = vi.fn();
 const fetchCourseTrainingRuns = vi.fn();
 
 const createCourseModelRequest = vi.fn();
@@ -85,6 +86,7 @@ vi.mock('../../lib/queueTraining', async () => {
     queueNewVersionForRequest: (...args: unknown[]) =>
       queueNewVersionForRequest(...args),
     retryTrainingForRequest: (...args: unknown[]) => retryTrainingForRequest(...args),
+    prepareAndReplaceWaitingRun: (...args: unknown[]) => prepareAndReplaceWaitingRun(...args),
   };
 });
 
@@ -259,6 +261,16 @@ const NEW_VERSION_RUN: TrainingRun = {
   attempt: 0,
 };
 
+/** What preparing again produces for the retrain and replace flows. */
+const REFRESHED_PREPARATION = {
+  preparedAt: '2026-09-02T08:00:00.000Z',
+  sourceApprovedExampleCount: 52,
+  datasetRef: `exports/${COURSE_ID}`,
+  trainExamples: 46,
+  validationExamples: 6,
+  datasetSha256: 'c'.repeat(64),
+};
+
 const QUEUED_RUN: TrainingRun = {
   runId: 'run-20260812t120000z-0a1b2c',
   courseId: COURSE_ID,
@@ -341,7 +353,15 @@ describe('AdminTrainingPage', () => {
     );
     fetchCourseTrainingRuns.mockResolvedValue([]);
     queueTrainingForRequest.mockResolvedValue({ run: QUEUED_RUN });
-    queueNewVersionForRequest.mockResolvedValue({ run: NEW_VERSION_RUN });
+    queueNewVersionForRequest.mockResolvedValue({
+      run: NEW_VERSION_RUN,
+      preparation: REFRESHED_PREPARATION,
+    });
+    prepareAndReplaceWaitingRun.mockResolvedValue({
+      run: REPLACEMENT_RUN,
+      supersededRunId: QUEUED_RUN.runId,
+      preparation: REFRESHED_PREPARATION,
+    });
     retryTrainingForRequest.mockResolvedValue({
       run: REPLACEMENT_RUN,
       supersededRunId: STALE_SUBMITTED_RUN.runId,
@@ -724,19 +744,102 @@ describe('AdminTrainingPage', () => {
     );
   });
 
-  it('still offers to re-prepare while a run is only queued, and says the run will go stale', async () => {
-    fetchCourseModelRequest.mockResolvedValue(PREPARED_REQUEST);
-    fetchCourseTrainingRuns.mockResolvedValue([QUEUED_RUN]);
+  /*
+   * A waiting run is pinned to the exact files it was queued with. Changing them
+   * used to break it without a word: the page looked fine, and the cluster
+   * refused the run after someone had signed in to start it.
+   */
+  describe('changing the data while a run is waiting', () => {
+    const REPLACE = 'Prepare again and replace the run';
 
-    renderPage();
+    beforeEach(() => {
+      fetchCourseModelRequest.mockResolvedValue(PREPARED_REQUEST);
+      fetchCourseTrainingRuns.mockResolvedValue([QUEUED_RUN]);
+      getApprovedExportStatus.mockResolvedValue({
+        courseId: COURSE_ID,
+        exists: true,
+        exportPath: '',
+        exampleCount: 42,
+        sourceFile: '',
+      });
+    });
 
-    const requests = await screen.findByRole('list', { name: 'Model requests' });
-    expect(
-      within(requests).getByRole('button', { name: /Re-prepare training data/i }),
-    ).toBeInTheDocument();
-    expect(within(requests).getByRole('note')).toHaveTextContent(
-      'A queued run is pinned to the current training data',
+    function nothingWasChanged() {
+      expect(exportApprovedCourseSeeds).not.toHaveBeenCalled();
+      expect(prepareTrainingSplit).not.toHaveBeenCalled();
+      expect(prepareTrainingDataForRequest).not.toHaveBeenCalled();
+      expect(prepareAndReplaceWaitingRun).not.toHaveBeenCalled();
+    }
+
+    it.each([/Re-prepare training data/, /Rebuild dataset/, /Prepare training split/])(
+      '%s asks first, and Cancel changes nothing',
+      async (name) => {
+        renderPage();
+        const button = await screen.findByRole('button', { name });
+        await waitFor(() => expect(button).toBeEnabled());
+        fireEvent.click(button);
+
+        const dialog = await screen.findByRole('alertdialog');
+        expect(dialog).toHaveTextContent('Replace the waiting training run?');
+        expect(dialog).toHaveTextContent(QUEUED_RUN.runId);
+        nothingWasChanged();
+
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+        nothingWasChanged();
+      },
     );
+
+    it.each([/Re-prepare training data/, /Rebuild dataset/])(
+      '%s, once confirmed, moves the data and the run together',
+      async (name) => {
+        renderPage();
+        const button = await screen.findByRole('button', { name });
+        await waitFor(() => expect(button).toBeEnabled());
+        fireEvent.click(button);
+        fireEvent.click(await screen.findByRole('button', { name: REPLACE }));
+
+        expect(
+          await screen.findByText(
+            new RegExp(`46 train / 6 validation from 52 approved.*${REPLACEMENT_RUN.runId}`),
+          ),
+        ).toBeInTheDocument();
+        expect(prepareAndReplaceWaitingRun).toHaveBeenCalledTimes(1);
+        expect(prepareAndReplaceWaitingRun).toHaveBeenCalledWith(COURSE_ID);
+        expect(prepareTrainingDataForRequest).not.toHaveBeenCalled();
+        expect(exportApprovedCourseSeeds).not.toHaveBeenCalled();
+      },
+    );
+
+    it('changes nothing when the queue cannot be read', async () => {
+      fetchCourseTrainingRuns.mockRejectedValue(new Error('unreachable'));
+      renderPage();
+      const button = await screen.findByRole('button', { name: /Rebuild dataset/ });
+      await waitFor(() => expect(button).toBeEnabled());
+      fireEvent.click(button);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/nothing was changed/);
+      nothingWasChanged();
+    });
+
+    it('says when a waiting run is already out of date, even on a finished request', async () => {
+      fetchCourseModelRequest.mockResolvedValue({
+        ...READY_REQUEST,
+        currentRunId: QUEUED_RUN.runId,
+        preparation: { ...READY_REQUEST.preparation, datasetSha256: 'b'.repeat(64) },
+      });
+      fetchCourseTrainingRuns.mockResolvedValue([
+        READY_SUCCEEDED_RUN,
+        { ...QUEUED_RUN, datasetSha256: 'a'.repeat(64) },
+      ]);
+      renderPage();
+
+      const requests = await screen.findByRole('list', { name: 'Model requests' });
+      expect(within(requests).getByRole('note')).toHaveTextContent(
+        /queued with older training data, so it will be refused/,
+      );
+      expect(within(requests).getByRole('button', { name: /Retry training/ })).toBeInTheDocument();
+    });
   });
 
   /*
@@ -1077,7 +1180,7 @@ describe('AdminTrainingPage', () => {
     // The dialog names the run and job being retired, and says the data is kept.
     expect(within(dialog).getByText(new RegExp(STALE_SUBMITTED_RUN.runId))).toBeInTheDocument();
     expect(within(dialog).getByText(/job 253552/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/same prepared dataset/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/training data as it is prepared now/)).toBeInTheDocument();
     // Nothing has happened yet.
     expect(retryTrainingForRequest).not.toHaveBeenCalled();
   });
@@ -1264,18 +1367,41 @@ describe('AdminTrainingPage', () => {
       expect(screen.queryByRole('button', { name: /Train new version/i })).toBeNull();
     });
 
-    it('asks for confirmation and names the dataset it will reuse', async () => {
+    it.each([
+      [52, /52 examples are approved now, 10 more than the 42 the last model was trained from/],
+      [42, /42 examples are approved now, the same number the last model was trained from/],
+      [40, /40 examples are approved now, 2 fewer than the 42 the last model was trained from/],
+    ])('says how %i approved now compares with the last model', async (approved, sentence) => {
       fetchCourseModelRequest.mockResolvedValue(READY_REQUEST);
       fetchCourseTrainingRuns.mockResolvedValue([READY_SUCCEEDED_RUN]);
+      listCourseSeeds.mockResolvedValue({
+        courseId: COURSE_ID,
+        count: approved,
+        seeds: Array.from({ length: approved }, (_, index) => ({
+          id: `s${index}`,
+          question: `q${index}`,
+          answer: `a${index}`,
+          reviewStatus: 'approved',
+        })),
+      });
 
       renderPage();
       const dialog = await openRetrainConfirmation();
 
-      expect(within(dialog).getByText(/37 train \/ 5 validation/)).toBeInTheDocument();
-      expect(within(dialog).getByText(/Nothing is re-exported/)).toBeInTheDocument();
-      expect(within(dialog).getByText(/GPU time/)).toBeInTheDocument();
+      expect(dialog).toHaveTextContent(sentence);
+      expect(dialog).toHaveTextContent(/prepared again first, so everything approved now is used/);
+      expect(dialog).toHaveTextContent(/GPU time/);
       // Nothing has happened yet.
       expect(queueNewVersionForRequest).not.toHaveBeenCalled();
+    });
+
+    it('still offers the run when the approved examples cannot be counted', async () => {
+      fetchCourseModelRequest.mockResolvedValue(READY_REQUEST);
+      fetchCourseTrainingRuns.mockResolvedValue([READY_SUCCEEDED_RUN]);
+      listCourseSeeds.mockRejectedValue(new Error('unreachable'));
+
+      renderPage();
+      expect(await openRetrainConfirmation()).toHaveTextContent(/could not be counted just now/);
     });
 
     it('says earlier runs and the current model are kept', async () => {
@@ -1305,19 +1431,18 @@ describe('AdminTrainingPage', () => {
       expect(queueNewVersionForRequest).not.toHaveBeenCalled();
     });
 
-    it('queues the run once confirmed, passing the request and its history', async () => {
+    it('queues the run once confirmed, passing the request', async () => {
       fetchCourseModelRequest.mockResolvedValue(READY_REQUEST);
       fetchCourseTrainingRuns.mockResolvedValue([READY_SUCCEEDED_RUN]);
 
       renderPage();
       const dialog = await openRetrainConfirmation();
-      fireEvent.click(within(dialog).getByRole('button', { name: /Queue new run/i }));
+      fireEvent.click(within(dialog).getByRole('button', { name: /queue new run/i }));
 
       await waitFor(() => {
         expect(queueNewVersionForRequest).toHaveBeenCalledWith(
           COURSE_ID,
           READY_REQUEST,
-          [READY_SUCCEEDED_RUN],
         );
       });
       expect(queueNewVersionForRequest).toHaveBeenCalledTimes(1);
@@ -1330,14 +1455,14 @@ describe('AdminTrainingPage', () => {
 
       renderPage();
       const dialog = await openRetrainConfirmation();
-      fireEvent.click(within(dialog).getByRole('button', { name: /Queue new run/i }));
+      fireEvent.click(within(dialog).getByRole('button', { name: /queue new run/i }));
 
       expect(
         await screen.findAllByText(new RegExp(NEW_VERSION_RUN.runId)),
       ).not.toHaveLength(0);
       expect(
         await screen.findByText(/Earlier runs and the current model version are unchanged/),
-      ).toBeInTheDocument();
+      ).toHaveTextContent('Prepared 46 train / 6 validation from 52 approved.');
     });
 
     it('surfaces a duplicate refusal without claiming anything was queued', async () => {
@@ -1347,34 +1472,19 @@ describe('AdminTrainingPage', () => {
 
       renderPage();
       const dialog = await openRetrainConfirmation();
-      fireEvent.click(within(dialog).getByRole('button', { name: /Queue new run/i }));
+      fireEvent.click(within(dialog).getByRole('button', { name: /queue new run/i }));
 
       expect(
         await screen.findByText(/already queued or under way/i),
       ).toBeInTheDocument();
     });
-
-    it('does not offer it when there is no dataset to reuse', async () => {
-      const { preparation, ...withoutPreparation } = READY_REQUEST;
-      void preparation;
-      fetchCourseModelRequest.mockResolvedValue(withoutPreparation);
-      fetchCourseTrainingRuns.mockResolvedValue([
-        { ...READY_SUCCEEDED_RUN, datasetRef: '' },
-      ]);
-
-      renderPage();
-      await screen.findAllByText(new RegExp(READY_SUCCEEDED_RUN.runId));
-
-      expect(screen.queryByRole('button', { name: /Train new version/i })).toBeNull();
-    });
   });
 
   /* ------------------------------------------------------------------------ *
-   * A new split must reach the request Train new version reads.
+   * A new split must reach the request Queue training reads.
    *
    * The CSS 360E case: the dataset was rebuilt and re-split (238 / 28 from 144
-   * approved) while the `ready` request still recorded the first split, so the
-   * Train new version dialog offered the old counts.
+   * approved) while the `ready` request still recorded the first split.
    * ------------------------------------------------------------------------ */
 
   describe('keeping the request in step with a new split', () => {
@@ -1418,7 +1528,7 @@ describe('AdminTrainingPage', () => {
       fireEvent.click(button);
     }
 
-    it('patches only preparation on a ready request, then the dialog uses the new split', async () => {
+    it('patches only preparation on a ready request, and Model requests shows the new split', async () => {
       // A stand-in for the row: PATCH merges, and the next read sees it.
       let stored: Record<string, unknown> = { ...READY_REQUEST };
       fetchCourseModelRequest.mockImplementation(async () => stored);
@@ -1459,27 +1569,6 @@ describe('AdminTrainingPage', () => {
         expect(fetchCourseModelRequest.mock.calls.length).toBeGreaterThan(readsBefore),
       );
       await screen.findByText(/238 train \/ 28 validation · from 3 approved/);
-
-      fireEvent.click(screen.getByRole('button', { name: /Train new version/i }));
-      const dialog = await screen.findByRole('alertdialog');
-      expect(
-        within(dialog).getByText(/238 train \/ 28 validation from 3 approved/),
-      ).toBeInTheDocument();
-      expect(within(dialog).queryByText(/37 train \/ 5 validation/)).toBeNull();
-      expect(queueNewVersionForRequest).not.toHaveBeenCalled();
-
-      // The run is queued from the refreshed request, so its metadata carries the new split.
-      fireEvent.click(within(dialog).getByRole('button', { name: /Queue new run/i }));
-      await waitFor(() => expect(queueNewVersionForRequest).toHaveBeenCalledTimes(1));
-      const [, queuedFrom] = queueNewVersionForRequest.mock.calls[0];
-      expect(queuedFrom.preparation).toMatchObject({
-        sourceApprovedExampleCount: 3,
-        trainExamples: 238,
-        validationExamples: 28,
-      });
-      // Status and run pointer are what they were before the split.
-      expect(queuedFrom.status).toBe(READY_REQUEST.status);
-      expect(queuedFrom.currentRunId).toBe(READY_REQUEST.currentRunId);
     });
 
     it('records the approved count the split read, not a later review count', async () => {

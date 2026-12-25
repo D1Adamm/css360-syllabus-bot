@@ -66,6 +66,68 @@ export interface PrepareTrainingDataOptions {
   minimumApproved?: number;
 }
 
+/**
+ * Export every approved example, split it, and describe the result.
+ *
+ * Writes the course's prepared files and nothing else; each caller records the
+ * result on the request in the way its own situation needs.
+ */
+async function buildTrainingData(
+  courseId: string,
+  minimumApproved: number,
+): Promise<CourseModelRequestPreparation> {
+  // 1. Re-count now. The professor's original figure was recorded when they
+  //    asked and may be stale — examples can be rejected after a request.
+  const seeds = await listCourseSeeds(courseId);
+  const counts = countExamples(seeds.seeds ?? []);
+
+  if (counts.approved < minimumApproved) {
+    throw new InsufficientApprovedExamplesError(counts.approved, minimumApproved);
+  }
+
+  // 2. Export approved-only examples for this course, in the format the
+  //    fine-tune workflow already consumes.
+  await exportApprovedCourseSeeds(courseId);
+
+  // 3. Deterministic train/validation split over that export.
+  const split = await prepareTrainingSplit(courseId);
+
+  // The digest pins what was prepared; a queued run records the same value
+  // and the worker refuses files that no longer match it. The oversized
+  // count is what training would refuse — surfaced here so it is fixed
+  // before a run is queued, not discovered on the cluster.
+  const details = splitSummaryDetails(split.summary);
+  return {
+    preparedAt: new Date().toISOString(),
+    sourceApprovedExampleCount: counts.approved,
+    datasetRef: datasetRefForCourse(courseId),
+    trainExamples: Number(split.summary?.trainExamples) || 0,
+    validationExamples: Number(split.summary?.validationExamples) || 0,
+    ...(Number.isFinite(Number(split.summary?.splitSeed))
+      ? { splitSeed: Number(split.summary?.splitSeed) }
+      : {}),
+    ...(details.datasetSha256 ? { datasetSha256: details.datasetSha256 } : {}),
+    ...(details.oversizedExamples > 0 ? { oversizedExamples: details.oversizedExamples } : {}),
+  };
+}
+
+/**
+ * Prepare a course's training data again without moving its request.
+ *
+ * For a course that already has a model, or a run waiting: only `preparation`
+ * is written. The status still says what is true of the course, and a failure
+ * leaves the request exactly as it was.
+ */
+export async function refreshTrainingData(
+  courseId: string,
+  { minimumApproved = RECOMMENDED_APPROVED_EXAMPLES }: PrepareTrainingDataOptions = {},
+): Promise<PrepareTrainingDataResult> {
+  assertValidCourseId(courseId);
+  const preparation = await buildTrainingData(courseId, minimumApproved);
+  await updateCourseModelRequest(courseId, { preparation });
+  return { preparation };
+}
+
 export async function prepareTrainingDataForRequest(
   courseId: string,
   { minimumApproved = RECOMMENDED_APPROVED_EXAMPLES }: PrepareTrainingDataOptions = {},
@@ -73,39 +135,7 @@ export async function prepareTrainingDataForRequest(
   assertValidCourseId(courseId);
 
   try {
-    // 1. Re-count now. The professor's original figure was recorded when they
-    //    asked and may be stale — examples can be rejected after a request.
-    const seeds = await listCourseSeeds(courseId);
-    const counts = countExamples(seeds.seeds ?? []);
-
-    if (counts.approved < minimumApproved) {
-      throw new InsufficientApprovedExamplesError(counts.approved, minimumApproved);
-    }
-
-    // 2. Export approved-only examples for this course, in the format the
-    //    fine-tune workflow already consumes.
-    await exportApprovedCourseSeeds(courseId);
-
-    // 3. Deterministic train/validation split over that export.
-    const split = await prepareTrainingSplit(courseId);
-
-    // The digest pins what was prepared; a queued run records the same value
-    // and the worker refuses files that no longer match it. The oversized
-    // count is what training would refuse — surfaced here so it is fixed
-    // before a run is queued, not discovered on the cluster.
-    const details = splitSummaryDetails(split.summary);
-    const preparation: CourseModelRequestPreparation = {
-      preparedAt: new Date().toISOString(),
-      sourceApprovedExampleCount: counts.approved,
-      datasetRef: datasetRefForCourse(courseId),
-      trainExamples: Number(split.summary?.trainExamples) || 0,
-      validationExamples: Number(split.summary?.validationExamples) || 0,
-      ...(Number.isFinite(Number(split.summary?.splitSeed))
-        ? { splitSeed: Number(split.summary?.splitSeed) }
-        : {}),
-      ...(details.datasetSha256 ? { datasetSha256: details.datasetSha256 } : {}),
-      ...(details.oversizedExamples > 0 ? { oversizedExamples: details.oversizedExamples } : {}),
-    };
+    const preparation = await buildTrainingData(courseId, minimumApproved);
 
     /*
      * Move to `preparing` and record what was produced.

@@ -367,7 +367,19 @@ class JoinTests(AuthRouteTestCase):
         self.find.return_value = None
         for _ in range(rate_limit.JOIN_CODE_PER_CLIENT.limit):
             self.assertEqual(self.join().status_code, 404)
-        self.assertEqual(self.join().status_code, 429)
+        refused = self.join()
+        self.assertEqual(refused.status_code, 429)
+        # The page tells the student how long this really lasts.
+        self.assertGreater(int(refused.headers["Retry-After"]), 60)
+
+    def test_a_classroom_behind_one_address_can_mistype_and_still_join(self) -> None:
+        # A campus network shows the whole room as one client. Forty people
+        # each mistyping the code must not lock out the forty-first.
+        self.find.return_value = None
+        for _ in range(40):
+            self.assertEqual(self.join().status_code, 404)
+        self.find.return_value = student_invitation()
+        self.assertEqual(self.join().status_code, 200)
 
     def test_a_correct_code_after_typos_resets_the_client_budget(self) -> None:
         good = student_invitation()

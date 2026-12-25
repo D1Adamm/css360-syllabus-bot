@@ -207,6 +207,25 @@ describe('httpClient structured refusals', () => {
     expect((error as { code?: string }).code).toBeUndefined();
   });
 
+  it('carries how long to wait when the backend says so', async () => {
+    const { ApiError, postJson } = await import('./httpClient');
+    const refusal = (headers?: Headers) => ({
+      ok: false,
+      status: 429,
+      headers,
+      json: async () => ({ detail: 'Too many attempts.' }),
+    });
+
+    fetchMock.mockResolvedValue(refusal(new Headers({ 'Retry-After': '593' })));
+    const refused = await postJson('/auth/join', {}, 'failed').catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(ApiError);
+    expect(refused).toMatchObject({ status: 429, retryAfterSeconds: 593 });
+
+    fetchMock.mockResolvedValue(refusal(new Headers()));
+    const silent = await postJson('/auth/join', {}, 'failed').catch((error: unknown) => error);
+    expect((silent as InstanceType<typeof ApiError>).retryAfterSeconds).toBeUndefined();
+  });
+
   it('sends extra headers alongside the CSRF header', async () => {
     const { requestJson } = await import('./httpClient');
     await requestJson('/rag/generate', {

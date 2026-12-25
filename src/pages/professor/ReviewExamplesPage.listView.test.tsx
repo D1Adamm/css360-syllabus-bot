@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -509,11 +510,77 @@ describe('ReviewExamplesPage list view', () => {
       expect(countOnTab('Awaiting review')).toBe('2');
       expect(screen.getByText('4 reviewed · 2 remaining')).toBeInTheDocument();
 
-      // Still in list view, still scrolled through the same remaining rows.
-      expect(rows()).toHaveLength(2);
+      // Still in list view, and nothing has moved: the decided row keeps its
+      // place and says what was decided.
+      expect(rows()).toHaveLength(3);
+      expect(within(rowFor('Can I submit late?')).getByText('Approved')).toBeInTheDocument();
       expect(screen.getByText('Where are office hours?')).toBeInTheDocument();
       expect(screen.getByText('What is the grading policy?')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Next/ })).toBeNull();
+    });
+
+    it('a second press on the same spot never reaches another example', async () => {
+      renderPage();
+      await screen.findByText('Can I submit late?');
+      const approveAt = () => screen.getByRole('button', { name: 'Approve example 1' });
+
+      fireEvent.click(approveAt());
+      await waitFor(() => expect(countOnTab('Approved')).toBe('2'));
+      expect(approveAt()).toBeDisabled();
+      fireEvent.click(approveAt());
+
+      expect(reviewCourseSeed).toHaveBeenCalledTimes(1);
+      expect(countOnTab('Awaiting review')).toBe('2');
+    });
+
+    it('lets a decision be changed on the spot, and clears decided rows when asked', async () => {
+      renderPage();
+      await screen.findByText('Can I submit late?');
+      const clear = screen.getByRole('button', { name: 'Clear decided' });
+      expect(clear).toBeDisabled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Approve example 1' }));
+      await waitFor(() => expect(countOnTab('Approved')).toBe('2'));
+      fireEvent.click(screen.getByRole('button', { name: 'Reject example 1' }));
+      await waitFor(() => expect(countOnTab('Rejected')).toBe('2'));
+      expect(rows()).toHaveLength(3);
+
+      fireEvent.click(clear);
+      expect(rows()).toHaveLength(2);
+      expect(screen.queryByText('Can I submit late?')).toBeNull();
+    });
+
+    it('drops decided rows once the professor looks at something else', async () => {
+      renderPage();
+      await screen.findByText('Can I submit late?');
+      fireEvent.click(screen.getByRole('button', { name: 'Approve example 1' }));
+      await waitFor(() => expect(countOnTab('Approved')).toBe('2'));
+
+      selectTab('Approved');
+      expect(rows()).toHaveLength(2);
+      selectTab('Awaiting review');
+      expect(rows()).toHaveLength(2);
+    });
+
+    it('puts the row back to awaiting, and says so, when the save fails', async () => {
+      reviewCourseSeed.mockRejectedValue(new Error('boom'));
+      renderPage();
+      await screen.findByText('Can I submit late?');
+      fireEvent.click(screen.getByRole('button', { name: 'Approve example 1' }));
+
+      // On the row itself: the top of a long list is off the screen.
+      expect(
+        await within(rowFor('Can I submit late?')).findByText(/could not be saved/i),
+      ).toBeInTheDocument();
+      expect(screen.getAllByText(/could not be saved/i)).toHaveLength(1);
+      expect(
+        within(rowFor('Can I submit late?')).getByText('Awaiting review'),
+      ).toBeInTheDocument();
+      // Locked for a moment, because the message pushed the rows below it down.
+      await waitFor(
+        () => expect(screen.getByRole('button', { name: 'Approve example 1' })).toBeEnabled(),
+        { timeout: 2000 },
+      );
     });
 
     it('never approves anything the professor did not click', async () => {
@@ -685,6 +752,56 @@ describe('ReviewExamplesPage list view', () => {
       await waitFor(() => {
         expect(countOnTab('Rejected')).toBe('3');
       });
+    });
+
+    it('never rejects an approved example because of an old tick', async () => {
+      renderPage();
+      await screen.findByText('Can I submit late?');
+      for (const position of [1, 2, 3]) {
+        selectExample(position);
+      }
+
+      fireEvent.click(screen.getByRole('button', { name: 'Approve example 1' }));
+      expect(await screen.findByText('2 selected')).toBeInTheDocument();
+      reviewCourseSeed.mockClear();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Reject selected' }));
+      const dialog = await screen.findByRole('alertdialog');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Reject selected' }));
+
+      await waitFor(() => expect(countOnTab('Rejected')).toBe('3'));
+      expect(reviewCourseSeed.mock.calls.map((call) => call[1])).toEqual(['seed-2', 'seed-3']);
+      expect(countOnTab('Approved')).toBe('2');
+    });
+
+    it('acts only on ticked examples that are on screen, and says what it leaves out', async () => {
+      renderPage();
+      await screen.findByText('Can I submit late?');
+      fireEvent.click(screen.getByRole('button', { name: 'Select all visible' }));
+      fireEvent.change(screen.getByLabelText('Search examples'), {
+        target: { value: 'grading' },
+      });
+      expect(
+        screen.getByText('1 selected · 2 more ticked but not shown here, left alone'),
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Approve selected' }));
+      await waitFor(() => expect(countOnTab('Approved')).toBe('2'));
+      expect(reviewCourseSeed.mock.calls.map((call) => call[1])).toEqual(['seed-3']);
+
+      // The other two are still ticked when they come back into view.
+      fireEvent.change(screen.getByLabelText('Search examples'), { target: { value: '' } });
+      expect(screen.getByText('2 selected')).toBeInTheDocument();
+    });
+
+    it('does not select decided rows that are only still on screen', async () => {
+      renderPage();
+      await screen.findByText('Can I submit late?');
+      fireEvent.click(screen.getByRole('button', { name: 'Approve example 1' }));
+      await waitFor(() => expect(countOnTab('Approved')).toBe('2'));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Select all visible' }));
+      expect(screen.getByText('2 selected')).toBeInTheDocument();
     });
 
     it('cancels a bulk rejection without touching anything', async () => {
@@ -905,6 +1022,59 @@ describe('ReviewExamplesPage list view', () => {
       });
     });
 
+    it('moves on after a decision, but one held or repeated key decides one example', async () => {
+      renderPage();
+      await screen.findByText('Can I submit late?');
+      fireEvent.keyDown(document, { key: 'j' });
+
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        fireEvent.keyDown(document, { key: 'a' });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(50);
+        });
+        expect(rowFor('Where are office hours?')).toHaveClass('review-row--focused');
+
+        fireEvent.keyDown(document, { key: 'a' });
+        fireEvent.keyDown(document, { key: 'a', repeat: true });
+        expect(reviewCourseSeed).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1100);
+        });
+        fireEvent.keyDown(document, { key: 'a', repeat: true });
+        expect(reviewCourseSeed).toHaveBeenCalledTimes(1);
+
+        fireEvent.keyDown(document, { key: 'a' });
+        expect(reviewCourseSeed).toHaveBeenCalledTimes(2);
+        expect(reviewCourseSeed.mock.calls[1]?.[1]).toBe('seed-2');
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1100);
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('scrolls a row into view for the keyboard, never for a press', async () => {
+      const scrollIntoView = vi.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
+      try {
+        renderPage();
+        await screen.findByText('Can I submit late?');
+
+        fireEvent.focusIn(screen.getByRole('button', { name: 'Approve example 2' }));
+        expect(rowFor('Where are office hours?')).toHaveClass('review-row--focused');
+        expect(scrollIntoView).not.toHaveBeenCalled();
+
+        fireEvent.keyDown(document, { key: 'j' });
+        expect(rowFor('What is the grading policy?')).toHaveClass('review-row--focused');
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      } finally {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      }
+    });
+
     it('does not fire shortcuts while typing in the inline editor', async () => {
       renderPage();
       await screen.findByText('Can I submit late?');
@@ -934,6 +1104,24 @@ describe('ReviewExamplesPage list view', () => {
       fireEvent.keyDown(search, { key: 'r' });
 
       expect(reviewCourseSeed).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('card view', () => {
+    it('locks the next example for a moment after a decision', async () => {
+      renderPage();
+      await screen.findByText('Can I submit late?');
+      fireEvent.click(screen.getByRole('button', { name: 'Card view' }));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+      await screen.findByRole('heading', { name: 'Where are office hours?' });
+      expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+      expect(reviewCourseSeed).toHaveBeenCalledTimes(1);
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled(), {
+        timeout: 2000,
+      });
     });
   });
 

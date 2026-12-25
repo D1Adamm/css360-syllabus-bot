@@ -73,11 +73,16 @@ class RateLimiter:
                 del self._failures[key]
 
 
-#: Join-code guessing. Ten wrong codes from one client in ten minutes is far
-#: more than a typo budget; three hundred across everyone is far more than a
-#: lecture hall's worth of typos.
-JOIN_CODE_PER_CLIENT = RateLimiter(limit=10, window_seconds=600)
-JOIN_CODE_GLOBAL = RateLimiter(limit=300, window_seconds=600)
+#: Join-code guessing.
+#:
+#: "Client" here is a network address, and a whole lecture hall can share one,
+#: so this budget is a room's worth of typos, not one person's: at ten, a few
+#: students mistyping the code on the board locked out everyone behind the same
+#: campus address for ten minutes. A code is one of about 890 million (31
+#: characters, six places), so even a thousand guesses per window, day and
+#: night, has roughly a 1 in 6,000 chance per day of finding a given one.
+JOIN_CODE_PER_CLIENT = RateLimiter(limit=100, window_seconds=600)
+JOIN_CODE_GLOBAL = RateLimiter(limit=1000, window_seconds=600)
 
 #: Password guessing, per account and per client.
 LOGIN_PER_ACCOUNT = RateLimiter(limit=10, window_seconds=900)

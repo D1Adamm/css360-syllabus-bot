@@ -18,6 +18,8 @@ import {
 export interface ReviewQueueCardProps {
   example: CourseSeedReviewRecord;
   busy: boolean;
+  /** Refuse a decision for now: this example has only just appeared. */
+  locked?: boolean;
   onApprove: (seedId: string) => void;
   onReject: (seedId: string) => void;
   onSaveEdit: (seedId: string, draft: ReviewDraft) => void;
@@ -36,6 +38,7 @@ export interface ReviewQueueCardProps {
 export function ReviewQueueCard({
   example,
   busy,
+  locked = false,
   onApprove,
   onReject,
   onSaveEdit,
@@ -191,7 +194,7 @@ export function ReviewQueueCard({
             <Button
               variant="tertiary"
               onClick={() => onReject(seedId)}
-              disabled={busy}
+              disabled={busy || locked}
             >
               Reject
             </Button>
@@ -203,6 +206,7 @@ export function ReviewQueueCard({
               onClick={() => onApprove(seedId)}
               loading={busy}
               loadingLabel="Saving…"
+              disabled={locked}
             >
               Approve
             </Button>

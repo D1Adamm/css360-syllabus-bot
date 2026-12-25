@@ -37,9 +37,17 @@ of the two controls applies:
 would rewrite a good result as `failed` to get a side effect. Retraining
 supersedes nothing.
 
-Both reuse the dataset already prepared for the course. Nothing is re-exported
-and no split is recomputed unless an administrator explicitly runs **Rebuild
-dataset** and **Prepare training split** first.
+**Train new version** prepares the data again first, from every example approved
+at that moment, and queues the run for exactly that data. Its dialog says how
+many are approved now and how many the last model was trained from. **Retry
+training** uses the data as it is prepared now; it re-exports nothing.
+
+A queued run is pinned to the exact files it was queued with, so changing them
+would make the cluster refuse it. While a run is waiting, **Re-prepare training
+data**, **Rebuild dataset** and **Prepare training split** therefore ask first,
+and then prepare the data and replace the waiting run together. Cancelling
+changes nothing. If a waiting run is already out of date the page says so, and
+Retry training replaces it.
 
 Then:
 

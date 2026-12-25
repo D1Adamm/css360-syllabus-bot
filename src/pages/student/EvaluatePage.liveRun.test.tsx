@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 
 const addEvaluationMock = vi.fn();
+let saveError: string | null = null;
 
 vi.mock('../../hooks/useEvaluations', () => ({
   useEvaluations: () => ({
@@ -12,7 +13,7 @@ vi.mock('../../hooks/useEvaluations', () => ({
     loading: false,
     error: null,
     saving: false,
-    saveError: null,
+    saveError,
     addEvaluation: addEvaluationMock,
     deleteEvaluation: vi.fn(),
     deleteAllEvaluations: vi.fn(),
@@ -20,7 +21,11 @@ vi.mock('../../hooks/useEvaluations', () => ({
   }),
 }));
 
-import { ComparisonRunProvider, type ComparisonRun } from '../../context/ComparisonRunContext';
+import {
+  ComparisonRunProvider,
+  useComparisonRunStore,
+  type ComparisonRun,
+} from '../../context/ComparisonRunContext';
 import { CourseProvider } from '../../context/CourseContext';
 import { ApiError } from '../../lib/api';
 import { EvaluatePage } from './EvaluatePage';
@@ -92,6 +97,7 @@ function chooseAllCriteria(marker = 'Base') {
 beforeEach(() => {
   vi.clearAllMocks();
   window.sessionStorage.clear();
+  saveError = null;
   addEvaluationMock.mockResolvedValue(undefined);
 });
 
@@ -491,5 +497,125 @@ describe('EvaluatePage live run', () => {
     expect(screen.getByRole('button', { name: 'Submit evaluation' })).toBeInTheDocument();
     const stored = JSON.parse(window.sessionStorage.getItem(`sml.run.${COURSE_ID}`) ?? 'null');
     expect(stored.ratedAt).toBeUndefined();
+  });
+
+  /* --------------------------------------------------------------------- *
+   * A newer comparison never takes over a rating in progress
+   *
+   * Comparisons finish in the background. The page used to read the latest one,
+   * so a second question swapped in under a student half-way through the first
+   * and their choices were saved against it.
+   * --------------------------------------------------------------------- */
+
+  describe('when another comparison finishes', () => {
+    /** Finishes a comparison the way the provider does, while Evaluate is open. */
+    function FinishSecond() {
+      const { saveRun } = useComparisonRunStore();
+      return (
+        <button
+          type="button"
+          onClick={() =>
+            saveRun({ ...storeRun(), runId: 'run-2', question: 'Is there a final exam?' })
+          }
+        >
+          finish second
+        </button>
+      );
+    }
+
+    function renderWithSecond() {
+      render(
+        <MemoryRouter>
+          <ComparisonRunProvider>
+            <CourseProvider courseId={COURSE_ID}>
+              <FinishSecond />
+              <EvaluatePage />
+            </CourseProvider>
+          </ComparisonRunProvider>
+        </MemoryRouter>,
+      );
+      return () => fireEvent.click(screen.getByRole('button', { name: 'finish second' }));
+    }
+
+    const submit = () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Submit evaluation' }));
+
+    beforeEach(() => {
+      vi.stubGlobal('scrollTo', vi.fn());
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('keeps the question being rated, saves against it, then offers the newer one', async () => {
+      storeRun();
+      const finishSecond = renderWithSecond();
+      chooseAllCriteria();
+      finishSecond();
+
+      expect(
+        screen.getByText('How much of my grade is the final project?'),
+      ).toBeInTheDocument();
+      expect(screen.getByText('The answers to your newer question are ready')).toBeInTheDocument();
+
+      submit();
+      fireEvent.click(await screen.findByRole('button', { name: 'Rate your newer question' }));
+      expect(addEvaluationMock.mock.calls[0][0]).toMatchObject({
+        runId: 'run-1',
+        questionText: 'How much of my grade is the final project?',
+      });
+
+      // A blank form for the second question, saved against the second.
+      expect(screen.getByText('Is there a final exam?')).toBeInTheDocument();
+      for (const radio of screen.getAllByRole('radio')) {
+        expect(radio).not.toBeChecked();
+      }
+      chooseAllCriteria('RAG');
+      submit();
+      await waitFor(() => expect(addEvaluationMock).toHaveBeenCalledTimes(2));
+      expect(addEvaluationMock.mock.calls[1][0].runId).toBe('run-2');
+    });
+
+    it('skipping ahead starts the newer question with nothing chosen', () => {
+      storeRun();
+      const finishSecond = renderWithSecond();
+      chooseAllCriteria();
+      finishSecond();
+      fireEvent.click(screen.getByRole('button', { name: 'Skip to the newer question' }));
+
+      expect(screen.getByText('Is there a final exam?')).toBeInTheDocument();
+      expect(screen.queryByText(/newer question are ready/)).not.toBeInTheDocument();
+      for (const radio of screen.getAllByRole('radio')) {
+        expect(radio).not.toBeChecked();
+      }
+    });
+
+    it('remembers that the first was already rated even though the newer run replaced it', async () => {
+      storeRun();
+      addEvaluationMock.mockRejectedValue(
+        new ApiError('You have already rated this comparison.', 409, 'evaluation_already_recorded'),
+      );
+      const finishSecond = renderWithSecond();
+      chooseAllCriteria();
+      finishSecond();
+      submit();
+
+      expect(await screen.findByText('You already rated this comparison')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Rate your newer question' })).toBeInTheDocument();
+    });
+  });
+
+  it('shows a failed save beside the button, not at the top of the form', () => {
+    storeRun();
+    saveError = 'The backend could not save the evaluation.';
+    renderPage();
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Not saved');
+    const comment = screen.getByPlaceholderText(/What made one answer better/);
+    const button = screen.getByRole('button', { name: 'Submit evaluation' });
+    expect(comment.compareDocumentPosition(alert)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(alert.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });

@@ -158,6 +158,14 @@ function parsePreparation(value: unknown): CourseModelRequestPreparation | null 
     ...(Number.isFinite(Number(record.splitSeed))
       ? { splitSeed: Number(record.splitSeed) }
       : {}),
+    // Compared with the digest a waiting run is pinned to, to tell whether the
+    // data has changed since that run was queued.
+    ...(typeof record.datasetSha256 === 'string' && record.datasetSha256.trim() !== ''
+      ? { datasetSha256: record.datasetSha256 }
+      : {}),
+    ...(asCount(record.oversizedExamples) > 0
+      ? { oversizedExamples: asCount(record.oversizedExamples) }
+      : {}),
   };
 }
 

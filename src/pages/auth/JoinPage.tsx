@@ -10,6 +10,23 @@ import { joinCourse } from '../../lib/authApi';
 import { loginPath, roleHomePath, studentCourseHomePath } from '../../lib/roleRoutes';
 
 /**
+ * The refusal for too many wrong codes, with the real wait.
+ *
+ * The limit is shared by everyone on the same network, so the person reading
+ * this may not have mistyped anything.
+ */
+function tooManyCodesMessage(retryAfterSeconds: number | undefined): string {
+  if (retryAfterSeconds === undefined) {
+    return 'Too many wrong codes were entered from your network. Try again in a few minutes.';
+  }
+  const minutes = Math.ceil(retryAfterSeconds / 60);
+  return (
+    'Too many wrong codes were entered from your network. ' +
+    `Try again in ${minutes === 1 ? 'about a minute' : `about ${minutes} minutes`}.`
+  );
+}
+
+/**
  * The student way in.
  *
  * Type the six-character code from the board, press Join, and land in the
@@ -46,7 +63,7 @@ export function JoinPage() {
     } catch (caught) {
       setError(
         caught instanceof ApiError && caught.status === 429
-          ? 'Too many attempts. Wait a minute and try again.'
+          ? tooManyCodesMessage(caught.retryAfterSeconds)
           : caught instanceof Error
             ? caught.message
             : "That code isn't valid right now.",

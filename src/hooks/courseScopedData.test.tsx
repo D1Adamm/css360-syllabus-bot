@@ -195,6 +195,23 @@ describe('course-scoped seed and evaluation data', () => {
   it('Evaluate page subscribes to course-specific evaluations for saves', async () => {
     const courseId = 'css360-default';
     mockEvaluationSubscription(courseId);
+    // Without a comparison there is nothing to rate, and nothing to subscribe for.
+    window.sessionStorage.setItem(
+      `sml.run.${courseId}`,
+      JSON.stringify({
+        runId: 'run-1',
+        courseId,
+        question: 'How much is the final project worth?',
+        matchedComparisonId: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        responses: Object.fromEntries(
+          ['base', 'rag', 'fineTuned', 'fineTunedRag'].map((key) => [
+            key,
+            { text: `${key} answer`, error: null, sources: [] },
+          ]),
+        ),
+      }),
+    );
 
     renderWithCourse(courseId, <EvaluatePage />, 'evaluate');
 

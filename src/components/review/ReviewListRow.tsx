@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import { Button } from '../ui/Button';
+import { Callout } from '../ui/Callout';
+import { FormOutcome } from '../ui/FormOutcome';
 import { StatusPill } from '../ui/StatusPill';
 import type { CourseSeedReviewRecord } from '../../lib/api';
 import {
@@ -26,11 +28,18 @@ export interface ReviewListRowProps {
   draft: ReviewDraft | null;
   /** The row the keyboard shortcuts currently act on. */
   focused: boolean;
+  /**
+   * Bring this row into view when it becomes the focused one. True only when
+   * the keyboard moved the highlight there.
+   */
+  revealWhenFocused: boolean;
   /** This row has a write in flight. */
   busy: boolean;
   /** Something else is writing; this row's actions must not queue behind it. */
   disabled: boolean;
   duplicate: boolean;
+  /** Why the last save of this example failed, or null. */
+  problem: string | null;
   onToggleExpanded: (seedId: string) => void;
   onToggleSelected: (seedId: string) => void;
   onFocusRow: (seedId: string) => void;
@@ -68,9 +77,11 @@ export function ReviewListRow({
   selected,
   draft,
   focused,
+  revealWhenFocused,
   busy,
   disabled,
   duplicate,
+  problem,
   onToggleExpanded,
   onToggleSelected,
   onFocusRow,
@@ -101,14 +112,19 @@ export function ReviewListRow({
    * error message tells them to try again.
    */
 
-  // Keyboard navigation moves a highlight, so the highlighted row has to come
-  // into view on its own. Guarded because jsdom has no scrollIntoView.
+  /*
+   * Keyboard navigation moves a highlight, so the highlighted row has to come
+   * into view on its own. A press must never do this: the press focuses the row
+   * before the button is released, and scrolling in between slid the control out
+   * from under the pointer, so the press did nothing and the next one landed on
+   * a different example. Guarded because jsdom has no scrollIntoView.
+   */
   useEffect(() => {
-    if (!focused || typeof rowRef.current?.scrollIntoView !== 'function') {
+    if (!focused || !revealWhenFocused || typeof rowRef.current?.scrollIntoView !== 'function') {
       return;
     }
     rowRef.current.scrollIntoView({ block: 'nearest' });
-  }, [focused]);
+  }, [focused, revealWhenFocused]);
 
   const evidence = String(example.evidenceQuote || '').trim();
   const section = String(example.sourceSection || '').trim();
@@ -189,6 +205,12 @@ export function ReviewListRow({
           {expanded ? 'Collapse' : 'Expand'}
         </Button>
       </div>
+
+      {problem && (
+        <FormOutcome busy={busy}>
+          <Callout tone="danger">{problem}</Callout>
+        </FormOutcome>
+      )}
 
       {draft ? (
         <div className="review-row__edit">
@@ -282,7 +304,7 @@ export function ReviewListRow({
               size="sm"
               variant="tertiary"
               onClick={() => onReject(seedId)}
-              disabled={blocked}
+              disabled={blocked || status === 'rejected'}
               aria-label={`Reject example ${position}`}
             >
               Reject
@@ -302,7 +324,7 @@ export function ReviewListRow({
               onClick={() => onApprove(seedId)}
               loading={busy}
               loadingLabel="Saving…"
-              disabled={disabled}
+              disabled={disabled || status === 'approved'}
               aria-label={`Approve example ${position}`}
             >
               Approve
