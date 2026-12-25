@@ -251,17 +251,6 @@ export function deleteEvaluation(
   );
 }
 
-export function deleteAllEvaluations(
-  courseId: string,
-): Promise<{ courseId: string; deleted: number }> {
-  return send<{ courseId: string; deleted: number }>(
-    'DELETE',
-    `${coursePath(courseId)}/evaluations`,
-    undefined,
-    'The backend could not clear evaluations for this course.',
-  );
-}
-
 /**
  * Class-wide counts for the student home page.
  *

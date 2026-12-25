@@ -64,11 +64,8 @@ vi.mock('./hooks/useSeedExamples', () => ({
     loading: false,
     error: null,
     saving: false,
-    saveError: null,
     addSeed: vi.fn(),
     deleteSeed: vi.fn(),
-    deleteAllSeeds: vi.fn(),
-    clearSaveError: vi.fn(),
   }),
 }));
 
@@ -81,7 +78,6 @@ vi.mock('./hooks/useEvaluations', () => ({
     saveError: null,
     addEvaluation: vi.fn(),
     deleteEvaluation: vi.fn(),
-    deleteAllEvaluations: vi.fn(),
     clearSaveError: vi.fn(),
   }),
 }));

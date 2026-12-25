@@ -133,11 +133,6 @@ describe('every dbApi endpoint, composed against the deployed base', () => {
         `/api/db/courses/${COURSE}/evaluations/eval-1`,
       ],
       [
-        'deleteAllEvaluations',
-        (api) => api.deleteAllEvaluations(COURSE),
-        `/api/db/courses/${COURSE}/evaluations`,
-      ],
-      [
         'getCourseModel',
         (api) => api.getCourseModel(COURSE),
         `/api/db/courses/${COURSE}/model`,

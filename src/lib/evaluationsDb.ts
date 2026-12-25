@@ -74,17 +74,3 @@ export async function deleteEvaluation(
   assertValidCourseId(courseId);
   await dbApi.deleteEvaluation(courseId, evaluationId);
 }
-
-/**
- * Clear every evaluation for one course.
- *
- * One request rather than a delete per record: the backend deletes by course
- * id, so a slow connection can no longer leave a course half-cleared.
- */
-export async function deleteAllEvaluations(
-  courseId: string,
-  _evaluations?: EvaluationRecord[],
-): Promise<void> {
-  assertValidCourseId(courseId);
-  await dbApi.deleteAllEvaluations(courseId);
-}

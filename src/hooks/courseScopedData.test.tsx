@@ -14,7 +14,6 @@ const {
   subscribeToEvaluationsMock,
   createEvaluationMock,
   deleteEvaluationMock,
-  deleteAllEvaluationsMock,
 } = vi.hoisted(() => ({
   subscribeToSeedExamplesMock: vi.fn(),
   createSeedExampleMock: vi.fn(),
@@ -25,7 +24,6 @@ const {
   subscribeToEvaluationsMock: vi.fn(),
   createEvaluationMock: vi.fn(),
   deleteEvaluationMock: vi.fn(),
-  deleteAllEvaluationsMock: vi.fn(),
 }));
 
 
@@ -54,7 +52,6 @@ vi.mock('../lib/evaluationsDb', async () => {
     subscribeToEvaluations: subscribeToEvaluationsMock,
     createEvaluation: createEvaluationMock,
     deleteEvaluation: deleteEvaluationMock,
-    deleteAllEvaluations: deleteAllEvaluationsMock,
   };
 });
 

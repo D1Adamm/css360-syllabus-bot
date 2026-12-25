@@ -276,11 +276,6 @@ const CLASSIFIED_COPY: Record<string, CopyEntry> = {
   },
 };
 
-/** Whether `toUserMessage` has dedicated copy for a backend code. */
-export function isClassifiedCode(code: string | undefined): boolean {
-  return typeof code === 'string' && code in CLASSIFIED_COPY;
-}
-
 export const GENERATION_BUSY_MESSAGE =
   'Many people are asking at the same moment and this answer could not start in time. Please try again in a minute.';
 

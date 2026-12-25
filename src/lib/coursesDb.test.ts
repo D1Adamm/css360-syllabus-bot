@@ -24,7 +24,6 @@ const dbApiMock = vi.hoisted(() => ({
   listEvaluations: vi.fn(),
   createEvaluation: vi.fn(),
   deleteEvaluation: vi.fn(),
-  deleteAllEvaluations: vi.fn(),
 }));
 
 vi.mock('./dbApi', () => dbApiMock);
@@ -41,7 +40,6 @@ import {
 } from './coursesDb';
 import {
   createEvaluation,
-  deleteAllEvaluations,
   deleteEvaluation,
   subscribeToEvaluations,
 } from './evaluationsDb';
@@ -310,12 +308,5 @@ describe('evaluations through the API', () => {
     await deleteEvaluation(COURSE_A, 'eval-1');
 
     expect(dbApiMock.deleteEvaluation).toHaveBeenCalledWith(COURSE_A, 'eval-1');
-  });
-
-  it('clears a course in one request rather than one per record', async () => {
-    await deleteAllEvaluations(COURSE_A, [evaluation, evaluation]);
-
-    expect(dbApiMock.deleteAllEvaluations).toHaveBeenCalledTimes(1);
-    expect(dbApiMock.deleteAllEvaluations).toHaveBeenCalledWith(COURSE_A);
   });
 });

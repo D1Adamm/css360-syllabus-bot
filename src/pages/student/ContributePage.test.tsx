@@ -14,7 +14,6 @@ import type { SeedExample } from '../../types';
 const addSeedMock = vi.fn();
 const deleteSeedMock = vi.fn();
 let seeds: SeedExample[] = [];
-let saveError: string | null = null;
 
 vi.mock('../../hooks/useSeedExamples', () => ({
   useSeedExamples: () => ({
@@ -22,11 +21,8 @@ vi.mock('../../hooks/useSeedExamples', () => ({
     loading: false,
     error: null,
     saving: false,
-    saveError,
     addSeed: addSeedMock,
     deleteSeed: deleteSeedMock,
-    deleteAllSeeds: vi.fn(),
-    clearSaveError: vi.fn(),
   }),
 }));
 
@@ -52,7 +48,6 @@ function fillAndSubmit(question = QUESTION, answer = ANSWER) {
 beforeEach(() => {
   vi.clearAllMocks();
   seeds = [];
-  saveError = null;
   addSeedMock.mockResolvedValue(undefined);
 });
 
@@ -228,15 +223,9 @@ describe('ContributePage', () => {
   });
 
   it('keeps what was typed and explains when adding fails', async () => {
-    addSeedMock.mockImplementation(async () => {
-      saveError = 'boom';
-      throw new Error('boom');
-    });
-    const { rerender } = render(<ContributePage />);
+    addSeedMock.mockRejectedValue(new Error('boom'));
+    render(<ContributePage />);
     fillAndSubmit();
-    await waitFor(() => expect(addSeedMock).toHaveBeenCalled());
-    // The real hook re-renders with its error; this one is a plain mock.
-    rerender(<ContributePage />);
 
     expect(await screen.findByText('Not saved')).toBeInTheDocument();
     expect(screen.queryByText('Added — thanks')).not.toBeInTheDocument();
@@ -258,10 +247,7 @@ describe('ContributePage', () => {
         createdAt: '2026-01-01T00:00:00.000Z',
       },
     ];
-    deleteSeedMock.mockImplementation(async () => {
-      saveError = 'boom';
-      throw new Error('boom');
-    });
+    deleteSeedMock.mockRejectedValue(new Error('boom'));
     render(<ContributePage />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
