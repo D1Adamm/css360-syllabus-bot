@@ -245,7 +245,15 @@ export function useExampleReview(courseId: string): UseExampleReviewResult {
         setActionMessage(successMessage);
         return true;
       } catch (err) {
-        setExamples(snapshot);
+        // Only this example: others may have been decided while it was saving.
+        setExamples((current) =>
+          current.map((seed) => {
+            const id = String(seed.id || '').trim();
+            return id === seedId
+              ? (snapshot.find((before) => String(before.id || '').trim() === id) ?? seed)
+              : seed;
+          }),
+        );
         setActionFailed(true);
         setActionMessage(
           err instanceof ApiError

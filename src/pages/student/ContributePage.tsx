@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/Button';
 import { Callout } from '../../components/ui/Callout';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { FormOutcome } from '../../components/ui/FormOutcome';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { SectionHeader } from '../../components/ui/SectionHeader';
 import { useAdminPreview } from '../../context/AdminPreviewContext';
@@ -24,10 +25,8 @@ export function ContributePage() {
     loading,
     error,
     saving,
-    saveError,
     addSeed,
     deleteSeed,
-    clearSaveError,
   } = useSeedExamples();
   // An administrator's preview: the form works as a student's does and the
   // submission goes nowhere, so the shell's "nothing is saved" banner stays
@@ -37,6 +36,10 @@ export function ContributePage() {
   const [addedThisVisit, setAddedThisVisit] = useState<SeedExample[]>([]);
   const [justAdded, setJustAdded] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<SeedExample | null>(null);
+  // Kept here, not read from the hook: it reports one error for adding and for
+  // every removal, and two of those can be under way at once.
+  const [addError, setAddError] = useState<unknown>(null);
+  const [notRemoved, setNotRemoved] = useState<readonly string[]>([]);
 
   // Only student-written examples appear here. AI-generated ones live in the
   // instructor's review queue.
@@ -73,29 +76,65 @@ export function ContributePage() {
     return [...unique].sort((left, right) => left.localeCompare(right));
   }, [seeds]);
 
+  const clearOutcome = useCallback(() => {
+    setJustAdded(false);
+    setAddError(null);
+  }, []);
+
   const handleSubmit = useCallback(
     async (example: SeedExample) => {
-      clearSaveError();
+      clearOutcome();
       if (preview) {
         setJustAdded(true);
         return;
       }
-      await addSeed(example);
+      try {
+        await addSeed(example);
+      } catch (caughtError) {
+        setAddError(caughtError);
+        throw caughtError;
+      }
       setAddedThisVisit((current) => [{ ...example, mine: true }, ...current]);
       setJustAdded(true);
     },
-    [addSeed, clearSaveError, preview],
+    [addSeed, clearOutcome, preview],
   );
 
   const confirmDelete = useCallback(async () => {
     if (!pendingDelete) {
       return;
     }
-    clearSaveError();
-    await deleteSeed(pendingDelete.id);
-    setAddedThisVisit((current) => current.filter((seed) => seed.id !== pendingDelete.id));
+    const { id } = pendingDelete;
+    setNotRemoved((current) => current.filter((other) => other !== id));
     setPendingDelete(null);
-  }, [clearSaveError, deleteSeed, pendingDelete]);
+    try {
+      await deleteSeed(id);
+    } catch {
+      setNotRemoved((current) => [...current, id]);
+      return;
+    }
+    setAddedThisVisit((current) => current.filter((seed) => seed.id !== id));
+  }, [deleteSeed, pendingDelete]);
+
+  const addOutcome =
+    addError !== null ? (
+      <Callout tone="danger" title="Not saved">
+        {toUserMessage(addError, {
+          audience: 'student',
+          context: 'example-save',
+        }).message}
+      </Callout>
+    ) : !justAdded ? null : preview ? (
+      <Callout tone="warning" title="Preview mode — contributions are not saved">
+        A student&apos;s question would go to the instructor for review here.
+        Nothing was submitted.
+      </Callout>
+    ) : (
+      <Callout tone="success" title="Added — thanks">
+        Your question was added. Your instructor may review or edit it before
+        it is used. Your name is not attached to it.
+      </Callout>
+    );
 
   return (
     <div className="ui-stack ui-stack--section">
@@ -113,34 +152,13 @@ export function ContributePage() {
         </Callout>
       )}
 
-      {saveError && (
-        <Callout tone="danger" title="Not saved">
-          {toUserMessage(new Error(saveError), {
-            audience: 'student',
-            context: 'example-save',
-          }).message}
-        </Callout>
-      )}
-
-      {justAdded &&
-        !saveError &&
-        (preview ? (
-          <Callout tone="warning" title="Preview mode — contributions are not saved">
-            A student&apos;s question would go to the instructor for review here.
-            Nothing was submitted.
-          </Callout>
-        ) : (
-          <Callout tone="success" title="Added — thanks">
-            Your question was added. Your instructor may review or edit it before
-            it is used. Your name is not attached to it.
-          </Callout>
-        ))}
-
       <ContributeForm
         existing={contributions}
         sections={sections}
         isSaving={saving}
+        status={addOutcome}
         onSubmit={handleSubmit}
+        onRefused={clearOutcome}
       />
 
       <section className="ui-stack">
@@ -179,6 +197,13 @@ export function ContributePage() {
                     Remove
                   </Button>
                 </div>
+                {notRemoved.includes(seed.id) && (
+                  <FormOutcome busy={false}>
+                    <Callout tone="danger" title="Not removed">
+                      This question is still in the course. Try again in a moment.
+                    </Callout>
+                  </FormOutcome>
+                )}
               </li>
             ))}
           </ul>

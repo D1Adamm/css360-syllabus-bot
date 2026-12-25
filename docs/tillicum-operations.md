@@ -30,16 +30,26 @@ of the two controls applies:
 | --- | --- | --- |
 | Request `preparing`, data prepared, no active run | **Queue training** | The first run for a course. |
 | Request `ready` or `failed`, no active run | **Train new version** | Another run for a course that already finished one. Every earlier run and registered version is kept. |
-| A run stuck in `submitted`/`training` and silent for 6 h | **Retry training** | Disaster recovery. Retires the stuck run and queues a replacement. |
+| A failed run, one stuck in `submitted`/`training` and silent for 6 h, an expired claim, or a waiting run a worker put back or whose data changed | **Retry training** | Disaster recovery. Retires that run and queues a replacement. |
 
 **Train new version** and **Retry training** are not interchangeable. Retry
 *retires* the run a course is waiting on — using it on a run that succeeded
 would rewrite a good result as `failed` to get a side effect. Retraining
 supersedes nothing.
 
-Both reuse the dataset already prepared for the course. Nothing is re-exported
-and no split is recomputed unless an administrator explicitly runs **Rebuild
-dataset** and **Prepare training split** first.
+**Train new version** prepares the data again first, from every example approved
+at that moment, and queues the run for exactly that data. Its dialog says how
+many are approved now and how many the last model was trained from; at least 30
+must be approved. **Retry training** uses the data as it is prepared now and
+re-exports nothing, unless that data changed under a waiting run.
+
+A queued run is pinned to the exact files it was queued with, so changing them
+would make the cluster refuse it. While a run is waiting, **Re-prepare training
+data**, **Rebuild dataset** and **Prepare training split** therefore ask first,
+and then prepare the data and replace the waiting run together. Cancelling
+changes nothing. If the files changed under a waiting run anyway (a preparation
+that failed half-way, or two administrators at once) the page says so, and
+Retry training prepares the data again and replaces the run.
 
 Then:
 

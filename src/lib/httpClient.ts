@@ -22,13 +22,18 @@ export class ApiError extends Error {
    * details, which are most of them.
    */
   code?: string;
+  /** Seconds to wait before trying again, when the backend sent `Retry-After`. */
+  retryAfterSeconds?: number;
 
-  constructor(message: string, status?: number, code?: string) {
+  constructor(message: string, status?: number, code?: string, retryAfterSeconds?: number) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     if (code !== undefined) {
       this.code = code;
+    }
+    if (retryAfterSeconds !== undefined) {
+      this.retryAfterSeconds = retryAfterSeconds;
     }
   }
 }
@@ -116,6 +121,12 @@ export interface RequestOptions {
 
 export function timeoutMessage(timeoutMs: number): string {
   return `No response after ${Math.round(timeoutMs / 1000)} seconds. The request was stopped.`;
+}
+
+/** `Retry-After` in seconds; the backend never sends the HTTP-date form. */
+function readRetryAfter(response: Response): number | undefined {
+  const seconds = Number(response.headers?.get('Retry-After') ?? '');
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
 }
 
 async function readDetail(
@@ -207,7 +218,12 @@ export async function requestJson<T>(path: string, options: RequestOptions): Pro
     if (response.status === 401) {
       notifyUnauthorized();
     }
-    throw new ApiError(detail.message, response.status, detail.code);
+    throw new ApiError(
+      detail.message,
+      response.status,
+      detail.code,
+      readRetryAfter(response),
+    );
   }
 
   if (response.status === 204) {

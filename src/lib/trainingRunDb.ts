@@ -145,6 +145,7 @@ export function parseTrainingRun(runId: string, value: unknown): TrainingRun | n
     ...(typeof record.datasetSha256 === 'string' && record.datasetSha256.trim() !== ''
       ? { datasetSha256: record.datasetSha256 }
       : {}),
+    ...(record.datasetChanged === true ? { datasetChanged: true } : {}),
     approvedExampleCount: asCount(record.approvedExampleCount),
     trainExamples: asCount(record.trainExamples),
     validationExamples: asCount(record.validationExamples),

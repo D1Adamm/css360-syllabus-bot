@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
+import { FormOutcome } from '../ui/FormOutcome';
 import type { SeedExample } from '../../types';
 import {
   generateUserSeedId,
@@ -15,7 +16,11 @@ export interface ContributeFormProps {
   /** Section names offered as evidence choices, drawn from the syllabus. */
   sections: string[];
   isSaving: boolean;
+  /** The outcome of the last submission, shown beside the button. */
+  status?: React.ReactNode;
   onSubmit: (example: SeedExample) => Promise<void>;
+  /** Something typed was not valid, so nothing was sent. */
+  onRefused: () => void;
 }
 
 interface Values {
@@ -45,12 +50,16 @@ export function ContributeForm({
   existing,
   sections,
   isSaving,
+  status,
   onSubmit,
+  onRefused,
 }: ContributeFormProps) {
   const formId = useId();
   const [values, setValues] = useState<Values>(INITIAL);
   const [errors, setErrors] = useState<Errors>({});
+  const submitRef = useRef<HTMLButtonElement>(null);
   const questionRef = useRef<HTMLTextAreaElement>(null);
+  const answerRef = useRef<HTMLTextAreaElement>(null);
 
   function update<K extends keyof Values>(field: K, value: Values[K]) {
     setValues((current) => ({ ...current, [field]: value }));
@@ -93,6 +102,9 @@ export function ContributeForm({
     const nextErrors = validate();
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
+      onRefused();
+      // The errors are far above the button on a phone.
+      (nextErrors.question ? questionRef : answerRef).current?.focus();
       return;
     }
 
@@ -110,10 +122,17 @@ export function ContributeForm({
       createdAt: new Date().toISOString(),
     };
 
-    await onSubmit(example);
+    try {
+      await onSubmit(example);
+    } catch {
+      // The page shows why through `status`; what was typed stays to retry.
+      return;
+    }
     setValues(INITIAL);
     setErrors({});
-    questionRef.current?.focus();
+    // Stay at the button, where the outcome is. Moving to the first field
+    // scrolled the outcome off a phone's screen.
+    submitRef.current?.focus({ preventScroll: true });
   }
 
   return (
@@ -126,8 +145,8 @@ export function ContributeForm({
       >
         {({ id, describedBy, invalid }) => (
           <textarea
-            id={id}
             ref={questionRef}
+            id={id}
             aria-describedby={describedBy}
             aria-invalid={invalid}
             value={values.question}
@@ -148,6 +167,7 @@ export function ContributeForm({
       >
         {({ id, describedBy, invalid }) => (
           <textarea
+            ref={answerRef}
             id={id}
             aria-describedby={describedBy}
             aria-invalid={invalid}
@@ -208,8 +228,11 @@ export function ContributeForm({
         ))}
       </datalist>
 
+      <FormOutcome busy={isSaving}>{status}</FormOutcome>
+
       <div className="contribute__submit">
         <Button
+          ref={submitRef}
           type="submit"
           variant="primary"
           loading={isSaving}

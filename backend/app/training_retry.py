@@ -112,6 +112,17 @@ def retry_training_run(
         )
 
     run_id = request.get("currentRunId")
+    previous = (
+        db_training_runs.get_training_run(conn, safe_course_id, run_id) if run_id else None
+    )
+    # A queue call whose follow-up write failed leaves a waiting run the request
+    # does not name: it names nothing, or a run that already ended. Going by the
+    # pointer alone, that run could be neither retried nor replaced.
+    if previous is None or previous["state"] in db_training_runs.TERMINAL_RUN_STATES:
+        active = db_training_runs.find_active_training_run(conn, safe_course_id)
+        if active is not None:
+            previous = active
+            run_id = active["runId"]
     if not run_id:
         raise RetryNotEligibleError(
             f'Course "{safe_course_id}" has no training run to retry. '
@@ -119,7 +130,6 @@ def retry_training_run(
             status_code=404,
         )
 
-    previous = db_training_runs.get_training_run(conn, safe_course_id, run_id)
     if previous is None:
         raise RetryNotEligibleError(
             f'Training run "{run_id}" was not found for course '
@@ -154,6 +164,21 @@ def retry_training_run(
     preparation = request.get("preparation")
     preparation = preparation if isinstance(preparation, Mapping) else {}
 
+    # When the files on disk are the ones the request's latest preparation
+    # recorded, and not the ones the retired run was queued with, the approved
+    # count is that preparation's. Carrying the old run's would label the
+    # replacement with a number of examples it is not trained on.
+    reprepared = (
+        pinned is not None
+        and preparation.get("datasetSha256") == pinned
+        and previous.get("datasetSha256") != pinned
+    )
+    if reprepared:
+        disk_counts = {
+            **disk_counts,
+            "approvedExampleCount": preparation.get("sourceApprovedExampleCount"),
+        }
+
     # The dataset reference is carried, never rebuilt. If neither the run nor
     # the preparation record has one there is nothing to point a job at, and
     # queueing a run without it would fail on the cluster instead of here.
@@ -179,7 +204,11 @@ def retry_training_run(
         mode=previous.get("mode") or "full",
         dataset_ref=str(dataset_ref),
         approved_example_count=_carried_count(
-            {}, previous, preparation, "approvedExampleCount", "sourceApprovedExampleCount"
+            disk_counts if reprepared else {},
+            previous,
+            preparation,
+            "approvedExampleCount",
+            "sourceApprovedExampleCount",
         ),
         train_examples=_carried_count(disk_counts, previous, preparation, "trainExamples"),
         validation_examples=_carried_count(

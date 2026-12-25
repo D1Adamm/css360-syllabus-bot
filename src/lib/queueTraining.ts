@@ -1,13 +1,19 @@
 import { assertValidCourseId } from './courseId';
 import { updateCourseModelRequest } from './courseModelRequestDb';
 import { ApiError, enqueueTrainingRun, retryTrainingRun } from './api';
+import type { EnqueueTrainingRunBody } from './api';
+import { refreshTrainingData } from './prepareTrainingData';
 import {
   DuplicateTrainingRunError,
   fetchCourseTrainingRuns,
   findActiveTrainingRun,
 } from './trainingRunDb';
-import type { TrainingRun as TrainingRunType } from '../types';
-import type { CourseModelRequest, TrainingMode, TrainingRun } from '../types';
+import type {
+  CourseModelRequest,
+  CourseModelRequestPreparation,
+  TrainingMode,
+  TrainingRun,
+} from '../types';
 
 /**
  * Queueing a prepared request for training.
@@ -51,6 +57,41 @@ export function canQueueTraining(
   );
 }
 
+/**
+ * Ask the backend to queue a run for the data one preparation recorded.
+ *
+ * The backend answers 409 for two different things. Without a code it is a
+ * second outstanding run for the course. With one (`dataset_changed`,
+ * `dataset_not_prepared`) the prepared files are not what was recorded, and its
+ * message says what to do; calling that a duplicate named a run that did not
+ * exist and hid the way out.
+ */
+async function enqueuePreparedRun(
+  courseId: string,
+  mode: TrainingMode,
+  preparation: CourseModelRequestPreparation,
+): Promise<TrainingRun> {
+  const body: EnqueueTrainingRunBody = {
+    mode,
+    // The reference the preparation stage recorded, not anything absolute a
+    // machine reported.
+    datasetRef: preparation.datasetRef,
+    approvedExampleCount: preparation.sourceApprovedExampleCount,
+    trainExamples: preparation.trainExamples,
+    validationExamples: preparation.validationExamples,
+  };
+
+  try {
+    const queued = await enqueueTrainingRun(courseId, body);
+    return { ...(queued.run as object), runId: queued.runId } as TrainingRun;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409 && !error.code) {
+      throw new DuplicateTrainingRunError();
+    }
+    throw error;
+  }
+}
+
 export interface QueueTrainingResult {
   run: TrainingRun;
 }
@@ -75,27 +116,7 @@ export async function queueTrainingForRequest(
     throw new DuplicateTrainingRunError();
   }
 
-  let queued;
-  try {
-    queued = await enqueueTrainingRun(courseId, {
-      mode,
-      // The reference the preparation stage recorded, not anything absolute a
-      // machine reported.
-      datasetRef: request.preparation.datasetRef,
-      approvedExampleCount: request.preparation.sourceApprovedExampleCount,
-      trainExamples: request.preparation.trainExamples,
-      validationExamples: request.preparation.validationExamples,
-    });
-  } catch (error) {
-    // The backend refuses a second outstanding run with 409, the same rule the
-    // browser used to enforce itself.
-    if (error instanceof ApiError && error.status === 409) {
-      throw new DuplicateTrainingRunError();
-    }
-    throw error;
-  }
-
-  const run = { ...(queued.run as object), runId: queued.runId } as TrainingRunType;
+  const run = await enqueuePreparedRun(courseId, mode, request.preparation);
 
   /*
    * Point the request at the run.
@@ -129,10 +150,9 @@ export async function queueTrainingForRequest(
  * effect. A retrain supersedes nothing — the previous run stays `succeeded`,
  * its model version stays registered, and a new run is queued alongside it.
  *
- * The dataset is reused, not rebuilt. The prepared split is still on the
- * backend and the worker verifies its checksums and counts before training, so
- * re-exporting is work that changes nothing unless the approved set has moved —
- * and if an administrator wants that, Rebuild dataset is right there.
+ * The data is always prepared again first. It used to be reused as it was, so
+ * examples approved since the last model were left out of the next one without a
+ * word, and a whole training run could return the model the course already had.
  * ------------------------------------------------------------------------ */
 
 /** Requests that are finished with, and so free to start something new. */
@@ -142,46 +162,10 @@ const TERMINAL_REQUEST_STATUSES: readonly CourseModelRequest['status'][] = [
 ];
 
 /**
- * The dataset a retrain would use, or null when there is nothing to reuse.
- *
- * The request's own preparation record first: it is the most recent statement
- * of what was prepared for this course. A request registered before that record
- * existed falls back to the last run that carried a dataset, which is how a
- * course whose only history is a hand-registered model can still be retrained.
- */
-export function findReusableDataset(
-  request: CourseModelRequest | null,
-  runs: TrainingRun[] = [],
-): { datasetRef: string; approvedExampleCount: number; trainExamples: number; validationExamples: number } | null {
-  if (request?.preparation?.datasetRef) {
-    return {
-      datasetRef: request.preparation.datasetRef,
-      approvedExampleCount: request.preparation.sourceApprovedExampleCount,
-      trainExamples: request.preparation.trainExamples,
-      validationExamples: request.preparation.validationExamples,
-    };
-  }
-
-  for (let index = runs.length - 1; index >= 0; index -= 1) {
-    const run = runs[index];
-    if (run && run.datasetRef) {
-      return {
-        datasetRef: run.datasetRef,
-        approvedExampleCount: run.approvedExampleCount,
-        trainExamples: run.trainExamples,
-        validationExamples: run.validationExamples,
-      };
-    }
-  }
-
-  return null;
-}
-
-/**
  * Whether an admin should be offered a Train new version control.
  *
- * Three conditions, and the middle one is the one that matters: no active run.
- * That is the same rule `canQueueTraining` applies and the same rule the
+ * A finished request and no active run. The second is the one that matters: it
+ * is the same rule `canQueueTraining` applies and the same rule the
  * backend enforces atomically on the insert, so a course can never end up with
  * two runs competing for one course's queue slot.
  */
@@ -192,29 +176,35 @@ export function canQueueNewVersion(
   if (!request || !TERMINAL_REQUEST_STATUSES.includes(request.status)) {
     return false;
   }
-  if (findActiveTrainingRun(runs) !== null) {
-    return false;
-  }
-  return findReusableDataset(request, runs) !== null;
+  return findActiveTrainingRun(runs) === null;
 }
 
-export class NoReusableDatasetError extends Error {
-  constructor() {
-    super(
-      'This course has no prepared training data to reuse. Rebuild the dataset ' +
-        'and prepare a split first.',
-    );
-    this.name = 'NoReusableDatasetError';
-  }
+/**
+ * How many approved examples the course's last finished model was trained from,
+ * or null when no finished run recorded it.
+ */
+export function lastTrainedExampleCount(runs: TrainingRun[]): number | null {
+  const trained = runs.filter((run) => run.state === 'succeeded').at(-1);
+  return trained && trained.approvedExampleCount > 0 ? trained.approvedExampleCount : null;
+}
+
+export interface QueueNewVersionResult extends QueueTrainingResult {
+  /** What the new run will train on. */
+  preparation: CourseModelRequestPreparation;
 }
 
 /**
  * Queue a fresh run for a course that already has a finished model.
  *
+ * The training data is prepared from everything approved now, then the run is
+ * queued for exactly that data. The duplicate check comes first, so a course with
+ * a run waiting keeps the data that run is pinned to.
+ *
  * Everything that exists is preserved. The previous run keeps its state, its
  * job id and its history; the registered model version keeps serving until a
- * new one is registered and deliberately published. The only writes are a new
- * `training_runs` row and the request pointer that has to move with it.
+ * new one is registered and deliberately published. Besides the prepared data, the
+ * only writes are a new `training_runs` row and the request pointer that has to
+ * move with it.
  *
  * That pointer is not optional bookkeeping. Every cluster callback is checked
  * against `currentRunId` — a report from a run the request does not point at is
@@ -229,18 +219,12 @@ export class NoReusableDatasetError extends Error {
 export async function queueNewVersionForRequest(
   courseId: string,
   request: CourseModelRequest | null,
-  runs: TrainingRun[] = [],
   mode: TrainingMode = 'full',
-): Promise<QueueTrainingResult> {
+): Promise<QueueNewVersionResult> {
   assertValidCourseId(courseId);
 
   if (!request || !TERMINAL_REQUEST_STATUSES.includes(request.status)) {
     throw new TrainingNotPreparedError();
-  }
-
-  const dataset = findReusableDataset(request, runs);
-  if (!dataset) {
-    throw new NoReusableDatasetError();
   }
 
   // A cheap pre-check, not the guard. The backend's conditional INSERT decides
@@ -250,24 +234,15 @@ export async function queueNewVersionForRequest(
     throw new DuplicateTrainingRunError();
   }
 
-  let queued;
-  try {
-    queued = await enqueueTrainingRun(courseId, { mode, ...dataset });
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 409) {
-      throw new DuplicateTrainingRunError();
-    }
-    throw error;
-  }
-
-  const run = { ...(queued.run as object), runId: queued.runId } as TrainingRunType;
+  const { preparation } = await refreshTrainingData(courseId);
+  const run = await enqueuePreparedRun(courseId, mode, preparation);
 
   await updateCourseModelRequest(courseId, {
     currentRunId: run.runId,
     launchError: '',
   });
 
-  return { run };
+  return { run, preparation };
 }
 
 
@@ -314,7 +289,9 @@ function claimHasExpired(run: TrainingRun, now: Date): boolean {
 }
 
 /**
- * The run a retry would act on: the one the request points at.
+ * The run a retry would act on: the one the request points at, or the course's
+ * active run when that one has ended. The same choice the backend makes; the
+ * pointer alone misses a run that was queued but never written to the request.
  *
  * Falls back to the newest run only when the request carries no pointer, which
  * is the shape of a request queued before `currentRunId` was written.
@@ -326,10 +303,22 @@ export function findRetryTargetRun(
   if (!request) {
     return null;
   }
-  if (request.currentRunId) {
-    return runs.find((run) => run.runId === request.currentRunId) ?? null;
+  const named = runs.find((run) => run.runId === request.currentRunId) ?? null;
+  const active = findActiveTrainingRun(named ? [named] : []) ?? findActiveTrainingRun(runs);
+  if (active || request.currentRunId) {
+    return active ?? named;
   }
   return runs.length > 0 ? (runs[runs.length - 1] ?? null) : null;
+}
+
+/**
+ * Whether the data changed under a waiting run, so the cluster will refuse it.
+ *
+ * The backend's answer, from the files themselves. A run a worker put back for
+ * some other reason (a submission that failed) is not this: its data is fine.
+ */
+export function waitingRunIsOutOfDate(run: TrainingRun): boolean {
+  return run.state === 'queued' && run.datasetChanged === true;
 }
 
 /**
@@ -359,17 +348,11 @@ export function canRetryTraining(
     return true;
   }
 
-  // A queued run is normally exactly what a retry would produce. Not when a
-  // worker has already put it back with a reason, or when it is pinned to a
-  // dataset digest that the request's latest preparation no longer matches
-  // (the data was re-prepared under it): then the replacement would be queued
-  // for the current data. Mirrors the backend's `training_run_retry_block`.
+  // A healthy queued run is exactly what a retry would produce. One a worker put
+  // back with a reason, or whose data changed, is not. Mirrors the backend's
+  // `training_run_retry_block`.
   if (run.state === 'queued') {
-    const prepared = request.preparation?.datasetSha256;
-    return (
-      Boolean(run.error) ||
-      Boolean(run.datasetSha256 && prepared && run.datasetSha256 !== prepared)
-    );
+    return Boolean(run.error) || waitingRunIsOutOfDate(run);
   }
 
   if (LIVE_JOB_RUN_STATES.includes(run.state)) {
@@ -406,7 +389,29 @@ export async function retryTrainingForRequest(
   const run = {
     ...(response.run as object),
     runId: response.runId,
-  } as TrainingRunType;
+  } as TrainingRun;
 
   return { run, supersededRunId: response.supersededRunId };
+}
+
+export interface ReplaceWaitingRunResult extends RetryTrainingResult {
+  preparation: CourseModelRequestPreparation;
+}
+
+/**
+ * Prepare a course's training data again and replace the run waiting on it.
+ *
+ * A waiting run is pinned to the exact files it was queued with, so changing
+ * them breaks it: the cluster refuses it, after someone has signed in to run the
+ * queue. Every control that changes the data goes through here while a run is
+ * waiting, so the two always move together. If there are too few approved
+ * examples nothing has been written and the waiting run is untouched. If it fails
+ * later the files may already have changed; the backend then reports the run as
+ * out of date, and the page says so.
+ */
+export async function prepareAndReplaceWaitingRun(
+  courseId: string,
+): Promise<ReplaceWaitingRunResult> {
+  const { preparation } = await refreshTrainingData(courseId);
+  return { ...(await retryTrainingForRequest(courseId)), preparation };
 }

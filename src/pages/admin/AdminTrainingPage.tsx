@@ -18,20 +18,22 @@ import {
   updateCourseModelRequest,
 } from '../../lib/courseModelRequestDb';
 import { countExamples } from '../../lib/exampleCounts';
-import { canRequestCourseModel } from '../../lib/modelStatus';
+import { RECOMMENDED_APPROVED_EXAMPLES, canRequestCourseModel } from '../../lib/modelStatus';
 import {
   canQueueNewVersion,
   canQueueTraining,
   canRetryTraining,
   findRetryTargetRun,
-  findReusableDataset,
+  lastTrainedExampleCount,
+  prepareAndReplaceWaitingRun,
   queueNewVersionForRequest,
   queueTrainingForRequest,
   retryTrainingForRequest,
+  waitingRunIsOutOfDate,
+  type ReplaceWaitingRunResult,
 } from '../../lib/queueTraining';
 import {
   fetchCourseTrainingRuns,
-  findActiveTrainingRun,
   findRunHoldingDataset,
 } from '../../lib/trainingRunDb';
 import {
@@ -72,6 +74,71 @@ function oversizedNote(count: number, maxSeqLength: number | null): string {
   );
 }
 
+/** What one preparation produced, in a sentence. */
+function describePreparation(preparation: CourseModelRequestPreparation): string {
+  return (
+    `Prepared ${preparation.trainExamples} train / ` +
+    `${preparation.validationExamples} validation from ` +
+    `${preparation.sourceApprovedExampleCount} approved.` +
+    (preparation.datasetSha256
+      ? ` Dataset ${shortDigest(preparation.datasetSha256)}.`
+      : '') +
+    (preparation.oversizedExamples
+      ? ` ${oversizedNote(preparation.oversizedExamples, null)}`
+      : '')
+  );
+}
+
+function describeReplacement(result: ReplaceWaitingRunResult): string {
+  return (
+    `${describePreparation(result.preparation)} Replaced waiting run ` +
+    `${result.supersededRunId} with ${result.run.runId}, which uses this data.`
+  );
+}
+
+const QUEUE_UNREADABLE =
+  'Could not check whether a training run is waiting on this data, so nothing was changed. Try again.';
+
+async function fetchWaitingRun(courseId: string): Promise<TrainingRun | undefined> {
+  return (await fetchCourseTrainingRuns(courseId)).find((run) => run.state === 'queued');
+}
+
+/**
+ * Asked before anything changes the data a waiting run depends on.
+ *
+ * The run is pinned to the files as they are, so there is no such thing as
+ * changing them and keeping it. The choice is both or neither.
+ */
+function ReplaceWaitingRunDialog({
+  runId,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  /** The waiting run, or null while nothing is being asked. */
+  runId: string | null;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <ConfirmDialog
+      open={runId !== null}
+      title="Replace the waiting training run?"
+      description={
+        `Run ${runId} is waiting and can only train on the data it was queued with. ` +
+        'If you continue, the training data is prepared again from every approved ' +
+        'example, that run is retired and kept in the history, and a new run is ' +
+        'queued in its place with the new data.'
+      }
+      confirmLabel="Prepare again and replace the run"
+      busy={busy}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    />
+  );
+}
+
 /**
  * Dataset export and train/validation split.
  *
@@ -85,7 +152,7 @@ function oversizedNote(count: number, maxSeqLength: number | null): string {
 interface CourseTrainingState {
   hasExport: boolean;
   exampleCount: number;
-  busy: 'export' | 'split' | null;
+  busy: 'export' | 'split' | 'replace' | null;
   message: string | null;
   error: boolean;
 }
@@ -131,6 +198,56 @@ function CourseTrainingRow({
   useEffect(() => {
     void refreshStatus();
   }, [refreshStatus]);
+
+  // The waiting run a change to the data would break, while that is being asked.
+  const [replacing, setReplacing] = useState<string | null>(null);
+
+  /**
+   * Change the prepared data, unless a run is waiting on it.
+   *
+   * Read fresh: this list does not know the queue, and a run may have been
+   * queued since the page loaded. When it cannot be read nothing is changed. A
+   * run that is past waiting is the backend's to refuse, and it does.
+   */
+  async function changeData(kind: 'export' | 'split', change: () => Promise<void>) {
+    setState((current) => ({ ...current, busy: kind, message: null, error: false }));
+    let waiting: TrainingRun | undefined;
+    try {
+      waiting = await fetchWaitingRun(courseId);
+    } catch {
+      setState((current) => ({
+        ...current,
+        busy: null,
+        message: QUEUE_UNREADABLE,
+        error: true,
+      }));
+      return;
+    }
+    if (waiting) {
+      setState((current) => ({ ...current, busy: null }));
+      setReplacing(waiting.runId);
+      return;
+    }
+    await change();
+  }
+
+  async function handleReplace() {
+    setReplacing(null);
+    setState((current) => ({ ...current, busy: 'replace', message: null, error: false }));
+    try {
+      const message = describeReplacement(await prepareAndReplaceWaitingRun(courseId));
+      setState((current) => ({ ...current, busy: null, message, error: false }));
+    } catch (error) {
+      setState((current) => ({
+        ...current,
+        busy: null,
+        message: error instanceof Error ? error.message : 'Replacing the run failed.',
+        error: true,
+      }));
+    }
+    await refreshStatus();
+    onRequestPreparationUpdated();
+  }
 
   async function handleExport() {
     setState((current) => ({ ...current, busy: 'export', message: null, error: false }));
@@ -200,17 +317,15 @@ function CourseTrainingRow({
         ? ` · ${oversizedNote(details.oversizedExamples, details.maxSeqLength)}`
         : '');
     const stale =
-      `${prepared}, but this course's model request still records the previous ` +
-      'split, so Train new version would use the old counts.';
+      `${prepared}, but this course's model request still records the previous split.`;
 
     /*
      * Record the new split on the course's model request.
      *
-     * Train new version reads `request.preparation`, and the Re-prepare control
-     * that normally writes it is hidden once a request is `ready`. Without this
-     * a course that already has a model keeps offering the split it was first
-     * trained on. Only `preparation` is sent: status, the current run pointer,
-     * runs and registered versions are left exactly as they are.
+     * Queue training reads `request.preparation`, and the backend refuses a run
+     * whose recorded counts are not those of the files. Only `preparation` is
+     * sent: status, the current run pointer, runs and registered versions are
+     * left exactly as they are.
      */
     const approvedSource = sourceExamples ?? counts?.approved ?? null;
     if (approvedSource === null) {
@@ -299,8 +414,8 @@ function CourseTrainingRow({
         <Button
           size="sm"
           variant="secondary"
-          onClick={() => void handleExport()}
-          loading={state.busy === 'export'}
+          onClick={() => void changeData('export', handleExport)}
+          loading={state.busy === 'export' || state.busy === 'replace'}
           loadingLabel="Building…"
           disabled={busy}
         >
@@ -309,7 +424,7 @@ function CourseTrainingRow({
         <Button
           size="sm"
           variant="secondary"
-          onClick={() => void handleSplit()}
+          onClick={() => void changeData('split', handleSplit)}
           loading={state.busy === 'split'}
           loadingLabel="Preparing…"
           disabled={busy || !state.hasExport}
@@ -322,6 +437,13 @@ function CourseTrainingRow({
           Prepare training split
         </Button>
       </div>
+
+      <ReplaceWaitingRunDialog
+        runId={replacing}
+        busy={busy}
+        onConfirm={() => void handleReplace()}
+        onCancel={() => setReplacing(null)}
+      />
     </li>
   );
 }
@@ -391,6 +513,30 @@ function requestTone(status: CourseModelRequest['status']) {
     default:
       return 'neutral' as const;
   }
+}
+
+/**
+ * How much of the approved set the last model has not seen, in a sentence.
+ *
+ * A difference between two counts, and worded as one: an example can also have
+ * been edited or replaced, which no count shows.
+ */
+function describeNewExamples(approvedNow: number | null, trainedOn: number | null): string {
+  if (approvedNow === null) {
+    return 'The approved examples could not be counted just now.';
+  }
+  const now = `${approvedNow} example${approvedNow === 1 ? ' is' : 's are'} approved now`;
+  if (trainedOn === null) {
+    return `${now}.`;
+  }
+  const difference = approvedNow - trainedOn;
+  if (difference === 0) {
+    return `${now}, the same number the last model was trained from.`;
+  }
+  return (
+    `${now}, ${Math.abs(difference)} ${difference > 0 ? 'more' : 'fewer'} than the ` +
+    `${trainedOn} the last model was trained from.`
+  );
 }
 
 /** Newest run first — that is the one an operator is asking about. */
@@ -464,9 +610,18 @@ function OutstandingRequests({ refreshKey }: { refreshKey: number }) {
    * leaves every finished run exactly where it is. A shared piece of state
    * would make the wrong dialog a one-character mistake.
    */
-  const [confirmingRetrain, setConfirmingRetrain] = useState<RequestRow | null>(
-    null,
-  );
+  const [confirmingRetrain, setConfirmingRetrain] = useState<{
+    row: RequestRow;
+    /** Approved examples right now, or null when they could not be counted. */
+    approvedNow: number | null;
+  } | null>(null);
+  /** The course whose approved examples are being counted for that dialog. */
+  const [counting, setCounting] = useState<string | null>(null);
+  /** The course whose waiting run would be replaced by preparing again. */
+  const [confirmingReplace, setConfirmingReplace] = useState<{
+    courseId: string;
+    runId: string;
+  } | null>(null);
   const [messages, setMessages] = useState<Record<string, string>>({});
   const [reload, setReload] = useState(0);
 
@@ -553,29 +708,45 @@ function OutstandingRequests({ refreshKey }: { refreshKey: number }) {
     }
   }
 
+  /**
+   * Prepare again, unless a run is waiting on the data: then ask first.
+   *
+   * The queue is read fresh, not from this page: a run may have been queued
+   * since it loaded, and a queue that could not be read then shows as empty.
+   */
+  async function askToPrepare(courseId: string) {
+    setPreparing(courseId);
+    setMessages((current) => ({ ...current, [courseId]: '' }));
+    let waiting: TrainingRun | undefined;
+    try {
+      waiting = await fetchWaitingRun(courseId);
+    } catch {
+      setPreparing(null);
+      setMessages((current) => ({ ...current, [courseId]: QUEUE_UNREADABLE }));
+      return;
+    }
+    if (waiting) {
+      setPreparing(null);
+      setConfirmingReplace({ courseId, runId: waiting.runId });
+      return;
+    }
+    await prepare(courseId);
+  }
+
   /*
    * Runs the existing export + split endpoints for one course and records the
    * result on that course's request. Nothing is submitted or trained.
    */
-  async function prepare(courseId: string) {
+  async function prepare(courseId: string, { replaceWaiting = false } = {}) {
+    setConfirmingReplace(null);
     setPreparing(courseId);
     setMessages((current) => ({ ...current, [courseId]: '' }));
 
     try {
-      const { preparation } = await prepareTrainingDataForRequest(courseId);
-      setMessages((current) => ({
-        ...current,
-        [courseId]:
-          `Prepared ${preparation.trainExamples} train / ` +
-          `${preparation.validationExamples} validation from ` +
-          `${preparation.sourceApprovedExampleCount} approved.` +
-          (preparation.datasetSha256
-            ? ` Dataset ${shortDigest(preparation.datasetSha256)}.`
-            : '') +
-          (preparation.oversizedExamples
-            ? ` ${oversizedNote(preparation.oversizedExamples, null)}`
-            : ''),
-      }));
+      const message = replaceWaiting
+        ? describeReplacement(await prepareAndReplaceWaitingRun(courseId))
+        : describePreparation((await prepareTrainingDataForRequest(courseId)).preparation);
+      setMessages((current) => ({ ...current, [courseId]: message }));
     } catch (error) {
       setMessages((current) => ({
         ...current,
@@ -656,14 +827,35 @@ function OutstandingRequests({ refreshKey }: { refreshKey: number }) {
     }
   }
 
+  /** Counts what is approved now, so the dialog can say what would be new. */
+  async function askToTrainNewVersion(row: RequestRow) {
+    setCounting(row.courseId);
+    let approvedNow: number | null = null;
+    try {
+      approvedNow = countExamples((await listCourseSeeds(row.courseId)).seeds || []).approved;
+    } catch {
+      // The dialog says the count is missing; preparing counts again anyway.
+    } finally {
+      setCounting(null);
+    }
+    if (approvedNow !== null && approvedNow < RECOMMENDED_APPROVED_EXAMPLES) {
+      const refusal = new InsufficientApprovedExamplesError(
+        approvedNow,
+        RECOMMENDED_APPROVED_EXAMPLES,
+      );
+      setMessages((current) => ({ ...current, [row.courseId]: refusal.message }));
+      return;
+    }
+    setConfirmingRetrain({ row, approvedNow });
+  }
+
   /**
-   * Queues a fresh run for a course that already finished one.
+   * Prepares the data again and queues a fresh run for a course that already
+   * finished one.
    *
    * Nothing existing is touched. The previous run keeps its state and its job
    * id, its registered model version stays current and stays published, and
-   * this adds one queued run beside them. The prepared dataset is reused —
-   * re-exporting would change nothing unless the approved set has moved, and
-   * Rebuild dataset is the control for that.
+   * this adds one queued run beside them.
    */
   async function trainNewVersion(row: RequestRow) {
     setConfirmingRetrain(null);
@@ -671,17 +863,15 @@ function OutstandingRequests({ refreshKey }: { refreshKey: number }) {
     setMessages((current) => ({ ...current, [row.courseId]: '' }));
 
     try {
-      const { run } = await queueNewVersionForRequest(
-        row.courseId,
-        row.request,
-        row.runs,
-      );
+      const { run, preparation } = await queueNewVersionForRequest(row.courseId, row.request);
       setMessages((current) => ({
         ...current,
         [row.courseId]:
-          `Queued ${run.mode} run ${run.runId} for a new version. Earlier runs ` +
-          'and the current model version are unchanged. It will be picked up ' +
-          'the next time the queue is run on the cluster.',
+          `${describePreparation(preparation)} Queued ${run.mode} run ${run.runId} ` +
+          'for a new version. Earlier runs and the current model version are unchanged.' +
+          (preparation.oversizedExamples
+            ? ' Deal with the long examples and prepare again before running the queue.'
+            : ' It will be picked up the next time the queue is run on the cluster.'),
       }));
     } catch (error) {
       setMessages((current) => ({
@@ -838,11 +1028,9 @@ function OutstandingRequests({ refreshKey }: { refreshKey: number }) {
                     the export and split are both idempotent overwrites — but
                     not while a worker holds the prepared files (a claimed,
                     submitted or training run): the backend refuses the rewrite
-                    (audit finding B10). A merely queued run does not block it;
-                    it is pinned to its digest, so re-preparing makes it stale —
-                    the worker refuses it for good (the run ends `failed` with
-                    the reason, and is not claimed again) and Retry or Queue
-                    training queues a replacement for the new data. */}
+                    (audit finding B10). A merely queued run does not block it,
+                    but it is pinned to its digest, so preparing again asks first
+                    and then replaces it. */}
                 {row.request.status !== 'ready' &&
                   row.request.status !== 'failed' &&
                   !row.request.training &&
@@ -853,18 +1041,16 @@ function OutstandingRequests({ refreshKey }: { refreshKey: number }) {
                       it finishes; Retry appears if its lease or its reports lapse.
                     </p>
                   )}
-                {row.request.status !== 'ready' &&
-                  row.request.status !== 'failed' &&
-                  !row.request.training &&
-                  !findRunHoldingDataset(row.runs) &&
-                  findActiveTrainingRun(row.runs) && (
-                    <p className="ui-text-xs ui-text-muted" role="note">
-                      A queued run is pinned to the current training data. Re-preparing
-                      makes that run stale: the worker refuses it and marks it failed
-                      with the reason, and Retry or Queue training then queues a
-                      replacement for the new data.
-                    </p>
-                  )}
+                {/* For every request, finished ones included: a run that
+                    cannot train is worth knowing about before someone signs in
+                    to the cluster to run the queue. */}
+                {row.runs.some(waitingRunIsOutOfDate) && (
+                  <p className="admin-row__error" role="note">
+                    The training data has changed since the waiting run was queued, so
+                    the cluster will refuse it. Retry training prepares the data again
+                    and replaces the run.
+                  </p>
+                )}
                 {row.request.status !== 'ready' &&
                   row.request.status !== 'failed' &&
                   !row.request.training &&
@@ -872,7 +1058,7 @@ function OutstandingRequests({ refreshKey }: { refreshKey: number }) {
                     <Button
                       size="sm"
                       variant="secondary"
-                      onClick={() => void prepare(row.courseId)}
+                      onClick={() => void askToPrepare(row.courseId)}
                       loading={preparing === row.courseId}
                       loadingLabel="Preparing…"
                       disabled={
@@ -911,13 +1097,16 @@ function OutstandingRequests({ refreshKey }: { refreshKey: number }) {
                   <Button
                     size="sm"
                     variant="secondary"
-                    onClick={() => setConfirmingRetrain(row)}
-                    loading={queueing === row.courseId}
-                    loadingLabel="Queueing…"
+                    onClick={() => void askToTrainNewVersion(row)}
+                    loading={queueing === row.courseId || counting === row.courseId}
+                    loadingLabel={counting === row.courseId ? 'Checking…' : 'Queueing…'}
                     disabled={
-                      preparing !== null || queueing !== null || retrying !== null
+                      preparing !== null ||
+                      queueing !== null ||
+                      retrying !== null ||
+                      counting !== null
                     }
-                    title="Queue another training run against this course's prepared dataset. Existing runs and model versions are kept."
+                    title="Prepare the data again from everything approved now, then queue another training run. Existing runs and model versions are kept."
                   >
                     Train new version
                   </Button>
@@ -932,13 +1121,22 @@ function OutstandingRequests({ refreshKey }: { refreshKey: number }) {
                   <Button
                     size="sm"
                     variant="secondary"
-                    onClick={() => setConfirming(row)}
+                    onClick={() => {
+                      // Changed data may be half-changed, so it is prepared again
+                      // rather than handed to the replacement as it is.
+                      const changed = row.runs.find(waitingRunIsOutOfDate);
+                      if (changed) {
+                        setConfirmingReplace({ courseId: row.courseId, runId: changed.runId });
+                      } else {
+                        setConfirming(row);
+                      }
+                    }}
                     loading={retrying === row.courseId}
                     loadingLabel="Retrying…"
                     disabled={
                       preparing !== null || queueing !== null || retrying !== null
                     }
-                    title="Retire this course's current run and queue a replacement against the same prepared dataset."
+                    title="Retire this course's current run and queue a replacement against the data as it is prepared now."
                   >
                     Retry training
                   </Button>
@@ -993,39 +1191,42 @@ function OutstandingRequests({ refreshKey }: { refreshKey: number }) {
         </ul>
       )}
 
-      {(() => {
-        const dataset = confirmingRetrain
-          ? findReusableDataset(confirmingRetrain.request, confirmingRetrain.runs)
-          : null;
-        return (
-          <ConfirmDialog
-            open={confirmingRetrain !== null}
-            title="Train a new version for this course?"
-            description={
-              dataset
-                ? `A new run is queued against the dataset already prepared for ` +
-                  `this course — ${dataset.trainExamples} train / ` +
-                  `${dataset.validationExamples} validation from ` +
-                  `${dataset.approvedExampleCount} approved. Nothing is ` +
-                  're-exported and no split is recomputed. Every earlier run is ' +
-                  'kept, and the current model version stays registered and keeps ' +
-                  'serving until a new one is published. This uses GPU time on ' +
-                  'the cluster.'
-                : undefined
-            }
-            confirmLabel="Queue new run"
-            cancelLabel="Cancel"
-            tone="default"
-            busy={queueing !== null}
-            onConfirm={() => {
-              if (confirmingRetrain) {
-                void trainNewVersion(confirmingRetrain);
-              }
-            }}
-            onCancel={() => setConfirmingRetrain(null)}
-          />
-        );
-      })()}
+      <ConfirmDialog
+        open={confirmingRetrain !== null}
+        title="Train a new version for this course?"
+        description={
+          confirmingRetrain
+            ? `${describeNewExamples(
+                confirmingRetrain.approvedNow,
+                lastTrainedExampleCount(confirmingRetrain.row.runs),
+              )} The training data is prepared again first, so everything approved ` +
+              'now is used. Every earlier run is kept, and the current model version ' +
+              'stays registered and keeps serving until a new one is published. This ' +
+              'uses GPU time on the cluster.'
+            : undefined
+        }
+        confirmLabel="Prepare and queue new run"
+        cancelLabel="Cancel"
+        tone="default"
+        busy={queueing !== null}
+        onConfirm={() => {
+          if (confirmingRetrain) {
+            void trainNewVersion(confirmingRetrain.row);
+          }
+        }}
+        onCancel={() => setConfirmingRetrain(null)}
+      />
+
+      <ReplaceWaitingRunDialog
+        runId={confirmingReplace?.runId ?? null}
+        busy={preparing !== null}
+        onConfirm={() => {
+          if (confirmingReplace) {
+            void prepare(confirmingReplace.courseId, { replaceWaiting: true });
+          }
+        }}
+        onCancel={() => setConfirmingReplace(null)}
+      />
 
       {(() => {
         const target = confirming ? findRetryTargetRun(confirming.request, confirming.runs) : null;
@@ -1038,9 +1239,9 @@ function OutstandingRequests({ refreshKey }: { refreshKey: number }) {
                 ? `Run ${target.runId} (${target.state}${
                     target.jobId ? `, job ${target.jobId}` : ''
                   }) is retired and kept in this course's history. A new run is ` +
-                  'queued against the same prepared dataset — no examples are ' +
-                  're-exported and no split is recomputed. This cannot be undone ' +
-                  'from this page.'
+                  'queued against the training data as it is prepared now — no ' +
+                  'examples are re-exported and no split is recomputed. This cannot ' +
+                  'be undone from this page.'
                 : undefined
             }
             confirmLabel="Retry training"

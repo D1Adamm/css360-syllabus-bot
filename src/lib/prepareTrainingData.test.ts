@@ -22,6 +22,7 @@ import {
   datasetRefForCourse,
   InsufficientApprovedExamplesError,
   prepareTrainingDataForRequest,
+  refreshTrainingData,
 } from './prepareTrainingData';
 
 const COURSE_490 = 'css-490-spring-2026-cgvl';
@@ -280,5 +281,30 @@ describe('what the preparation records about the dataset (audit B10)', () => {
 
     const { preparation } = await prepareTrainingDataForRequest(COURSE_490);
     expect(preparation).not.toHaveProperty('datasetSha256');
+  });
+});
+
+describe('refreshTrainingData', () => {
+  it('prepares the same way but writes only the preparation', async () => {
+    const { preparation } = await refreshTrainingData(COURSE_490);
+
+    expect(exportApprovedCourseSeeds).toHaveBeenCalledWith(COURSE_490);
+    expect(prepareTrainingSplit).toHaveBeenCalledWith(COURSE_490);
+    // A `ready` course still has its model while the next one is prepared.
+    expect(updateCourseModelRequest.mock.calls).toEqual([[COURSE_490, { preparation }]]);
+  });
+
+  it('leaves the request exactly as it was when preparing fails', async () => {
+    exportApprovedCourseSeeds.mockRejectedValue(new Error('The export failed.'));
+    await expect(refreshTrainingData(COURSE_490)).rejects.toThrow('The export failed.');
+    expect(updateCourseModelRequest).not.toHaveBeenCalled();
+  });
+
+  it('refuses a short approved set before touching the files', async () => {
+    listCourseSeeds.mockResolvedValue({ seeds: approvedSeeds(12) });
+    await expect(refreshTrainingData(COURSE_490)).rejects.toBeInstanceOf(
+      InsufficientApprovedExamplesError,
+    );
+    expect(exportApprovedCourseSeeds).not.toHaveBeenCalled();
   });
 });

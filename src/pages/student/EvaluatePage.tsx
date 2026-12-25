@@ -5,9 +5,10 @@ import { ResponseStrip } from '../../components/evaluate/ResponseStrip';
 import { Button, LinkButton } from '../../components/ui/Button';
 import { Callout } from '../../components/ui/Callout';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { FormOutcome } from '../../components/ui/FormOutcome';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { useAdminPreview } from '../../context/AdminPreviewContext';
-import { snapshotOf } from '../../context/comparisonRun';
+import { snapshotOf, type ComparisonRun } from '../../context/comparisonRun';
 import { useCourseId } from '../../context/CourseContext';
 import { useComparisonRunStore } from '../../context/ComparisonRunContext';
 import { useEvaluations } from '../../hooks/useEvaluations';
@@ -57,6 +58,82 @@ const INITIAL_VALUES: FormValues = {
 type FormErrors = Partial<Record<CriterionKey | 'comment', string>>;
 
 /**
+ * Holds one comparison on screen until the student is finished with it.
+ *
+ * Comparisons finish in the background, and the store only keeps the latest
+ * one. Reading that directly swapped the question and its four answers under a
+ * student part-way through rating, while their choices stayed: Submit then
+ * saved a rating of the first question against the second. So the comparison
+ * the page opened with is held here, and a newer one is offered, never swapped
+ * in. The form is keyed by the comparison it rates, so choices cannot outlive it.
+ */
+export function EvaluatePage() {
+  const courseId = useCourseId();
+  const { getRun } = useComparisonRunStore();
+  const latest = getRun(courseId);
+  const [opened, setOpened] = useState<ComparisonRun | null>(latest);
+
+  const held = opened?.courseId === courseId ? opened : null;
+  if (!held && latest) {
+    setOpened(latest);
+  }
+
+  // The stored copy of the same comparison is the one that knows it was rated.
+  const topRef = useRef<HTMLDivElement>(null);
+  const run = held && held.runId !== latest?.runId ? held : latest;
+  const newer = run && latest && latest.runId !== run.runId && !latest.ratedAt ? latest : null;
+
+  if (!run) {
+    return (
+      <div className="ui-stack ui-stack--loose">
+        <PageHeader
+          title="Evaluate Responses"
+          description="Rate the responses to a course question."
+        />
+        <EmptyState
+          size="full"
+          illustration="contribute"
+          title="Nothing to evaluate yet"
+          description="Ask a question on Compare first. The four answers you get there are what you'll rate here."
+          action={
+            <LinkButton
+              to={studentCoursePath(courseId, 'compare')}
+              variant="primary"
+              iconRight="forward"
+            >
+              Go to Compare
+            </LinkButton>
+          }
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div ref={topRef} tabIndex={-1} className="evaluate">
+      <RateComparison
+        key={run.runId}
+        run={run}
+        newer={newer}
+        onOpenNewer={() => {
+          setOpened(newer);
+          // The button pressed goes away with the old form.
+          topRef.current?.focus({ preventScroll: true });
+          window.scrollTo({ top: 0 });
+        }}
+      />
+    </div>
+  );
+}
+
+interface RateComparisonProps {
+  run: ComparisonRun;
+  /** An unrated comparison that finished while this one was on screen. */
+  newer: ComparisonRun | null;
+  onOpenNewer: () => void;
+}
+
+/**
  * Rates the four responses the student just saw.
  *
  * The run comes from `ComparisonRunContext`, not from the bundled example
@@ -66,21 +143,23 @@ type FormErrors = Partial<Record<CriterionKey | 'comment', string>>;
  * Free-text questions store a synthetic id plus the wording, and aggregation
  * falls back to that wording.
  */
-export function EvaluatePage() {
+function RateComparison({ run, newer, onOpenNewer }: RateComparisonProps) {
   const courseId = useCourseId();
   // An administrator's preview: the rating is submitted, validated, and not
   // stored — `useEvaluations` sends it to the preview route. The copy here
   // says so at the point of action; the shell's banner says so throughout.
   const preview = useAdminPreview();
   const formId = useId();
-  const { getRun, clearRun, markRated } = useComparisonRunStore();
+  const { clearRun, markRated } = useComparisonRunStore();
   const { saving, saveError, addEvaluation, clearSaveError } = useEvaluations();
 
-  const run = getRun(courseId);
+  // The backend already had a rating of this run. Kept here as well as on the
+  // stored run, which by then may be a newer comparison `markRated` must skip.
+  const [refusedAsRated, setRefusedAsRated] = useState(false);
   // Rated earlier this session (or the backend said so): the form is not
   // shown again. One rating per comparison is a research constraint, not a
   // UI preference — see `db_evaluations.create_evaluation`.
-  const alreadyRated = Boolean(run?.ratedAt);
+  const alreadyRated = Boolean(run.ratedAt) || refusedAsRated;
 
   const [values, setValues] = useState<FormValues>(INITIAL_VALUES);
   const [errors, setErrors] = useState<FormErrors>({});
@@ -126,10 +205,6 @@ export function EvaluatePage() {
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-
-    if (!run) {
-      return;
-    }
 
     const nextErrors = validate();
     setErrors(nextErrors);
@@ -179,35 +254,10 @@ export function EvaluatePage() {
         // The backend already has this participant's rating of this run —
         // a second tab, or a retry after a slow save. Not an error to show.
         clearSaveError();
+        setRefusedAsRated(true);
         markRated(courseId, run.runId, null);
       }
     }
-  }
-
-  if (!run) {
-    return (
-      <div className="ui-stack ui-stack--loose">
-        <PageHeader
-          title="Evaluate Responses"
-          description="Rate the responses to a course question."
-        />
-        <EmptyState
-          size="full"
-          illustration="contribute"
-          title="Nothing to evaluate yet"
-          description="Ask a question on Compare first. The four answers you get there are what you'll rate here."
-          action={
-            <LinkButton
-              to={studentCoursePath(courseId, 'compare')}
-              variant="primary"
-              iconRight="forward"
-            >
-              Go to Compare
-            </LinkButton>
-          }
-        />
-      </div>
-    );
   }
 
   if (submitted || alreadyRated) {
@@ -241,7 +291,15 @@ export function EvaluatePage() {
                   home page treat a rated run as finished, and the next question
                   replaces it. Clearing it here left Compare's settled answers
                   on screen with a link to a page that then had nothing to show. */}
-              <LinkButton to={studentCoursePath(courseId, 'compare')} variant="primary">
+              {newer && (
+                <Button variant="primary" iconRight="forward" onClick={onOpenNewer}>
+                  Rate your newer question
+                </Button>
+              )}
+              <LinkButton
+                to={studentCoursePath(courseId, 'compare')}
+                variant={newer ? 'secondary' : 'primary'}
+              >
                 Compare another question
               </LinkButton>
               <LinkButton
@@ -282,14 +340,20 @@ export function EvaluatePage() {
           title="No answers came through"
           description="None of the approaches could answer this question, so there is nothing to rate yet. Try asking again in a moment."
           action={
-            <LinkButton
-              to={studentCoursePath(courseId, 'compare')}
-              variant="primary"
-              iconRight="forward"
-              onClick={() => clearRun(courseId)}
-            >
-              Ask again
-            </LinkButton>
+            newer ? (
+              <Button variant="primary" iconRight="forward" onClick={onOpenNewer}>
+                Rate your newer question
+              </Button>
+            ) : (
+              <LinkButton
+                to={studentCoursePath(courseId, 'compare')}
+                variant="primary"
+                iconRight="forward"
+                onClick={() => clearRun(courseId)}
+              >
+                Ask again
+              </LinkButton>
+            )
           }
         />
       </div>
@@ -320,17 +384,6 @@ export function EvaluatePage() {
           >
             Submitting sends this rating to the backend to be checked the way a
             student&apos;s would be. Nothing is stored, and no participant exists.
-          </Callout>
-        )}
-
-        {saveError && (
-          <Callout tone="danger" title="Not saved">
-            {
-              toUserMessage(new Error(saveError), {
-                audience: 'student',
-                context: 'evaluation-save',
-              }).message
-            }
           </Callout>
         )}
 
@@ -412,11 +465,40 @@ export function EvaluatePage() {
           {errors.comment && <p className="ui-field__error">{errors.comment}</p>}
         </div>
 
+        <FormOutcome busy={saving}>
+          {saveError && (
+            <Callout tone="danger" title="Not saved">
+              {
+                toUserMessage(new Error(saveError), {
+                  audience: 'student',
+                  context: 'evaluation-save',
+                }).message
+              }
+            </Callout>
+          )}
+        </FormOutcome>
+
         <div className="evaluate__submit">
           <Button type="submit" variant="primary" loading={saving} loadingLabel="Saving…">
             Submit evaluation
           </Button>
         </div>
+
+        {/* Below the button, so arriving moves nothing the student is using. */}
+        {newer && (
+          <Callout
+            tone="info"
+            title="The answers to your newer question are ready"
+            actions={
+              <Button size="sm" variant="secondary" onClick={onOpenNewer} disabled={saving}>
+                Skip to the newer question
+              </Button>
+            }
+          >
+            “{newer.question}” You can rate it after this one. If you skip now, this
+            rating is not saved.
+          </Callout>
+        )}
       </form>
     </div>
   );

@@ -324,13 +324,18 @@
     display: inline-flex;
   }
 
+  /* Placed against the header, not the button: the button sits part-way along
+     the row, and a panel hung from it ran off the side of a phone. */
+  .shell-nav:not(.shell-nav--static) {
+    position: static;
+  }
+
   .shell-nav:not(.shell-nav--static) .shell-nav__panel {
     display: none;
     position: absolute;
-    top: calc(100% + var(--space-2));
-    left: 0;
+    top: 100%;
+    inset-inline: var(--space-4);
     z-index: 50;
-    min-width: 13rem;
     padding: var(--space-2);
     background-color: var(--surface);
     border: 1px solid var(--line-200);
@@ -338,7 +343,8 @@
     box-shadow: var(--elev-2);
   }
 
-  .shell-nav__panel--open {
+  /* As specific as the rule above, or the panel can never open. */
+  .shell-nav:not(.shell-nav--static) .shell-nav__panel--open {
     display: block;
   }
 

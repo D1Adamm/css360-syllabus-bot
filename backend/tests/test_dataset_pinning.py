@@ -154,6 +154,44 @@ class WorkerRouteTests(unittest.TestCase):
         self.assertIn("aaaaaaaaaaaa", response.json()["detail"]["message"])
 
 
+class ChangedDataLabelTests(unittest.TestCase):
+    """The page is told when a waiting run would be refused, from the files."""
+
+    def _mark(self, root: Path, *runs: dict[str, Any]) -> list[bool]:
+        from app.dataset_pinning import mark_runs_with_changed_data
+
+        with patch("app.dataset_artifacts.course_export_dir", side_effect=lambda c, **_: root / c):
+            return [
+                run.get("datasetChanged", False)
+                for run in mark_runs_with_changed_data(COURSE, runs)
+            ]
+
+    def test_only_a_waiting_run_pinned_to_other_files_is_marked(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_dataset(root, COURSE)
+            with patch("app.dataset_artifacts.course_export_dir", side_effect=lambda c, **_: root / c):
+                digest = describe_dataset(COURSE)["datasetSha256"]
+            other = "0" * 64
+            self.assertEqual(
+                self._mark(
+                    root,
+                    _run(datasetSha256=digest),
+                    _run(datasetSha256=other),
+                    _run(datasetSha256=other, state="succeeded"),
+                    _run(),
+                ),
+                [False, True, False, False],
+            )
+
+    def test_missing_files_count_as_changed_and_are_not_read_without_need(self) -> None:
+        with TemporaryDirectory() as tmp:
+            self.assertEqual(self._mark(Path(tmp), _run(datasetSha256="0" * 64)), [True])
+        with patch("app.dataset_pinning.describe_dataset") as described:
+            self._mark(Path("/nowhere"), _run(datasetSha256="0" * 64, state="failed"))
+            described.assert_not_called()
+
+
 class PreparationGuardTests(unittest.TestCase):
     """Export and split refuse while a worker holds the prepared files.
 

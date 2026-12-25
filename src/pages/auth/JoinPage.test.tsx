@@ -117,13 +117,18 @@ describe('JoinPage', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/join');
   });
 
-  it('explains a throttle rather than a refusal', async () => {
-    joinCourseMock.mockRejectedValue(new ApiError('Too many attempts.', 429));
+  it.each([
+    [593, /Try again in about 10 minutes\./],
+    [40, /Try again in about a minute\./],
+    [undefined, /Try again in a few minutes\./],
+  ])('gives the real wait when the network is locked out (%s seconds)', async (wait, message) => {
+    joinCourseMock.mockRejectedValue(new ApiError('Too many attempts.', 429, undefined, wait));
     renderAt('/join');
     fireEvent.change(screen.getByLabelText(/Class code/), { target: { value: 'ZZZZZZ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Join' }));
 
-    expect(await screen.findByText(/Too many attempts. Wait a minute/)).toBeInTheDocument();
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByText(/entered from your network/)).toBeInTheDocument();
   });
 
   it('does not submit an empty code', () => {

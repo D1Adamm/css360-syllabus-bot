@@ -25,6 +25,25 @@ import {
  */
 
 /**
+ * Shown while nobody can say yet who is signed in.
+ *
+ * Every redirect here picks a destination by role. Before the session is known
+ * everyone looks like a student, so redirecting early sent professors and
+ * administrators who opened an old link in a new tab to the student pages.
+ */
+function SessionPending() {
+  const { state } = useSession();
+  if (state.status === 'unavailable') {
+    return <SessionUnavailable />;
+  }
+  return (
+    <p className="ui-text-muted" role="status" aria-live="polite">
+      Checking your session…
+    </p>
+  );
+}
+
+/**
  * `/` — send whoever is signed in to their landing page.
  *
  * A browser with nothing remembered goes to the join page, which also links
@@ -33,15 +52,8 @@ import {
  */
 export function RoleLanding() {
   const { state, session } = useSession();
-  if (state.status === 'loading') {
-    return (
-      <p className="ui-text-muted" role="status" aria-live="polite">
-        Checking your session…
-      </p>
-    );
-  }
-  if (state.status === 'unavailable') {
-    return <SessionUnavailable />;
+  if (state.status === 'loading' || state.status === 'unavailable') {
+    return <SessionPending />;
   }
   // A browser with no staff session and no joined course is a new student:
   // the class-code page is where they start. Staff sign in from there.
@@ -79,13 +91,16 @@ export function LegacyCourseRedirect({
 }: CourseRedirectProps) {
   const { courseId } = useParams<{ courseId: string }>();
   const { search } = useLocation();
-  const { session } = useSession();
+  const { state, session } = useSession();
   const role = roleForSession(session);
 
   // Preserve the original validation behaviour: an unusable id is not a
   // redirect target, it is an invalid course.
   if (!isValidCourseId(courseId)) {
     return <Navigate to="/not-found" replace />;
+  }
+  if (state.status === 'loading' || state.status === 'unavailable') {
+    return <SessionPending />;
   }
 
   const targets: Record<string, string | null> = {
@@ -119,8 +134,12 @@ export function LegacyCourseRedirect({
  */
 export function LegacyFlatRedirect(props: CourseRedirectProps) {
   const { search } = useLocation();
-  const { session } = useSession();
+  const { state, session } = useSession();
   const role = roleForSession(session);
+
+  if (state.status === 'loading' || state.status === 'unavailable') {
+    return <SessionPending />;
+  }
 
   const targets: Record<string, string | null> = {
     student: props.student

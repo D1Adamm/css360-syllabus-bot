@@ -75,6 +75,10 @@ def _fake_connection(**kwargs: Any) -> Iterator[object]:
 class EnqueueRouteTests(unittest.TestCase):
     def setUp(self) -> None:
         self.client = TestClient(app)
+        # The request's pointer is written in the same transaction as the run.
+        pointer = patch("app.main.update_model_request")
+        self.point_request_at = pointer.start()
+        self.addCleanup(pointer.stop)
 
     @contextmanager
     def _stubbed(
@@ -120,6 +124,10 @@ class EnqueueRouteTests(unittest.TestCase):
         self.assertEqual(calls[0]["train_examples"], 48)
         # Pinned to the prepared files as they are on disk (audit B10).
         self.assertEqual(calls[0]["dataset_sha256"], "f" * 64)
+        # The cluster's reports are matched against this pointer, so it cannot
+        # be left to a second call from the browser.
+        _, course_id, change = self.point_request_at.call_args.args
+        self.assertEqual((course_id, change), (COURSE, {"currentRunId": payload["runId"]}))
 
     def test_a_request_whose_counts_no_longer_match_the_files_is_409(self) -> None:
         with self._stubbed() as calls:
@@ -296,6 +304,10 @@ class RetrainEnqueueTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.client = TestClient(app)
+        # The request's pointer is written in the same transaction as the run.
+        pointer = patch("app.main.update_model_request")
+        self.point_request_at = pointer.start()
+        self.addCleanup(pointer.stop)
 
     @contextmanager
     def _store(self, existing: list[dict[str, Any]]) -> Iterator[list[dict[str, Any]]]:

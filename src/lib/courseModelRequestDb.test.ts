@@ -72,6 +72,26 @@ describe('parseCourseModelRequest', () => {
     expect(parseCourseModelRequest({ ...STORED, courseId: '' })).toBeNull();
   });
 
+  it('keeps the dataset digest and the oversized count of a preparation', () => {
+    // Dropping them silently disabled the "this run is out of date" check.
+    const preparation = {
+      preparedAt: '2026-08-11T12:00:00.000Z',
+      sourceApprovedExampleCount: 42,
+      datasetRef: `exports/${COURSE_A}`,
+      trainExamples: 38,
+      validationExamples: 4,
+      splitSeed: 360,
+      datasetSha256: 'a'.repeat(64),
+      oversizedExamples: 2,
+    };
+    expect(parseCourseModelRequest({ ...STORED, preparation })?.preparation).toEqual(preparation);
+
+    const { datasetSha256, oversizedExamples, ...older } = preparation;
+    void datasetSha256;
+    void oversizedExamples;
+    expect(parseCourseModelRequest({ ...STORED, preparation: older })?.preparation).toEqual(older);
+  });
+
   it('falls back to requestedAt when updatedAt is missing', () => {
     const { updatedAt, ...withoutUpdated } = STORED;
     void updatedAt;
