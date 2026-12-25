@@ -614,7 +614,7 @@ describe('course id validation', () => {
   it('rejects an unsafe course id instead of rendering a course page', async () => {
     const view = renderAt('/student/course/Bad_Id/compare');
     expect(
-      await view.findByText(/We couldn't find that course/i),
+      await view.findByText('This course was not found'),
     ).toBeInTheDocument();
   });
 

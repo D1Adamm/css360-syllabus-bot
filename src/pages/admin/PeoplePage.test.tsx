@@ -28,6 +28,7 @@ vi.mock('../../hooks/useCourses', () => ({
   }),
 }));
 
+import { professorCourseHomePath } from '../../lib/roleRoutes';
 import { SessionProvider } from '../../context/SessionContext';
 import { PeoplePage } from './PeoplePage';
 
@@ -72,7 +73,7 @@ describe('the people', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('2 people can sign in');
     expect(within(list).getByText('Administrator')).toBeInTheDocument();
     expect(within(list).getByText('Professor')).toBeInTheDocument();
-    expect(within(list).getByRole('link', { name: 'CSS 360' })).toHaveAttribute('href', '/professor/css-360');
+    expect(within(list).getByRole('link', { name: 'CSS 360' })).toHaveAttribute('href', professorCourseHomePath('css-360'));
   });
 
   it('never offers to change your own role or lock yourself out', async () => {

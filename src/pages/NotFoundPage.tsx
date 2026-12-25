@@ -1,17 +1,5 @@
-import { EmptyState } from '../components/ui/EmptyState';
-import { LinkButton } from '../components/ui/Button';
+import { ProblemPage } from '../components/ProblemPage';
 
 export function NotFoundPage() {
-  return (
-    <EmptyState
-      size="full"
-      title="Page not found"
-      description="The page you are looking for doesn't exist or may have moved."
-      action={
-        <LinkButton to="/" variant="primary">
-          Go back
-        </LinkButton>
-      }
-    />
-  );
+  return <ProblemPage title="This page does not exist" message="The link may be mistyped, or the page has moved." />;
 }

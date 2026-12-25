@@ -595,6 +595,43 @@
   color: var(--c-muted);
 }
 
+/* ============================ Arriving ============================ */
+
+/* Sign in, class code, invitation, and a page that cannot be shown. */
+.door {
+  width: 100%;
+  max-width: 27rem;
+  margin: clamp(0rem, 7vh, 5rem) auto 0;
+}
+
+.door > .ui-button {
+  margin-top: var(--space-6);
+}
+
+.door__note {
+  margin: var(--space-5) 0 0;
+  color: var(--c-muted);
+}
+
+.door__note a {
+  color: var(--c-text);
+  font-weight: var(--weight-semibold);
+}
+
+.form + .door__note {
+  margin-top: var(--space-8);
+}
+
+/* Six characters, as they are written on the board. */
+.ui-field__control .door__code {
+  padding-block: 0.875rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xl);
+  letter-spacing: 0.18em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
 /* ============================ People and activity ============================ */
 
 .persons {

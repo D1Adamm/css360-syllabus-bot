@@ -1,24 +1,9 @@
-import { EmptyState } from './ui/EmptyState';
-import { LinkButton } from './ui/Button';
+import { ProblemPage } from './ProblemPage';
 
 /**
- * Shown when a course URL contains an id this application cannot use.
- *
- * The id format is an internal detail, so it is no longer explained here — a
- * bad link is not something the reader can fix by learning our naming rules.
+ * Shown when a course address contains an id this application cannot use.
+ * What an id looks like is not something the reader can fix, so it is not explained.
  */
 export function InvalidCoursePage() {
-  return (
-    <EmptyState
-      size="full"
-      illustration="empty-course"
-      title="We couldn't find that course"
-      description="The link you followed doesn't point to a course in Syllabus Model Lab. It may have been mistyped or the course may have been removed."
-      action={
-        <LinkButton to="/" variant="primary">
-          Go to your courses
-        </LinkButton>
-      }
-    />
-  );
+  return <ProblemPage title="This course was not found" message="The link may be mistyped, or the course was removed." />;
 }
