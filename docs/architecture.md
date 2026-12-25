@@ -216,7 +216,8 @@ generate through the same `/api/chat` call shape with the same greedy options,
 context window (4096) and output cap (256); the base model is asked by the
 backend, the course adapter by the fine-tuned service, and a test pins the two
 option sets equal. The comparison between them is therefore a comparison of
-weights. Base keeps its own ungrounded instruction prompt and plain Fine-Tuned
+weights. Base has its own instruction prompt, which gives it no course content and
+asks for a best general-knowledge answer instead of a refusal, and plain Fine-Tuned
 the bare question, as the secondary no-retrieval pair, decoded with the same
 options. `POST /api/model-testing/pair` (administrators) answers one retrieval
 and one prompt with both models and returns the prompt and the chunks.
