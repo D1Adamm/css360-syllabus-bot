@@ -35,7 +35,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SERVICE_HELPERS_PATH = REPO_ROOT / "training" / "inference_service" / "helpers.py"
 
 DEFAULT_PORT = 9001
-UNIT_NAME = "aiswe-finetuned"
 KEEP_ALIVE_ENV = "FINETUNED_KEEP_ALIVE"
 ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 #: `ss -ltnp` prints `users:(("ssh",pid=1234,fd=5))`; several processes can

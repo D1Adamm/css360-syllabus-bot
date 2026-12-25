@@ -6,9 +6,6 @@ import math
 import re
 from typing import Any
 
-SCHEDULE_DEFAULT_CAP_RATIO = 0.20
-SCHEDULE_MAJOR_CAP_RATIO = 0.30
-TOPIC_CAP_RATIO = 0.20
 SCENARIO_MIN_RATIO = 0.30
 
 SCENARIO_LIKE_TYPES = frozenset({"scenario", "clarification"})

@@ -37,8 +37,6 @@ SOURCE_LABELS = {
     "authored": "Behaviour example",
     "user": "Student contribution",
 }
-SOURCE_ORDER = ("prototype", "ai_generated", "authored", "user")
-
 QUESTION_COLUMNS = """
     s.seed_id, s.instruction, s.origin, s.review_status, s.status,
     s.participant_id, s.category, s.created_at

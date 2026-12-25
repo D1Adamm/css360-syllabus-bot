@@ -53,17 +53,14 @@ from app.seed_validation import (
     validation_result_accepts as rubric_validation_result_accepts,
 )
 
-STARTER_SEEDS_PER_CHUNK = 2
 DEFAULT_STARTER_TARGET_COUNT = 50
 MAX_STARTER_TARGET_COUNT = 50
-MAX_STARTER_SELECTED_CHUNKS = 35
 DEFAULT_STARTER_MAX_TOTAL_OLLAMA_CALLS = 140
 MIN_STARTER_CHUNK_CHARS = 80
 MIN_QUESTION_CHARS = 8
 MAX_QUESTION_CHARS = 300
 MIN_ANSWER_CHARS = 8
 MAX_ANSWER_CHARS = 600
-STARTER_SEED_CANDIDATES_PER_TOPIC_CALL = 4
 # Generation attempts per opportunity before the fact is marked failed.
 # Attempt 1 is the primary/backfill draw; further attempts are safe retries
 # after rejectable candidates (prevalidation / validation / empty parse).

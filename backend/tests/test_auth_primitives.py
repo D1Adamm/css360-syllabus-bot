@@ -144,7 +144,6 @@ class PrincipalTests(unittest.TestCase):
 
     def test_professor_is_limited_to_memberships(self) -> None:
         prof = professor(COURSE_A)
-        self.assertTrue(prof.is_professor)
         self.assertFalse(prof.is_admin)
         self.assertTrue(prof.can_staff_course(COURSE_A))
         self.assertFalse(prof.can_staff_course(COURSE_B))

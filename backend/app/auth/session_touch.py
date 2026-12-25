@@ -81,10 +81,6 @@ class SessionToucher:
                 self._thread.start()
         self._wake.set()
 
-    def pending_count(self) -> int:
-        with self._lock:
-            return sum(len(bucket) for bucket in self._pending.values())
-
     def _take(self) -> Pending:
         with self._lock:
             taken = self._pending

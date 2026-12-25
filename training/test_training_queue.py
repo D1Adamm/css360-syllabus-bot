@@ -629,7 +629,6 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(run.state, "queued")
         self.assertEqual(run.train_examples, 38)
         self.assertEqual(run.job_id, "")
-        self.assertFalse(run.is_terminal)
 
     def test_reads_a_persisted_job_id(self) -> None:
         run = queue_module.parse_run("run-1", make_run_record(job_id="9182736"))

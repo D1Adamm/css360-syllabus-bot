@@ -447,11 +447,6 @@ class TrainingRun:
     claim: Optional[dict[str, str]] = None
     raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
-    @property
-    def is_terminal(self) -> bool:
-        return self.state in TERMINAL_RUN_STATES
-
-
 def _as_count(raw: Any) -> int:
     try:
         value = int(raw)

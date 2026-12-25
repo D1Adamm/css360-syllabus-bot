@@ -55,10 +55,6 @@ class CourseArtifactStorage(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def syllabus_exists(self, course_id: str) -> bool:
-        raise NotImplementedError
-
-    @abstractmethod
     def delete_partial_files(self, course_id: str) -> None:
         raise NotImplementedError
 
@@ -215,16 +211,6 @@ class LocalCourseArtifactStorage(CourseArtifactStorage):
         if not path.is_file():
             return None
         return path.read_text(encoding="utf-8")
-
-    def syllabus_exists(self, course_id: str) -> bool:
-        safe_course_id = assert_valid_course_id(course_id)
-        course_dir = self.root_dir / safe_course_id
-        if not course_dir.is_dir():
-            return False
-        return any(
-            (course_dir / f"original.{extension}").is_file()
-            for extension in ALLOWED_SYLLABUS_EXTENSIONS
-        )
 
     def delete_partial_files(self, course_id: str) -> None:
         safe_course_id = assert_valid_course_id(course_id)
