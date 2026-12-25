@@ -9,6 +9,7 @@ import { useCourseId } from '../../context/CourseContext';
 import { useComparisonRunStore } from '../../context/ComparisonRunContext';
 import { useComparisonRun } from '../../hooks/useComparisonRun';
 import { useQuestionSuggestions } from '../../hooks/useQuestionSuggestions';
+import { GENERATION_BUSY_MESSAGE } from '../../lib/errorMessages';
 import { studentCoursePath } from '../../lib/roleRoutes';
 
 /**
@@ -48,6 +49,15 @@ export function ComparePage() {
     },
     [run],
   );
+
+  // The server turned at least one answer away as too busy to start. Prepared
+  // questions answer without it, so offer those right where the refusal is.
+  const busy = Object.values(states).some(
+    (state) => state.status === 'error' && state.message === GENERATION_BUSY_MESSAGE,
+  );
+  const instantOffers = busy
+    ? suggestions.instant.filter((question) => question !== activeQuestion)
+    : [];
 
   const settled =
     hasAnswered &&
@@ -124,6 +134,28 @@ export function ComparePage() {
               />
             ))}
           </section>
+
+          {instantOffers.length > 0 && (
+            <div className="ask__examples" role="status">
+              <span className="ask__examples-label">
+                These questions answer right away while the site is busy:
+              </span>
+              <ul className="ask__chips" aria-label="Questions that answer right away">
+                {instantOffers.map((question) => (
+                  <li key={question}>
+                    <button
+                      type="button"
+                      className="ask__chip"
+                      onClick={() => handleAsk(question)}
+                      disabled={isRunning}
+                    >
+                      {question}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {/* Evaluation is offered only once every approach has finished, so a
               student never rates a half-loaded set. */}

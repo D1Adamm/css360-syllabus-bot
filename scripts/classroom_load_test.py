@@ -406,15 +406,39 @@ def summarize_level(samples: list[Sample], *, students: int) -> dict[str, Any]:
     }
 
 
-def question_for(student: int, *, level: int, unique: bool) -> str:
+def question_for(
+    student: int,
+    *,
+    level: int,
+    unique: bool,
+    same: bool = False,
+    prepared: list[str] | None = None,
+    prepared_share: float = 0.0,
+) -> str:
     """The question one simulated student asks.
+
+    `same` gives every student the identical question, which is what the
+    answer cache's request sharing is for: N students should then cost one
+    generation per approach, not N (docs/classroom-preparation.md).
 
     By default students cycle through `QUESTIONS`, so several ask the same
     thing, as a class does. Ollama's runners keep a prompt cache, so a
     repeated question is cheaper the second time, provided the runner was not
     swapped out in between. `unique` gives every student in every level its
     own question, which measures the worst case: no prompt is ever seen twice.
+
+    `prepared` with `prepared_share` models a class using the answer cache: that
+    share of students (spread evenly) clicks one of the course's prepared
+    questions, and every other student types a question of their own, which
+    is never prepared.
     """
+    if prepared:
+        if int((student + 1) * prepared_share) > int(student * prepared_share):
+            return prepared[student % len(prepared)]
+        base = QUESTIONS[student % len(QUESTIONS)]
+        return f"{base.rstrip('?')} (student {level}-{student})?"
+    if same:
+        return QUESTIONS[0]
     base = QUESTIONS[student % len(QUESTIONS)]
     if not unique:
         return base
@@ -429,6 +453,9 @@ def run_level(
     monitor_factory: Callable[[], Monitor | None],
     log: Callable[[str], None],
     unique: bool = False,
+    same: bool = False,
+    prepared: list[str] | None = None,
+    prepared_share: float = 0.0,
 ) -> dict[str, Any]:
     origin = time.perf_counter()
 
@@ -438,7 +465,9 @@ def run_level(
     def student(index: int) -> list[Sample]:
         if ramp > 0 and students > 1:
             time.sleep(ramp * index / (students - 1))
-        return run_student(send, student=index, question=question_for(index, level=students, unique=unique), clock=clock)
+        return run_student(send, student=index, question=question_for(
+            index, level=students, unique=unique, same=same, prepared=prepared, prepared_share=prepared_share
+        ), clock=clock)
 
     monitor = monitor_factory()
     samples: list[Sample] = []
@@ -514,6 +543,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--cooldown", type=float, default=15.0, help="Seconds between levels, so one level's backlog does not leak into the next (default %(default)s).")
     parser.add_argument("--timeout", type=float, default=DEFAULT_REQUEST_TIMEOUT, help="Per-request client timeout (default %(default)s, Nginx's).")
     parser.add_argument("--unique-questions", action="store_true", help="Give every student its own question, so no prompt repeats (worst case for Ollama's prompt cache).")
+    parser.add_argument("--same-question", action="store_true", help="Give every student the identical question (what the answer cache's request sharing is for).")
+    parser.add_argument(
+        "--prepared-share", type=float, default=None,
+        help="Share of students (0-1) who click one of the course's prepared questions "
+        "(read from /api/courses/{id}/instant-questions); the rest type their own.",
+    )
     parser.add_argument("--ollama-url", action="append", default=[], help="Sample this Ollama's /api/ps once a second (repeatable).")
     parser.add_argument("--no-system", action="store_true", help="Do not sample CPU and RAM (they describe this machine, so only mean something on the VM).")
     parser.add_argument("--admin-email", help=f"Sign in as this administrator (password from ${checks.PASSWORD_ENV} or a prompt).")
@@ -527,6 +562,12 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         levels = parse_levels(args.levels)
+        if args.unique_questions and args.same_question:
+            raise ValueError("--unique-questions and --same-question are opposites; give one.")
+        if args.prepared_share is not None and not 0.0 <= args.prepared_share <= 1.0:
+            raise ValueError("--prepared-share is a fraction between 0 and 1.")
+        if args.prepared_share is not None and (args.unique_questions or args.same_question):
+            raise ValueError("--prepared-share chooses the questions itself; drop --unique-questions/--same-question.")
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
@@ -556,6 +597,17 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
             print(f"ERROR: sign-in failed (HTTP {login.status} {login.error or ''}).", file=sys.stderr)
             return 1
 
+    prepared: list[str] = []
+    if args.prepared_share is not None:
+        listed = session.get(f"/api/courses/{args.course_id}/instant-questions", timeout=30.0)
+        body = listed.body if listed.ok and isinstance(listed.body, dict) else {}
+        prepared = [q for q in body.get("questions", []) if isinstance(q, str)]
+        if not prepared:
+            print("ERROR: the course has no prepared questions (is the answer cache on and prepared?).", file=sys.stderr)
+            session.logout()
+            return 1
+        print(f"Prepared questions: {len(prepared)}; {args.prepared_share:.0%} of students click one, the rest type their own.")
+
     def send(condition: str, question: str, comparison_id: str) -> Any:
         return checks.generate(
             session, condition, args.course_id, question=question, timeout=args.timeout, comparison_id=comparison_id
@@ -578,6 +630,9 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
         "courseId": args.course_id,
         "ramp": args.ramp,
         "uniqueQuestions": args.unique_questions,
+        "sameQuestion": args.same_question,
+        "preparedShare": args.prepared_share,
+        "preparedQuestions": len(prepared),
         "comparisonIdHeader": True,
         "timeout": args.timeout,
         "host": os.uname().nodename if hasattr(os, "uname") else None,
@@ -595,6 +650,9 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
                     monitor_factory=monitor_factory,
                     log=print,
                     unique=args.unique_questions,
+                    same=args.same_question,
+                    prepared=prepared or None,
+                    prepared_share=args.prepared_share or 0.0,
                 )
             )
     finally:

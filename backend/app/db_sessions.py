@@ -128,10 +128,13 @@ def find_participant_sessions(conn: Any, token_hashes: list[str]) -> list[dict[s
 
 
 def touch_session(conn: Any, session_id: str, now: datetime | None = None) -> None:
+    """Move `last_seen_at` forward, never back (touches may arrive out of order)."""
+    moment = _now(now).isoformat()
     with conn.cursor() as cursor:
         cursor.execute(
-            "UPDATE auth_sessions SET last_seen_at = %s WHERE session_id = %s",
-            (_now(now).isoformat(), session_id),
+            "UPDATE auth_sessions SET last_seen_at = %s "
+            "WHERE session_id = %s AND (last_seen_at IS NULL OR last_seen_at < %s)",
+            (moment, session_id, moment),
         )
 
 

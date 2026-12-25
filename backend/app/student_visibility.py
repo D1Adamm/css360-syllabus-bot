@@ -48,6 +48,10 @@ INTERNAL_FIELDS = frozenset(
 )
 
 
+#: The answer, under each name a seed record carries it.
+ANSWER_FIELDS = ("response", "answer", "output")
+
+
 def review_status_of(record: Mapping[str, Any]) -> str:
     """The same fallback `resolve_review_status` applies: reviewStatus, then status."""
     for key in ("reviewStatus", "status"):
@@ -65,6 +69,14 @@ def seed_for_participant(
     if not mine and review_status_of(record) not in STUDENT_VISIBLE_REVIEW_STATUSES:
         return None
     public = {key: value for key, value in record.items() if key not in INTERNAL_FIELDS}
+    if not mine:
+        # Another author's answer is training data, not something to show a
+        # student: their pages use only the question (Compare's suggestions),
+        # and an imported answer may have been written with outside help.
+        # Blanked rather than dropped: the response schemas require the field.
+        for key in ANSWER_FIELDS:
+            if key in public:
+                public[key] = ""
     public["mine"] = mine
     return public
 

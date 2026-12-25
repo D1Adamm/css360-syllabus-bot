@@ -35,7 +35,8 @@ from urllib.parse import urlparse
 
 from fastapi import Depends, HTTPException, Request
 
-from app import db_memberships, db_participants, db_sessions
+from app import db_memberships, db_sessions
+from app.auth import session_touch
 from app.auth.principal import ANONYMOUS, Participant, Principal, StaffUser
 from app.auth.settings import (
     CSRF_HEADER_NAME,
@@ -106,7 +107,8 @@ def _load_staff(conn: Any, token: str, now: datetime) -> StaffUser | None:
     # kept through a promotion, which Professor view's "My courses only" lists.
     course_ids = frozenset(db_memberships.list_course_ids_for_user(conn, user_id))
     if now - last_seen_at >= TOUCH_INTERVAL:
-        db_sessions.touch_session(conn, session_id, now)
+        # Off the request path: see `app.auth.session_touch`.
+        session_touch.touch(conn, sessions={session_id: now})
 
     return StaffUser(
         user_id=user_id,
@@ -167,8 +169,7 @@ def _load_participants(conn: Any, tokens: list[str], now: datetime) -> list[Part
         if course_id in participants:
             continue  # one participant per course; a duplicate is never expected
         if last_seen_at is None or now - last_seen_at >= TOUCH_INTERVAL:
-            db_sessions.touch_session(conn, session_id, now)
-            db_participants.touch_participant(conn, participant_id, now)
+            session_touch.touch(conn, sessions={session_id: now}, participants={participant_id: now})
 
         participants[course_id] = Participant(
             participant_id=participant_id,

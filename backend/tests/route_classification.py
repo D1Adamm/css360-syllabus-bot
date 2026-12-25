@@ -88,6 +88,16 @@ CLASSIFICATION: dict[tuple[str, str], str] = {
     ("POST", "/api/model-testing/generate"): REQUIRE_ADMIN,
     ("POST", "/api/model-testing/pair"): REQUIRE_ADMIN,
     # ---- syllabus, seeds, training (main.py) ----
+    # Classroom preparation: staff select existing course questions and
+    # prepare the four approaches' answers before class. The one route open to
+    # students lists the approved questions whose answers are all prepared.
+    ("GET", f"{_C}/classroom-preparation"): REQUIRE_COURSE_STAFF,
+    ("GET", f"{_C}/instant-questions"): REQUIRE_COURSE_ACCESS,
+    # Staff upload a JSON file of question/answer pairs (manual_seed_import).
+    ("POST", f"{_C}/seeds/import"): REQUIRE_COURSE_STAFF,
+    ("PUT", f"{_C}/classroom-preparation/questions"): REQUIRE_COURSE_STAFF,
+    ("POST", f"{_C}/classroom-preparation/start"): REQUIRE_COURSE_STAFF,
+    ("POST", f"{_C}/classroom-preparation/stop"): REQUIRE_COURSE_STAFF,
     ("POST", f"{_C}/syllabus"): REQUIRE_COURSE_STAFF,
     ("GET", f"{_C}/syllabus/text"): REQUIRE_COURSE_ACCESS,
     ("GET", f"{_C}/syllabus/file"): REQUIRE_COURSE_STAFF,

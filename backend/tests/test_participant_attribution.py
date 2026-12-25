@@ -121,6 +121,14 @@ class ProjectionTests(unittest.TestCase):
         for field in ("id", "instruction", "response", "sourceSection", "origin", "reviewStatus"):
             self.assertIn(field, visible)
 
+    def test_another_authors_answer_is_blanked_and_my_own_is_kept(self) -> None:
+        theirs = seeds_for_participant([seed(reviewStatus="approved", participantId=THEM, response="Their answer.")], ME)[0]
+        self.assertEqual(theirs["response"], "")
+        staff = seeds_for_participant([seed(reviewStatus="approved", origin="prototype", response="Imported answer.")], ME)[0]
+        self.assertEqual(staff["response"], "")
+        mine = seeds_for_participant([seed(reviewStatus="generated", participantId=ME, origin="user", response="My answer.")], ME)[0]
+        self.assertEqual(mine["response"], "My answer.")
+
     def test_a_contribution_may_set_only_its_content(self) -> None:
         payload = contribution_payload({
             "instruction": "Q?", "response": "A.", "sourceSection": "Late work",

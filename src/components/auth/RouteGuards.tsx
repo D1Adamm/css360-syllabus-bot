@@ -11,6 +11,7 @@ import {
 } from '../../context/session';
 import { isValidCourseId } from '../../lib/courseId';
 import { joinPath, loginPath } from '../../lib/roleRoutes';
+import { SessionUnavailable } from './SessionUnavailable';
 
 /**
  * Route guards.
@@ -73,6 +74,11 @@ function Gate({
         Checking your session…
       </p>
     );
+  }
+
+  // No answer is not "signed out": stay on this page and offer a retry.
+  if (state.status === 'unavailable') {
+    return <SessionUnavailable />;
   }
 
   switch (verdict) {

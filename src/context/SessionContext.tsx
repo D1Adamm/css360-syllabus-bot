@@ -78,13 +78,27 @@ export function SessionProvider({
         const session = await checkSession();
         setState({ status: 'ready', session });
       } catch (error) {
-        setState({
-          status: 'unavailable',
-          message:
-            error instanceof Error && error.message
-              ? error.message
-              : 'Could not check who is signed in.',
-        });
+        if (error instanceof ApiError && error.status === 401) {
+          // The backend answered: nobody is signed in.
+          setState({ status: 'ready', session: ANONYMOUS_SESSION });
+          return;
+        }
+        // No usable answer (a timeout, the network, the server failing) says
+        // nothing about who is signed in. A session this page already knows
+        // stays as it is; only a first check that never got an answer is
+        // reported as unavailable. Treating it as "signed out" sent staff to
+        // the sign-in page whenever the server was slow.
+        setState((previous) =>
+          previous.status === 'ready'
+            ? previous
+            : {
+                status: 'unavailable',
+                message:
+                  error instanceof Error && error.message
+                    ? error.message
+                    : 'Could not check who is signed in.',
+              },
+        );
       } finally {
         refreshing.current = null;
       }
