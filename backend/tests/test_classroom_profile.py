@@ -82,7 +82,7 @@ class ClassroomPromptTests(unittest.TestCase):
     def test_base_carries_the_same_instruction_and_still_no_syllabus(self) -> None:
         prompt = build_base_model_prompt("When is class?")
         self.assertIn(CONCISE_ANSWER_INSTRUCTION, prompt)
-        self.assertIn("No syllabus, course document, or course-specific context", prompt)
+        self.assertIn("You have not been given the syllabus or any course document", prompt)
         self.assertNotIn("Syllabus excerpts:", prompt)
         self.assertNotIn("Tuesdays", prompt)
 
