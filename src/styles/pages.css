@@ -427,6 +427,30 @@
   position: relative;
 }
 
+/* Says that there is a list to open. A press on it lands on the field. */
+.form .ui-field__control:has(> .picker) > svg {
+  position: absolute;
+  top: 0.8125rem;
+  right: 0.875rem;
+  color: var(--c-muted);
+  pointer-events: none;
+  transform: rotate(90deg);
+  transition: transform 350ms var(--ease-standard);
+}
+
+.form .ui-field__control:has(> .picker[data-open='true']) > svg {
+  transform: rotate(-90deg);
+}
+
+.form .ui-field__control:has(> .picker) > input {
+  padding-right: 2.5rem;
+}
+
+/* Room for the list, so the page can scroll to all of it. */
+.shell-main:has(.picker[data-open='true']) {
+  padding-bottom: 19rem;
+}
+
 .picker {
   top: calc(100% + 0.375rem);
   right: 0;

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { Icon } from '../ui/Icon';
 
 export interface SectionPickerProps {
   id: string;
@@ -95,6 +96,7 @@ export function SectionPicker({ id, describedBy, sections, value, disabled, onCh
         onKeyDown={onKeyDown}
         onBlur={() => setOpen(false)}
       />
+      {sections.length > 0 && <Icon name="next" size={18} />}
       <div
         ref={listRef}
         id={listId}

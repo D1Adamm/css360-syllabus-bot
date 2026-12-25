@@ -306,6 +306,11 @@
   background-color: var(--c-surface);
 }
 
+/* Inside another open part, that one's line is the one that stays. */
+.more .more[open] > summary {
+  position: static;
+}
+
 .more {
   scroll-margin-top: calc(var(--bar-h) + var(--space-2));
 }
