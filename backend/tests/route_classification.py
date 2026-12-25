@@ -165,7 +165,6 @@ CLASSIFICATION: dict[tuple[str, str], str] = {
     ("POST", f"{_Q}/courses/{{course_id}}/runs/{{run_id}}/refused"): WORKER,
     ("POST", f"{_Q}/courses/{{course_id}}/runs/{{run_id}}/submitted"): WORKER,
     ("POST", f"{_Q}/courses/{{course_id}}/runs/{{run_id}}/submission-failed"): WORKER,
-    ("POST", f"{_Q}/courses/{{course_id}}/runs/{{run_id}}/failed"): WORKER,
     ("POST", f"{_Q}/courses/{{course_id}}/runs/{{run_id}}/completed"): WORKER,
     ("GET", f"{_Q}/courses/{{course_id}}/runs/{{run_id}}/dataset"): WORKER,
     ("GET", f"{_Q}/courses/{{course_id}}/runs/{{run_id}}/dataset/files/{{name}}"): WORKER,

@@ -330,38 +330,6 @@ class LifecycleTests(QueueApiTestCase):
         self.assertNotIn("status", patches[0])
         self.assertNotIn("failureMessage", patches[0])
 
-    def test_failed_training_is_terminal_for_the_run_and_the_request(self) -> None:
-        patches: list[dict[str, Any]] = []
-
-        with (
-            patch(
-                "app.training_queue_routes.db_training_runs.get_training_run",
-                return_value=_run(state="training", jobId="123456"),
-            ),
-            patch(
-                "app.training_queue_routes.db_training_runs.fail_training_run",
-                return_value=_run(state="failed", error="the job died"),
-            ),
-            patch(
-                "app.training_queue_routes.db_model_requests.lock_model_request",
-                return_value={"courseId": COURSE, "currentRunId": RUN_ID},
-            ),
-            patch(
-                "app.training_queue_routes.db_model_requests.update_model_request_for_run",
-                side_effect=lambda c, cid, rid, body: patches.append(body),
-            ),
-        ):
-            response = self.client.post(
-                f"/api/training-queue/courses/{COURSE}/runs/{RUN_ID}/failed",
-                json={"error": "the job died"},
-                headers=HEADERS,
-            )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["state"], "failed")
-        self.assertEqual(patches[0]["status"], "failed")
-        self.assertIn("failureMessage", patches[0])
-
     def test_a_run_belonging_to_another_course_is_404(self) -> None:
         """Course scoping: the lookup binds both keys, so this cannot cross over."""
 

@@ -798,27 +798,6 @@ class TrainingQueue:
             raise TrainingQueueError("The refused run could not be read back.")
         return refused
 
-    def record_training_failure(
-        self,
-        course_id: str,
-        run: TrainingRun,
-        *,
-        error: str,
-    ) -> TrainingRun:
-        """Training itself failed: terminal for the run and for the request.
-
-        Distinct from a submission failure. A job existed and produced no model,
-        so there is nothing to retry automatically and the professor does need
-        to be told.
-        """
-        payload = self.client.post(
-            self._run_path(course_id, run.run_id, "failed"), {"error": error}
-        )
-        failed = parse_run_record(payload)
-        if failed is None:
-            raise TrainingQueueError("The failed run could not be read back.")
-        return failed
-
     # ---------------------------------------------------------------- #
     # Prepared dataset
     #

@@ -166,14 +166,6 @@ class OtherLateCallbacksTests(TerminalRunTestCase):
 
         self._assert_refused_without_writing(response, "succeeded")
 
-    def test_a_training_failure_cannot_overwrite_a_success(self) -> None:
-        with self._with_run(_run(state="succeeded")):
-            response = self.client.post(
-                f"{QUEUE}/failed", json={"error": "the job died"}, headers=HEADERS
-            )
-
-        self._assert_refused_without_writing(response, "succeeded")
-
     def test_a_refusal_cannot_fail_a_finished_run_again(self) -> None:
         """A refusal is terminal itself; it must not rewrite how a run already ended."""
         for state in ("succeeded", "failed"):

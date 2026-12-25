@@ -1701,30 +1701,6 @@ class TrainingFailureAndRegistrationTests(unittest.TestCase):
         )
         self.queue = build_queue(self.fake)
 
-    def test_failed_training_is_terminal_and_visible_to_the_professor(self) -> None:
-        run = queue_module.parse_run("run-1", self.fake.run(COURSE_A, "run-1"))
-        assert run is not None
-        failed = self.queue.record_training_failure(
-            COURSE_A, run, error="CUDA out of memory"
-        )
-
-        self.assertEqual(failed.state, "failed")
-        stored = self.fake.run(COURSE_A, "run-1")
-        self.assertEqual(stored["error"], "CUDA out of memory")
-
-        request = self.fake.request(COURSE_A)
-        self.assertEqual(request["status"], "failed")
-        # Professor-facing text is not the raw operator error.
-        self.assertIn("failureMessage", request)
-        self.assertNotIn("CUDA", request["failureMessage"])
-        self.assertEqual(request["launchError"], "CUDA out of memory")
-
-    def test_a_failed_run_frees_the_course_for_another_run(self) -> None:
-        run = queue_module.parse_run("run-1", self.fake.run(COURSE_A, "run-1"))
-        assert run is not None
-        failed = self.queue.record_training_failure(COURSE_A, run, error="died")
-        self.assertTrue(failed.is_terminal)
-
     def test_registering_a_model_marks_the_request_ready(self) -> None:
         result = self.queue.register_model_version(
             COURSE_A,
