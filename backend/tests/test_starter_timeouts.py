@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import tempfile
 import unittest
@@ -20,7 +19,6 @@ from app.starter_jobs import (
     run_auto_starter_seed_generation,
 )
 from app.storage import LocalCourseArtifactStorage
-from app.syllabus_plan import plan_syllabus_topics
 
 
 def _timeout_error() -> HTTPException:
@@ -28,14 +26,6 @@ def _timeout_error() -> HTTPException:
         status_code=503,
         detail="Ollama request timed out. Ensure Ollama is running and responsive.",
     )
-
-
-def _chunk(chunk_id: str, section_title: str, text: str) -> dict[str, str]:
-    return {
-        "chunkId": chunk_id,
-        "sectionTitle": section_title,
-        "text": text,
-    }
 
 
 class StarterTimeoutHelperTests(unittest.IsolatedAsyncioTestCase):
@@ -97,73 +87,6 @@ class StarterTimeoutHelperTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ctx.exception.status_code, 502)
         self.assertEqual(mock_generate.await_count, 1)
         self.assertFalse(is_ollama_timeout_error(ctx.exception))
-
-
-class PlannerTimeoutFallbackTests(unittest.IsolatedAsyncioTestCase):
-    async def test_repeated_planner_timeout_uses_section_title_fallback(self) -> None:
-        raw_chunks = [
-            _chunk("chunk-001", "Late Policy", "Late work may be submitted within 24 hours." * 4),
-            _chunk("chunk-002", "Office Hours", "Office hours are Tuesdays at 2pm." * 4),
-            _chunk("chunk-003", "Projects", "Team projects require weekly status updates." * 4),
-            _chunk("chunk-004", "Grading", "Grades are based on assignments and exams." * 4),
-        ]
-
-        async def _always_timeout(prompt: str, **kwargs: object) -> dict[str, str]:
-            raise _timeout_error()
-
-        plan = await plan_syllabus_topics(
-            raw_chunks=raw_chunks,
-            target_count=6,
-            batch_size=15,
-            completion_fn=_always_timeout,
-        )
-
-        names = sorted(topic["name"] for topic in plan["topics"])
-        self.assertEqual(
-            names,
-            ["Grading", "Late Policy", "Office Hours", "Projects"],
-        )
-
-    async def test_planner_timeout_splits_batch_then_recovers(self) -> None:
-        raw_chunks = [
-            _chunk(f"chunk-{index:03d}", f"Section {index}", f"Policy text {index}. " * 20)
-            for index in range(1, 5)
-        ]
-        calls = {"n": 0}
-
-        async def _timeout_then_split_success(prompt: str, **kwargs: object) -> dict[str, str]:
-            calls["n"] += 1
-            # First full-batch attempt fails (after outer retry would already have run
-            # if using generate_starter_ollama_completion). Custom fn simulates that.
-            if calls["n"] == 1:
-                raise _timeout_error()
-            return {
-                "answer": json.dumps(
-                    {
-                        "topics": [
-                            {
-                                "name": f"Recovered topic {calls['n']}",
-                                "importance": "medium",
-                                "sourceChunkIds": ["chunk-001"],
-                                "suggestedExampleCount": 2,
-                                "summary": "Recovered after split",
-                                "scheduleHeavy": False,
-                            }
-                        ]
-                    }
-                ),
-                "model": "qwen3:4b",
-            }
-
-        plan = await plan_syllabus_topics(
-            raw_chunks=raw_chunks,
-            target_count=4,
-            batch_size=15,
-            completion_fn=_timeout_then_split_success,
-        )
-
-        self.assertGreaterEqual(len(plan["topics"]), 1)
-        self.assertGreaterEqual(calls["n"], 3)
 
 
 class GenerationTimeoutTests(unittest.IsolatedAsyncioTestCase):

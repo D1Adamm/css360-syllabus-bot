@@ -788,11 +788,6 @@ class StarterSeedGenerationTests(unittest.IsolatedAsyncioTestCase):
             new=_orthogonal_embed,
         )
         self._embed_patch.start()
-        self._plan_spy = patch(
-            "app.syllabus_plan.plan_syllabus_topics",
-            new=AsyncMock(side_effect=AssertionError("topic planner must not be called")),
-        )
-        self._plan_spy.start()
 
     def _allocate_one_each(self, facts, *, target_count=50):
         allocations = []
@@ -830,7 +825,6 @@ class StarterSeedGenerationTests(unittest.IsolatedAsyncioTestCase):
         }
 
     def tearDown(self) -> None:
-        self._plan_spy.stop()
         self._embed_patch.stop()
         self._allocation_patch.stop()
         self._inventory_patch.stop()
@@ -960,22 +954,6 @@ class StarterSeedGenerationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["seeds"][0].get("evidenceQuote"))
         self.assertEqual(mock_generate.await_args.kwargs["think"], False)
         self.assertEqual(mock_generate.await_args.kwargs["model"], SEED_GENERATION_MODEL)
-
-    async def test_starter_does_not_call_topic_planner(self) -> None:
-        from app.seed_generation import generate_starter_seeds_for_course
-        from app.syllabus_plan import plan_syllabus_topics
-
-        with patch(
-            "app.seed_generation.generate_starter_ollama_completion",
-            new=self._unique_seed_side_effect(),
-        ):
-            await generate_starter_seeds_for_course(
-                course_id=self.course_id,
-                target_count=2,
-                storage=self.storage,
-            )
-
-        plan_syllabus_topics.assert_not_called()
 
     async def test_starter_only_generates_for_allocated_slots(self) -> None:
         from app.seed_allocation import allocate_slots
