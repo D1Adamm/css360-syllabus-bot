@@ -38,8 +38,8 @@ import { ProfessorAskPage } from './pages/professor/ProfessorAskPage';
 import { QuestionsPage } from './pages/professor/QuestionsPage';
 import { SettingsPage } from './pages/professor/SettingsPage';
 
-import { AdminAuditPage } from './pages/admin/AdminAuditPage';
-import { AdminPeoplePage } from './pages/admin/AdminPeoplePage';
+import { ActivityPage } from './pages/admin/ActivityPage';
+import { PeoplePage } from './pages/admin/PeoplePage';
 import { ToDoPage } from './pages/admin/ToDoPage';
 
 /**
@@ -155,7 +155,7 @@ export function AppRoutes() {
           path="/admin/people"
           element={
             <RequireAdmin>
-              <AdminPeoplePage />
+              <PeoplePage />
             </RequireAdmin>
           }
         />
@@ -163,7 +163,7 @@ export function AppRoutes() {
           path="/admin/audit"
           element={
             <RequireAdmin>
-              <AdminAuditPage />
+              <ActivityPage />
             </RequireAdmin>
           }
         />

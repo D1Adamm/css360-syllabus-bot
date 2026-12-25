@@ -595,6 +595,160 @@
   color: var(--c-muted);
 }
 
+/* ============================ People and activity ============================ */
+
+.persons {
+  margin: var(--space-8) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-4) 0;
+}
+
+.person + .person {
+  border-top: var(--border-hairline);
+}
+
+.person__initial {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background-color: var(--c-soft);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+
+.person__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.person__text p {
+  margin: 0;
+}
+
+.person__text p + p {
+  color: var(--c-muted);
+}
+
+.person__text b {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.person[data-disabled='true'] b {
+  color: var(--c-muted);
+}
+
+.person__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.125rem 0.5rem;
+}
+
+.person__role {
+  padding: 0.125rem 0.75rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--c-soft);
+  font-size: var(--text-xs);
+}
+
+.person__courses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.person__courses a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  color: inherit;
+  font-weight: var(--weight-semibold);
+}
+
+.person__below {
+  display: grid;
+  flex-basis: 100%;
+  justify-items: start;
+  gap: var(--space-2);
+  padding-left: 3.75rem;
+}
+
+.one-time {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+.one-time p {
+  margin: 0;
+}
+
+.one-time code {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-md);
+  background-color: var(--c-soft);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.plain-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.plain-fieldset .ticks {
+  max-height: 12rem;
+  margin-top: var(--space-2);
+}
+
+.activity {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activity li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 0.75rem 0;
+}
+
+.activity li + li {
+  border-top: var(--border-hairline);
+}
+
+.activity span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.activity time {
+  flex: none;
+  color: var(--c-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 48rem) {
   .cards,
   .rows {
@@ -607,6 +761,10 @@
 
   .bars li {
     grid-template-columns: 8.25rem minmax(0, 1fr) 1.75rem;
+  }
+
+  .person__below {
+    padding-left: 0;
   }
 
   .rows a {

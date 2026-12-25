@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   createStudentInvite,
   joinLinkUrl,
@@ -8,31 +8,8 @@ import {
 } from '../../lib/inviteApi';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { CopyButton } from '../ui/CopyButton';
 import { Icon } from '../ui/Icon';
-
-function CopyButton({ text, children }: { text: string; children: string }) {
-  const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
-  useEffect(() => {
-    if (copied) {
-      const timer = setTimeout(() => setCopied(null), 2500);
-      return () => clearTimeout(timer);
-    }
-  }, [copied]);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied('yes');
-    } catch {
-      setCopied('no');
-    }
-  }
-  return (
-    <Button iconLeft="copy" onClick={() => void copy()}>
-      {copied === 'yes' ? 'Copied' : copied === 'no' ? 'Copy it by hand' : children}
-    </Button>
-  );
-}
 
 /** What goes on the board: the address, and the code big enough to read from the back. */
 export function JoinBoard({
