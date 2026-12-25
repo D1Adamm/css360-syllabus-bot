@@ -116,19 +116,9 @@ const OPERATIONAL_CASES: Array<{
 
   // --- Admin panels ---
   {
-    name: 'fetchBackendHealth',
-    call: async () => (await import('./adminApi')).fetchBackendHealth(),
-    backendRoute: '/api/health',
-  },
-  {
     name: 'fetchFineTunedHealth',
     call: async () => (await import('./adminApi')).fetchFineTunedHealth(),
     backendRoute: '/api/fine-tuned/health',
-  },
-  {
-    name: 'fetchStarterGenerationStatus',
-    call: async () => (await import('./adminApi')).fetchStarterGenerationStatus(),
-    backendRoute: '/api/starter-generation/status',
   },
   {
     name: 'fetchCourseChunks',
@@ -203,18 +193,13 @@ describe('no operational request doubles the /api prefix', () => {
     }
   });
 
-  it('sends health checks somewhere Nginx actually forwards', async () => {
+  it('sends the health check somewhere Nginx actually forwards', async () => {
     /*
-     * `/health` and `/fine-tuned/health` are served at the backend root, but
-     * Nginx only forwards `location /api/` — a browser request to `/health`
-     * reaches the SPA, not uvicorn. Both must therefore go to the /api alias.
+     * `/fine-tuned/health` is served at the backend root, but Nginx only
+     * forwards `location /api/`: a browser request to the root path reaches
+     * the SPA, not uvicorn. It must therefore go to the /api alias.
      */
     const adminApi = await import('./adminApi');
-
-    fetchMock.mockClear();
-    await adminApi.fetchBackendHealth();
-    expect(requestedUrl()).toBe(`${HOST}/api/health`);
-    expect(requestedUrl()).not.toBe(`${HOST}/health`);
 
     fetchMock.mockClear();
     await adminApi.fetchFineTunedHealth();

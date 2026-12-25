@@ -17,6 +17,7 @@ import './styles/student.css';
 import './styles/professor.css';
 import './styles/questions.css';
 import './styles/model.css';
+import './styles/todo.css';
 import './styles/admin.css';
 import './styles/auth.css';
 import './styles/utilities.css';

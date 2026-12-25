@@ -1,4 +1,4 @@
-import { getApiBaseUrl, requestJson } from './httpClient';
+import { requestJson } from './httpClient';
 
 /**
  * Request paths are RELATIVE to `VITE_API_BASE_URL`, which carries the `/api`
@@ -27,11 +27,6 @@ export { ApiError } from './httpClient';
  * shape, and nothing here is reachable from a student or professor surface.
  */
 
-export interface BackendHealth {
-  status: string;
-  service: string;
-}
-
 /** What the shared inference service reports about itself, as a browser may read it.
  *
  * No hostname, port or service URL. `/api/fine-tuned/health` needs no
@@ -56,13 +51,6 @@ export interface FineTunedHealthCourse {
   currentVersion?: string;
 }
 
-export interface StarterGenerationStatus {
-  active: boolean;
-  courseId?: string | null;
-  operation?: string | null;
-  startedAt?: string | null;
-}
-
 function getJson<T>(path: string): Promise<T> {
   return requestJson<T>(path, {
     method: 'GET',
@@ -70,16 +58,8 @@ function getJson<T>(path: string): Promise<T> {
   });
 }
 
-export function fetchBackendHealth(): Promise<BackendHealth> {
-  return getJson<BackendHealth>('/health');
-}
-
 export function fetchFineTunedHealth(): Promise<FineTunedHealth> {
   return getJson<FineTunedHealth>('/fine-tuned/health');
-}
-
-export function fetchStarterGenerationStatus(): Promise<StarterGenerationStatus> {
-  return getJson<StarterGenerationStatus>('/starter-generation/status');
 }
 
 /*
@@ -131,11 +111,6 @@ export function fetchModelReadiness(): Promise<ModelReadiness> {
     fallbackErrorMessage: 'The request failed.',
     timeoutMs: DIAGNOSTIC_TIMEOUT_MS,
   });
-}
-
-/** The configured backend origin, shown only in admin diagnostics. */
-export function getConfiguredApiBaseUrl(): string | null {
-  return getApiBaseUrl();
 }
 
 /* ---------------------------------------------------------------------------

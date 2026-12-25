@@ -42,9 +42,8 @@ import { QuestionsPage } from './pages/professor/QuestionsPage';
 import { AdminAuditPage } from './pages/admin/AdminAuditPage';
 import { AdminCourseDetailPage } from './pages/admin/AdminCourseDetailPage';
 import { AdminCoursesPage } from './pages/admin/AdminCoursesPage';
-import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
 import { AdminPeoplePage } from './pages/admin/AdminPeoplePage';
-import { AdminSystemPage } from './pages/admin/AdminSystemPage';
+import { ToDoPage } from './pages/admin/ToDoPage';
 
 /**
  * The route tree.
@@ -153,7 +152,7 @@ export function AppRoutes() {
           path="/admin"
           element={
             <RequireAdmin>
-              <AdminOverviewPage />
+              <ToDoPage />
             </RequireAdmin>
           }
         />
@@ -182,14 +181,6 @@ export function AppRoutes() {
           }
         />
         <Route
-          path="/admin/system"
-          element={
-            <RequireAdmin>
-              <AdminSystemPage />
-            </RequireAdmin>
-          }
-        />
-        <Route
           path="/admin/courses/:courseId"
           element={
             <RequireAdmin>
@@ -209,7 +200,8 @@ export function AppRoutes() {
         {/* Training and models live on each course's Model page; To do links there. */}
         <Route path="/admin/training" element={<Navigate to="/admin" replace />} />
         <Route path="/admin/models" element={<Navigate to="/admin" replace />} />
-        <Route path="/architecture" element={<Navigate to="/admin/system" replace />} />
+        <Route path="/admin/system" element={<Navigate to="/admin" replace />} />
+        <Route path="/architecture" element={<Navigate to="/admin" replace />} />
         <Route
           path="/create-course"
           element={<Navigate to="/professor/courses/new" replace />}
