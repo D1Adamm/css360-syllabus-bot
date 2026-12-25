@@ -275,7 +275,9 @@ export function normalizeSeedExample(
   const response =
     readNonEmptyString(record.response) ?? readNonEmptyString(record.answer);
 
-  if (!id || !instruction || !response) {
+  // A student gets the course's approved questions without their answers. Those
+  // still count as questions somebody already added.
+  if (!id || !instruction || (!response && record.mine !== false)) {
     return null;
   }
 
@@ -315,7 +317,7 @@ export function normalizeSeedExample(
   const seed: SeedExample = {
     id,
     instruction,
-    response,
+    response: response ?? '',
     category,
     sourceSection,
     difficulty,

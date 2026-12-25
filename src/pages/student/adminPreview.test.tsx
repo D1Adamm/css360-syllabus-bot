@@ -45,6 +45,7 @@ vi.mock('../../lib/api', () => ({
   ApiError: class ApiError extends Error {},
   ...api,
   listCourseSeeds: vi.fn(async () => ({ courseId: COURSE, count: 0, seeds: [] })),
+  fetchSyllabusSections: vi.fn(async () => []),
 }));
 
 const addSeedMock = vi.hoisted(() => vi.fn());
@@ -288,7 +289,7 @@ describe('Contribute in an administrator preview', () => {
     fillContribution();
 
     expect(
-      await screen.findByText('Preview mode — contributions are not saved'),
+      await screen.findByText('This is where a student is thanked. Nothing was saved.'),
     ).toBeInTheDocument();
     expect(addSeedMock).not.toHaveBeenCalled();
   });
@@ -301,6 +302,6 @@ describe('Contribute in an administrator preview', () => {
     await waitFor(() => {
       expect(addSeedMock).toHaveBeenCalledTimes(1);
     });
-    expect(screen.queryByText('Preview mode — contributions are not saved')).toBeNull();
+    expect(screen.queryByText('This is where a student is thanked. Nothing was saved.')).toBeNull();
   });
 });

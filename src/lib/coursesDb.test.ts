@@ -39,8 +39,7 @@ import {
 } from './coursesDb';
 import {
   createEvaluation,
-  deleteEvaluation,
-  subscribeToEvaluations,
+  fetchEvaluations,
 } from './evaluationsDb';
 import {
   createSeedExample,
@@ -292,20 +291,9 @@ describe('evaluations through the API', () => {
       evaluations: [evaluation],
     });
 
-    const received: EvaluationRecord[][] = [];
-    const unsubscribe = subscribeToEvaluations(COURSE_A, (items) =>
-      received.push(items),
-    );
-    await flush();
-    unsubscribe();
+    const received = await fetchEvaluations(COURSE_A);
 
     expect(dbApiMock.listEvaluations).toHaveBeenCalledWith(COURSE_A);
-    expect(received[0]?.[0]?.id).toBe('eval-1');
-  });
-
-  it('deletes one evaluation by course and id together', async () => {
-    await deleteEvaluation(COURSE_A, 'eval-1');
-
-    expect(dbApiMock.deleteEvaluation).toHaveBeenCalledWith(COURSE_A, 'eval-1');
+    expect(received[0]?.id).toBe('eval-1');
   });
 });

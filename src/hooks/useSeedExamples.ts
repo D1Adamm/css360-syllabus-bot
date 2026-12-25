@@ -11,6 +11,7 @@ interface UseSeedExamplesResult {
   seeds: SeedExample[];
   loading: boolean;
   error: string | null;
+  retry: () => void;
   saving: boolean;
   addSeed: (seed: SeedExample) => Promise<void>;
   deleteSeed: (id: string) => Promise<void>;
@@ -23,6 +24,7 @@ export function useSeedExamples(): UseSeedExamplesResult {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     setLoading(true);
@@ -43,7 +45,9 @@ export function useSeedExamples(): UseSeedExamplesResult {
     );
 
     return unsubscribe;
-  }, [courseId]);
+  }, [courseId, attempt]);
+
+  const retry = useCallback(() => setAttempt((one) => one + 1), []);
 
   // A failure is thrown to the page, which knows what it was doing.
   const addSeed = useCallback(
@@ -58,12 +62,19 @@ export function useSeedExamples(): UseSeedExamplesResult {
     [courseId],
   );
 
-  const deleteSeed = useCallback((id: string) => deleteSeedExample(courseId, id), [courseId]);
+  const deleteSeed = useCallback(
+    async (id: string) => {
+      await deleteSeedExample(courseId, id);
+      setSeeds((current) => current.filter((seed) => seed.id !== id));
+    },
+    [courseId],
+  );
 
   return {
     seeds,
     loading,
     error,
+    retry,
     saving,
     addSeed,
     deleteSeed,

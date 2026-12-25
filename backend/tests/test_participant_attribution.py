@@ -337,6 +337,14 @@ class SeedVisibilityTests(AttributionRouteTestCase):
         self.assertEqual(refused.status_code, 403)
         self.assertEqual(self.delete_seed.call_count, 1)
 
+    def test_a_participant_cannot_take_back_a_question_the_instructor_decided_on(self) -> None:
+        self.act_as(participant(ME))
+        for status in ("approved", "rejected", "edited"):
+            self.get_seed.return_value = seed(id="mine", participantId=ME, reviewStatus=status)
+            refused = self.client.delete(f"/api/db/courses/{COURSE}/seeds/mine", headers=CSRF)
+            self.assertEqual(refused.status_code, 409, status)
+        self.delete_seed.assert_not_called()
+
     def test_staff_delete_anything_in_their_course(self) -> None:
         self.act_as(professor())
         self.get_seed.return_value = seed(id="theirs", participantId=THEM)

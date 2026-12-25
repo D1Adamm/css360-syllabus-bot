@@ -96,6 +96,7 @@ CLASSIFICATION: dict[tuple[str, str], str] = {
     ("POST", f"{_C}/classroom-preparation/stop"): REQUIRE_COURSE_STAFF,
     ("POST", f"{_C}/syllabus"): REQUIRE_COURSE_STAFF,
     ("GET", f"{_C}/syllabus/text"): REQUIRE_COURSE_ACCESS,
+    ("GET", f"{_C}/syllabus/sections"): REQUIRE_COURSE_ACCESS,
     ("GET", f"{_C}/syllabus/file"): REQUIRE_COURSE_STAFF,
     ("GET", f"{_C}/chunks"): REQUIRE_ADMIN,
     ("GET", f"{_C}/seeds"): REQUIRE_COURSE_ACCESS,

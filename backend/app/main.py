@@ -115,6 +115,7 @@ from app.schemas import (
     StarterSeedPersistence,
     StarterSeedProgress,
     StarterGenerationStatusResponse,
+    SyllabusSectionsResponse,
     SyllabusTextResponse,
     SyllabusUploadResponse,
 )
@@ -927,6 +928,29 @@ def get_course_syllabus_text(course_id: str, principal: Principal = Depends(requ
         text=text,
         characterCount=len(text),
     )
+
+
+@app.get(
+    "/api/courses/{course_id}/syllabus/sections",
+    response_model=SyllabusSectionsResponse,
+)
+def get_course_syllabus_sections(
+    course_id: str, principal: Principal = Depends(require_course_access)
+) -> SyllabusSectionsResponse:
+    """The headings of the syllabus, in order, to pick from when adding a question.
+
+    Empty when there is no indexed syllabus: the field works without them.
+    """
+    try:
+        safe_course_id = assert_valid_course_id(course_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    index_data = get_course_artifact_storage().load_index(safe_course_id) or {}
+    titles = [str(chunk.get("sectionTitle") or "").strip() for chunk in index_data.get("chunks", [])]
+    # "General" is what the reader calls text above the first heading.
+    sections = list(dict.fromkeys(title for title in titles if title and title != "General"))
+    return SyllabusSectionsResponse(courseId=safe_course_id, sections=sections)
 
 
 @app.get(

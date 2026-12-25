@@ -197,6 +197,16 @@ export async function fetchCourseSyllabusText(
   );
 }
 
+/** The headings of the course's syllabus, in order. Empty when there is none. */
+export async function fetchSyllabusSections(courseId: string): Promise<string[]> {
+  const { sections } = await getJson<{ sections: string[] }>(
+    `/courses/${courseId}/syllabus/sections`,
+    'The backend could not load the sections of the syllabus.',
+    'The service could not be reached.',
+  );
+  return sections;
+}
+
 /**
  * The URL of the course's original syllabus file (course staff only). A plain
  * link: the browser opens a PDF in its own viewer, and `download` asks for a

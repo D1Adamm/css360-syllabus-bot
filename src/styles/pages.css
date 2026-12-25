@@ -568,7 +568,29 @@
   white-space: pre-wrap;
 }
 
-.comments p {
+/* Written by a student: the whole text, and what became of it under it. */
+.comments__end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-height: 2.75rem;
+  margin-top: var(--space-2);
+}
+
+.comments__end .rows__end {
+  background-color: var(--c-soft);
+  color: var(--c-text);
+}
+
+.comments b {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.comments p:not(.problem) {
+  overflow-wrap: anywhere;
   margin: var(--space-1) 0 0;
   color: var(--c-muted);
 }
@@ -602,7 +624,7 @@
     flex-basis: calc(100% - 3rem);
   }
 
-  .rows__end {
+  .rows a > .rows__end {
     order: 1;
     max-width: 100%;
   }

@@ -341,6 +341,13 @@ class SyllabusTextResponse(BaseModel):
     character_count: int = Field(alias="characterCount")
 
 
+class SyllabusSectionsResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    course_id: str = Field(alias="courseId")
+    sections: list[str]
+
+
 class CourseChunkMetadata(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
