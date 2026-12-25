@@ -224,16 +224,6 @@ Chunk text:
 """
 
 
-def _build_validation_prompt(question: str, answer: str, chunk_text: str) -> str:
-    return build_validation_prompt(
-        question=question,
-        answer=answer,
-        topic_name="General",
-        question_type="direct",
-        chunk_text=chunk_text,
-    )
-
-
 def _extract_json_text(raw: str) -> str:
     text = raw.strip()
     fence_match = _JSON_FENCE_RE.search(text)
@@ -497,95 +487,6 @@ def _extract_eligible_chunks(
     return eligible, skipped
 
 
-def select_evenly_spaced_chunks(
-    chunks: list[dict[str, str]],
-    max_count: int,
-) -> list[dict[str, str]]:
-    """Pick up to max_count chunks spread evenly across the list, preserving order."""
-    if max_count <= 0:
-        return []
-    total = len(chunks)
-    if total <= max_count:
-        return list(chunks)
-    if max_count == 1:
-        return [chunks[0]]
-
-    selected: list[tuple[int, dict[str, str]]] = []
-    used_indices: set[int] = set()
-    for i in range(max_count):
-        idx = int(round(i * (total - 1) / (max_count - 1)))
-        if idx in used_indices:
-            nudged = idx
-            while nudged in used_indices and nudged < total - 1:
-                nudged += 1
-            if nudged in used_indices:
-                nudged = idx
-                while nudged in used_indices and nudged > 0:
-                    nudged -= 1
-            idx = nudged
-        if idx in used_indices:
-            continue
-        used_indices.add(idx)
-        selected.append((idx, chunks[idx]))
-
-    selected.sort(key=lambda item: item[0])
-    return [chunk for _, chunk in selected]
-
-
-def _build_topic_seed_prompt(
-    *,
-    topic: dict[str, Any],
-    chunk_texts: list[str],
-    count: int,
-    prefer_scenario_like: bool,
-    requested_question_types: list[str] | None = None,
-) -> str:
-    topic_name = str(topic.get("name", "General")).strip() or "General"
-    topic_summary = str(topic.get("summary", "")).strip()
-    source_chunk_ids = ", ".join(topic.get("sourceChunkIds", []))
-    if requested_question_types:
-        allowed_types = ", ".join(requested_question_types)
-        question_type_hint = f"All returned seeds must use questionType values from: {allowed_types}."
-    else:
-        question_type_hint = (
-            "At least half of the questions should be scenario or clarification."
-            if prefer_scenario_like
-            else "Include a mix of direct, scenario, clarification, procedure, and comparison."
-        )
-    chunk_block = "\n\n".join(chunk_texts)
-    return f"""You generate training seed examples for a syllabus Q&A chatbot.
-
-Generate up to {count} student question/answer examples for this ONE syllabus topic.
-
-Rules:
-- Use only facts present in the provided chunk text.
-- Topic/category must stay: {topic_name}
-- Use natural student wording.
-- Return a mix of question types: direct, scenario, clarification, procedure, comparison.
-- {question_type_hint}
-- Return ONLY valid JSON.
-
-Required JSON shape:
-{{
-  "seeds": [
-    {{
-      "question": "string",
-      "answer": "string",
-      "category": "{topic_name}",
-      "questionType": "direct|scenario|clarification|procedure|comparison",
-      "sourceChunkIds": ["chunk-001"]
-    }}
-  ]
-}}
-
-Topic summary: {topic_summary}
-Source chunk ids: {source_chunk_ids}
-
-Source chunk text:
-{chunk_block}
-"""
-
-
 def _category_for_fact(fact: dict[str, Any]) -> str:
     kind = str(fact.get("kind") or "").strip()
     if kind and kind != "other":
@@ -771,54 +672,6 @@ def _normalize_fact_seed(
     normalized["factId"] = str(fact.get("factId") or "")
     normalized["evidenceQuote"] = str(fact.get("evidenceQuote") or "")
     return normalized
-
-
-async def _generate_candidates_for_topic(
-    *,
-    topic: dict[str, Any],
-    chunk_texts: list[str],
-    count: int,
-    prefer_scenario_like: bool,
-    requested_question_types: list[str] | None = None,
-) -> tuple[list[dict[str, Any]], str]:
-    prompt = _build_topic_seed_prompt(
-        topic=topic,
-        chunk_texts=chunk_texts,
-        count=count,
-        prefer_scenario_like=prefer_scenario_like,
-        requested_question_types=requested_question_types,
-    )
-    generation = await generate_starter_ollama_completion(
-        prompt,
-        model=SEED_GENERATION_MODEL,
-        response_format="json",
-        think=False,
-    )
-    raw_seeds = _parse_seed_payload(generation["answer"])
-    seeds: list[dict[str, Any]] = []
-    topic_chunk_ids = [
-        str(item).strip() for item in topic.get("sourceChunkIds", []) if str(item).strip()
-    ]
-    fallback_chunk_id = topic_chunk_ids[0] if topic_chunk_ids else "topic"
-    for index, raw_seed in enumerate(raw_seeds[:count]):
-        normalized = _try_normalize_seed(
-            raw_seed,
-            chunk_id=fallback_chunk_id,
-            index=index,
-            default_category=str(topic.get("name", "General")).strip() or "General",
-            default_source_chunk_ids=topic_chunk_ids or [fallback_chunk_id],
-            default_question_type=(
-                requested_question_types[0]
-                if requested_question_types
-                else ("scenario" if prefer_scenario_like else "direct")
-            ),
-            topic_summary=str(topic.get("summary", "")).strip(),
-        )
-        if normalized is not None:
-            seeds.append(normalized)
-
-    model = generation.get("model", SEED_GENERATION_MODEL)
-    return seeds, model
 
 
 async def _generate_candidates_for_chunk(

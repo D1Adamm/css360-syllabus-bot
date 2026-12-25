@@ -471,12 +471,6 @@ class ModelRepositoryTests(unittest.TestCase):
             [s for s in connection.sql if "INSERT INTO course_models" in s]
         )
 
-    def test_cannot_point_at_a_version_the_course_does_not_have(self) -> None:
-        connection = FakeConnection([[]])
-        self.assertIsNone(
-            db_models.set_current_version(connection, OTHER_COURSE, "v9")
-        )
-
 
 class ModelRequestRepositoryTests(unittest.TestCase):
     def test_create_guards_against_a_second_active_request(self) -> None:

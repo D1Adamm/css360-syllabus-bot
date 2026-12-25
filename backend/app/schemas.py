@@ -106,32 +106,6 @@ class FineTunedHealthResponse(BaseModel):
     model_config = {"populate_by_name": True}
 
 
-class RagRetrieveRequest(BaseModel):
-    question: str = Field(..., min_length=1, max_length=QUESTION_MAX_LENGTH, description="Student question for syllabus retrieval")
-    top_k: int = Field(
-        default=4,
-        alias="topK",
-        ge=1,
-        le=20,
-        description="Number of syllabus chunks to return",
-    )
-    debug: bool = Field(
-        default=False,
-        description="Include retrieval ranking debug metadata for development",
-    )
-
-
-class RagRetrieveDebugRanking(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    chunk_id: str = Field(alias="chunkId")
-    section: str
-    base_score: float = Field(alias="baseScore")
-    score_adjustment: float = Field(alias="scoreAdjustment")
-    score: float
-    selected: bool
-
-
 class RagRetrieveResult(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -139,17 +113,6 @@ class RagRetrieveResult(BaseModel):
     section: str
     text: str
     score: float
-
-
-class RagRetrieveResponse(BaseModel):
-    embedding_model: str = Field(alias="embeddingModel")
-    results: list[RagRetrieveResult]
-    debug_rankings: list[RagRetrieveDebugRanking] | None = Field(
-        default=None,
-        alias="debugRankings",
-    )
-
-    model_config = {"populate_by_name": True}
 
 
 class RagGenerateRequest(BaseModel):

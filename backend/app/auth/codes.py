@@ -56,7 +56,3 @@ def normalize_code(raw: object) -> str | None:
     if any(character not in _ALPHABET_SET for character in candidate):
         return None
     return candidate
-
-
-def is_code(value: object) -> bool:
-    return normalize_code(value) == value

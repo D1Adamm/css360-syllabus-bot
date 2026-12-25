@@ -91,21 +91,6 @@ def find_staff_session(conn: Any, token_hash: str) -> dict[str, Any] | None:
         return cursor.fetchone()
 
 
-def find_participant_session(conn: Any, token_hash: str) -> dict[str, Any] | None:
-    with conn.cursor() as cursor:
-        cursor.execute(
-            """
-            SELECT s.session_id, s.expires_at, s.last_seen_at, s.revoked_at,
-                   p.participant_id, p.course_id
-            FROM auth_sessions s
-            JOIN participants p ON p.participant_id = s.participant_id
-            WHERE s.token_hash = %s AND s.principal_kind = 'participant'
-            """,
-            (token_hash,),
-        )
-        return cursor.fetchone()
-
-
 def find_participant_sessions(conn: Any, token_hashes: list[str]) -> list[dict[str, Any]]:
     """Every participant session among `token_hashes`, in one query.
 
@@ -169,18 +154,6 @@ def revoke_sessions_for_user(
                 "WHERE user_id = %s AND revoked_at IS NULL AND session_id <> %s",
                 (_now(now).isoformat(), user_id, keep_session_id),
             )
-        return max(0, cursor.rowcount)
-
-
-def revoke_sessions_for_participant(
-    conn: Any, participant_id: str, now: datetime | None = None
-) -> int:
-    with conn.cursor() as cursor:
-        cursor.execute(
-            "UPDATE auth_sessions SET revoked_at = %s "
-            "WHERE participant_id = %s AND revoked_at IS NULL",
-            (_now(now).isoformat(), participant_id),
-        )
         return max(0, cursor.rowcount)
 
 

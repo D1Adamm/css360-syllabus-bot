@@ -269,8 +269,7 @@ class PostgresIntegrationTests(unittest.TestCase):
                 self.conn, kind="participant", token_hash=hash_token(token),
                 lifetime=timedelta(days=180), now=self.now, participant_id=participant["participantId"],
             )
-            row = db_sessions.find_participant_session(self.conn, hash_token(token))
-            assert row is not None
+            (row,) = db_sessions.find_participant_sessions(self.conn, [hash_token(token)])
             self.assertEqual(row["course_id"], COURSE_A)
             participants.append(participant["participantId"])
 

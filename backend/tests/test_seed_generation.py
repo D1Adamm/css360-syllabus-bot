@@ -664,20 +664,6 @@ class SeedGenerationEndpointTests(unittest.TestCase):
 
 
 class StarterSeedSelectionTests(unittest.TestCase):
-    def test_select_evenly_spaced_preserves_order_and_spreads(self) -> None:
-        from app.seed_generation import select_evenly_spaced_chunks
-
-        chunks = [{"chunkId": f"chunk-{i:03d}", "text": "x" * 100} for i in range(1, 11)]
-        selected = select_evenly_spaced_chunks(chunks, 4)
-        selected_ids = [chunk["chunkId"] for chunk in selected]
-
-        self.assertEqual(len(selected_ids), 4)
-        self.assertEqual(selected_ids, sorted(selected_ids))
-        self.assertEqual(selected_ids[0], "chunk-001")
-        self.assertEqual(selected_ids[-1], "chunk-010")
-        # Should not be only the first four consecutive opening chunks.
-        self.assertNotEqual(selected_ids, ["chunk-001", "chunk-002", "chunk-003", "chunk-004"])
-
     def test_normalize_question_for_dedupe(self) -> None:
         from app.seed_dedupe import normalize_question_for_dedupe
 

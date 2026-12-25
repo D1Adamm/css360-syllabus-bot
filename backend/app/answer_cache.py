@@ -130,10 +130,6 @@ def register_pipeline(condition: str, run: Pipeline, response_model: type[BaseMo
     _pipelines[condition] = RegisteredPipeline(run=run, response_model=response_model)
 
 
-def registered_conditions() -> tuple[str, ...]:
-    return tuple(c for c in db_answer_cache.CONDITIONS if c in _pipelines)
-
-
 # --------------------------------------------------------------------------- #
 # Which questions staff selected (briefly remembered per course)
 # --------------------------------------------------------------------------- #

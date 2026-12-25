@@ -614,20 +614,6 @@ def _iter_logical_lines(text: str) -> list[tuple[int, str]]:
     return result
 
 
-def extract_document_title(lines: list[str]) -> str:
-    for line in lines:
-        if _is_nav_noise(line):
-            continue
-        candidate = _strip_bullet(line)
-        split = try_split_inline_heading(candidate)
-        if split and split[0]:
-            candidate = split[0]
-        if _looks_like_document_title(candidate) or is_likely_heading(candidate):
-            return _clean_heading_title(candidate)
-        break
-    return ""
-
-
 def _update_heading_path(path: list[str], title: str) -> list[str]:
     level = _heading_level(title)
     cleaned = _clean_heading_title(title)

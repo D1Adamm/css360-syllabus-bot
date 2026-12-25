@@ -193,34 +193,6 @@ def upsert_model_version(
     return get_model_registry(conn, safe_course_id)
 
 
-def set_current_version(conn: Any, course_id: str, version: str) -> dict[str, Any] | None:
-    """Point the course at an existing version. None when it has no such version."""
-    safe_course_id = assert_valid_course_id(course_id)
-    version_key = optional_string(version)
-    if not version_key:
-        raise ValueError("A current version needs a version string.")
-
-    with conn.cursor() as cursor:
-        cursor.execute(
-            "SELECT 1 FROM course_model_versions WHERE course_id = %s AND version = %s",
-            (safe_course_id, version_key),
-        )
-        if cursor.fetchone() is None:
-            return None
-
-        cursor.execute(
-            """
-            INSERT INTO course_models (course_id, current_version)
-            VALUES (%(course_id)s, %(version)s)
-            ON CONFLICT (course_id)
-            DO UPDATE SET current_version = EXCLUDED.current_version
-            """,
-            {"course_id": safe_course_id, "version": version_key},
-        )
-
-    return get_model_registry(conn, safe_course_id)
-
-
 # --------------------------------------------------------------------------- #
 # Publication
 #
@@ -274,29 +246,6 @@ def list_registered_courses(conn: Any) -> list[dict[str, Any]]:
         )
         entry["versions"].append(map_model_version(row))
     return list(by_course.values())
-
-
-def find_deployed_version(conn: Any, course_id: str) -> dict[str, Any] | None:
-    """The version this course has published, or None when it has none.
-
-    At most one row per course can be `online` — `mark_version_published`
-    demotes the others in the same statement pair — but the query orders anyway
-    so that a row inserted by an older code path cannot make the answer depend
-    on physical order.
-    """
-    safe_course_id = assert_valid_course_id(course_id)
-    with conn.cursor() as cursor:
-        cursor.execute(
-            f"""
-            SELECT {VERSION_COLUMNS} FROM course_model_versions
-            WHERE course_id = %s AND deployment = 'online'
-            ORDER BY updated_at DESC NULLS LAST, created_at DESC, version DESC
-            LIMIT 1
-            """,
-            (safe_course_id,),
-        )
-        row = cursor.fetchone()
-    return map_model_version(row) if row else None
 
 
 def mark_version_published(
@@ -355,41 +304,5 @@ def mark_version_published(
             """,
             {"course_id": safe_course_id, "version": version_key, "now": stamp},
         )
-
-    return get_model_registry(conn, safe_course_id)
-
-
-def mark_version_unpublished(
-    conn: Any,
-    course_id: str,
-    version: str,
-    *,
-    now: str | None = None,
-) -> dict[str, Any] | None:
-    """Record that a version is no longer published.
-
-    The artifact still exists and the version stays `ready`; only the statement
-    that something is serving it is withdrawn. Used when an operator removes a
-    published adapter, and by nothing automatic — a serving session ending does
-    not unpublish anything, because the adapter is still on the filesystem and
-    the next session will load it.
-    """
-    safe_course_id = assert_valid_course_id(course_id)
-    version_key = optional_string(version)
-    if not version_key:
-        raise ValueError("An unpublished version needs a version string.")
-
-    stamp = now or datetime.now(timezone.utc).isoformat()
-    with conn.cursor() as cursor:
-        cursor.execute(
-            """
-            UPDATE course_model_versions
-            SET deployment = 'offline', updated_at = %(now)s
-            WHERE course_id = %(course_id)s AND version = %(version)s
-            """,
-            {"course_id": safe_course_id, "version": version_key, "now": stamp},
-        )
-        if cursor.rowcount == 0:
-            return None
 
     return get_model_registry(conn, safe_course_id)

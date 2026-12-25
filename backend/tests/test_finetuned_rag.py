@@ -16,7 +16,6 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.finetuned_rag import (
-    build_finetuned_rag_prompt,
     generate_course_finetuned_rag_answer,
 )
 from app.main import app
@@ -46,31 +45,6 @@ def _index(course_id: str, chunks: list[dict]) -> dict:
         "chunkCount": len(chunks),
         "chunks": chunks,
     }
-
-
-class BuildFinetunedRagPromptTests(unittest.TestCase):
-    def test_prompt_includes_grounding_rules_and_context(self) -> None:
-        prompt = build_finetuned_rag_prompt(
-            "What is the late policy?",
-            [
-                {
-                    "chunk_id": "c1",
-                    "section": "Late Policy",
-                    "text": "Late work loses 10% per day.",
-                    "score": 0.9,
-                }
-            ],
-        )
-        self.assertIn("Answer using only the syllabus excerpts below", prompt)
-        self.assertIn("Do not add policies, dates, numbers, names, reasons, conditions, or procedures", prompt)
-        self.assertIn(
-            "say that the syllabus does not say",
-            prompt,
-        )
-        self.assertIn("Syllabus excerpts:", prompt)
-        self.assertIn("Late work loses 10% per day.", prompt)
-        self.assertIn("What is the late policy?", prompt)
-        self.assertIn("Late Policy", prompt)
 
 
 class FineTunedRagGenerationTests(unittest.IsolatedAsyncioTestCase):

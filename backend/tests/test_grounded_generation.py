@@ -11,7 +11,6 @@ from __future__ import annotations
 import hashlib
 import unittest
 
-from app.finetuned_rag import build_finetuned_rag_prompt
 from app.grounded_generation import (
     GROUNDED_NUM_CTX,
     GROUNDED_NUM_PREDICT,
@@ -33,12 +32,6 @@ CHUNKS = [
 
 
 class SharedTemplateTests(unittest.TestCase):
-    def test_the_two_builder_names_are_the_same_prompt(self) -> None:
-        question = "When is it due, and can I get an extension?"
-        facets = ["when is it due", "can I get an extension"]
-        shared = build_grounded_prompt(question, CHUNKS, facets)
-        self.assertEqual(build_finetuned_rag_prompt(question, CHUNKS, facets), shared)
-
     def test_layout_is_rules_excerpts_parts_question_answer(self) -> None:
         prompt = build_grounded_prompt("Q?", CHUNKS, ["part one", "part two"])
         positions = [

@@ -205,24 +205,6 @@ def current_serving_session(
     return map_serving_session(row, now=moment) if row else None
 
 
-def list_serving_sessions(
-    conn: Any, *, limit: int = 20, now: datetime | None = None
-) -> list[dict[str, Any]]:
-    """Recent sessions, newest first. Operator history, not a live view."""
-    moment = now or datetime.now(timezone.utc)
-    with conn.cursor() as cursor:
-        cursor.execute(
-            f"""
-            SELECT {SESSION_COLUMNS} FROM serving_sessions
-            ORDER BY started_at DESC
-            LIMIT %s
-            """,
-            (max(1, int(limit)),),
-        )
-        rows = cursor.fetchall()
-    return [map_serving_session(row, now=moment) for row in rows]
-
-
 def public_serving_session(session: Mapping[str, Any] | None) -> dict[str, Any] | None:
     """The browser-safe view of a session.
 

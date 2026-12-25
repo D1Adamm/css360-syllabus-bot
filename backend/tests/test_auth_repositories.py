@@ -196,7 +196,7 @@ class SessionRepositoryTests(unittest.TestCase):
     def test_lookups_filter_by_kind_and_join_the_principal(self) -> None:
         conn = FakeConnection(results=[[], []])
         db_sessions.find_staff_session(conn, "h")
-        db_sessions.find_participant_session(conn, "h")
+        db_sessions.find_participant_sessions(conn, ["h"])
         staff_sql = conn.statements[0][0]
         participant_sql = conn.statements[1][0]
         self.assertIn("principal_kind = 'user'", staff_sql)
