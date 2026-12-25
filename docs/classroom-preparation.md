@@ -1,7 +1,9 @@
 # Classroom preparation and the answer cache
 
-Written 2026-11-10 on branch `feat/compare-answer-cache`. **Not deployed, and
-off by default.** Tested on an isolated copy on the VM, including a load test
+Written 2026-11-10. **Deployed to production on 2026-12-25** (`1ea4c60`) with
+the cache on, automatic preparation off (`CLASSROOM_AUTO_PREPARE=false`) and no
+question selected, so nothing is stored until someone selects a question or
+automatic preparation is turned on. In the code it is off by default. Tested on an isolated copy on the VM, including a load test
 (2026-12-14; results under
 [What has and has not been verified](#what-has-and-has-not-been-verified)).
 This page says
@@ -204,9 +206,11 @@ The backend must run as one worker, as it already must
 ([deployment.md](deployment.md)): the queue, the shared generations and the
 run all live in that process.
 
-## Deploying it to production (not done; each step waits for approval)
+## Deploying it to production (done 2026-12-25)
 
-Nothing below has been run. It follows the standing procedure in
+These steps were run on 2026-12-25, from `53b0c8a` to `1ea4c60`, and are kept
+as the record and for the way back. Step 8 was done with
+`CLASSROOM_AUTO_PREPARE=false`. It follows the standing procedure in
 [deployment.md](deployment.md#uwb-vm) and adds only what this
 feature needs: one migration and, later, one setting. No Python dependency
 changes, so there is no `pip install`; nothing changes under
@@ -462,6 +466,8 @@ applied twice to a PostgreSQL 16 database built from `main`'s schema.
 
 Not verified:
 
+- **Stored answers on the live site.** Checked there: the pages, a live Compare,
+  and 0 questions selected and 0 answers stored after the cache was turned on.
 - **A whole night of automatic preparation** at the default hours and with
   many questions.
 - **How often VM answers repeat**, and whether batching saves time there
