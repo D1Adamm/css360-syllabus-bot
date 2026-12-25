@@ -15,6 +15,10 @@
  * prose that genuinely needs element defaults opts in via `.ui-prose`.
  */
 
+html {
+  background-color: var(--c-page);
+}
+
 body {
   margin: 0;
   overflow-x: clip;
@@ -44,6 +48,11 @@ body {
 .ui-root :focus-visible {
   outline: 3px solid var(--c-focus);
   outline-offset: 2px;
+}
+
+.ui-root ::placeholder {
+  color: var(--c-muted);
+  opacity: 1;
 }
 
 /* The words of the syllabus an answer rests on. */

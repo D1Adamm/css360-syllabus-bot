@@ -20,6 +20,7 @@ import {
   MessageCircleQuestion,
   MessageSquarePlus,
   MessageSquareText,
+  Moon,
   PanelLeft,
   Plus,
   Search,
@@ -73,6 +74,7 @@ export const ICON_REGISTRY = {
   panel: PanelLeft,
   download: Download,
   more: Ellipsis,
+  dark: Moon,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICON_REGISTRY;

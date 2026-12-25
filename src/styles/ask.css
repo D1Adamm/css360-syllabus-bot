@@ -303,6 +303,10 @@
   position: sticky;
   top: var(--bar-h);
   z-index: 4;
+  background-color: var(--c-page);
+}
+
+:is(.card, .answer, .question) .more[open] > summary {
   background-color: var(--c-surface);
 }
 

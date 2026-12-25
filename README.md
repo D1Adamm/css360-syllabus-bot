@@ -180,8 +180,10 @@ every course and three more places. Old URLs (`/admin/courses`, `/admin/models`,
 
 ### Colors
 
-All colors come from one file in `src/styles/colors/`, picked by one line in
-`src/styles/colors.css`.
+All colors come from two files in `src/styles/colors/`, one for light mode and one
+for dark mode, named in `src/styles/colors.css`. The site follows the device, and
+the Dark mode switch in the menu overrides that for the browser it is used in
+(`src/lib/theme.ts`).
 
 ---
 

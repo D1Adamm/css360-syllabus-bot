@@ -19,6 +19,7 @@ import { AccountMenu } from './AccountMenu';
 import { CourseIdentity } from './CourseIdentity';
 import { courseNavItems, topNavItems } from './navigation';
 import { NavList } from './NavList';
+import { ThemeSwitch } from './ThemeSwitch';
 import './shell.css';
 
 const MENU_CLOSED_KEY = 'sml.menuClosed';
@@ -199,6 +200,7 @@ export function AppShell() {
               </>
             )}
           </div>
+          <ThemeSwitch />
           {session.user && (
             <AccountMenu user={session.user} onSignOut={() => void handleSignOut()} />
           )}

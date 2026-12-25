@@ -16,6 +16,9 @@ import './styles/pages.css';
 import './styles/utilities.css';
 
 import App from './App.tsx';
+import { startTheme } from './lib/theme';
+
+startTheme();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

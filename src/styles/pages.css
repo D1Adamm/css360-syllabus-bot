@@ -504,7 +504,7 @@
   top: var(--bar-h);
   z-index: 4;
   padding-block: var(--space-2);
-  background-color: var(--c-surface);
+  background-color: var(--c-page);
 }
 
 .long__top--end {

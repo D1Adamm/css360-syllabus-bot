@@ -440,6 +440,16 @@ p.list-empty {
   color: var(--c-on-highlight);
 }
 
+/* In dark mode the main button color and the highlight are the same, so the bar steps back. */
+[data-theme='dark'] .dock {
+  background-color: var(--c-soft-hover);
+  color: var(--c-text);
+}
+
+[data-theme='dark'] .dock .ui-button--ghost:hover:not(:disabled) {
+  background-color: var(--c-surface);
+}
+
 /* ============================ Smaller screens ============================ */
 
 @media (max-width: 1180px) {

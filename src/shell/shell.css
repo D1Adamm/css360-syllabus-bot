@@ -207,12 +207,64 @@
   display: none;
 }
 
+/* ------------------------------ Light or dark ------------------------------ */
+
+.theme-switch {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: auto;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--weight-medium);
+  text-align: left;
+  cursor: pointer;
+}
+
+.theme-switch:hover {
+  background-color: var(--c-menu-hover);
+}
+
+.theme-switch__track {
+  width: 2.5rem;
+  height: 1.5rem;
+  margin-left: auto;
+  padding: 0.1875rem;
+  border: 1.5px solid var(--c-menu-text);
+  border-radius: var(--radius-pill);
+}
+
+.theme-switch__track::before {
+  content: '';
+  display: block;
+  width: 0.9375rem;
+  height: 0.9375rem;
+  border-radius: 50%;
+  background-color: var(--c-menu-text);
+}
+
+.theme-switch[aria-checked='true'] .theme-switch__track {
+  border-color: var(--c-highlight);
+  background-color: var(--c-highlight);
+}
+
+.theme-switch[aria-checked='true'] .theme-switch__track::before {
+  background-color: var(--c-on-highlight);
+  transform: translateX(1rem);
+}
+
 /* ------------------------------ Account ------------------------------ */
 
 .account {
   position: relative;
-  margin-top: auto;
-  padding-top: 0.875rem;
+  padding-top: 0.5rem;
 }
 
 .account__button {

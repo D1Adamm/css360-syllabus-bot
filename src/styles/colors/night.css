@@ -1,0 +1,23 @@
+/* Night: near-black blue pages, soft purple highlight. A dark set. */
+:root[data-theme='dark'] {
+  --c-page: #13151d; /* Behind everything */
+  --c-surface: #1c1f2a; /* Cards, boxes and pop-ups */
+  --c-line: #313647; /* Thin lines and card edges */
+  --c-soft: #2a2f3f; /* Quiet fills: chips, tracks, plain buttons */
+  --c-soft-hover: #373d51; /* The same, pointed at */
+  --c-text: #eef0f7; /* Main text */
+  --c-muted: #a7aec4; /* Quieter text */
+  --c-menu: #191c26; /* Side menu background */
+  --c-menu-text: #bcc3d6; /* Side menu text */
+  --c-menu-hover: #262b39; /* Side menu item, pointed at */
+  --c-highlight: #b9abff; /* Where you are, and what you picked */
+  --c-on-highlight: #171034; /* Text on the highlight */
+  --c-action: #b9abff; /* Main buttons */
+  --c-on-action: #171034; /* Text on main buttons */
+  --c-action-hover: #cdc3ff; /* Main buttons, pointed at */
+  --c-mark: #453c78; /* Marker behind quoted syllabus words */
+  --c-field: #737b93; /* Edges of boxes you type or tick in */
+  --c-focus: #ffd35c; /* Keyboard focus ring */
+  --c-alert: #ffb199; /* Problems and warnings */
+  --c-shadow: #000000; /* Shadows, and the shade behind a pop-up window */
+}
