@@ -328,7 +328,7 @@ off:
 
 - a course's **Class** page opens, says classroom
   answers are switched off, and lists the course's questions;
-- a Compare in the student preview answers all four approaches as before.
+- a question on the course's **Ask** page answers all four approaches as before.
 
 At this point the deployment is complete and behaves as before, apart from the
 new page and three extra fields on the generate responses.

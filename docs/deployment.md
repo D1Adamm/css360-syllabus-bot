@@ -503,12 +503,12 @@ Read-only unless marked. The deployment of `568a480` passed every one of these.
 6. the course's Model page shows the activated version of each taught course. Pressing
    **Activate** on the version that is already active answers `unchanged` and
    moves nothing; the servability probe ran.
-7. The student page: one question for each taught course, all four
+7. The course's **Ask** page: one question for each taught course, all four
    answers. Then confirm each course answered with its own model:
    ```bash
    journalctl --user-unit aiswe-finetuned --since '-15 min' --no-pager -o cat | grep -oE 'css360[de]-v1:latest' | sort | uniq -c
    ```
-8. Open Courses with the My courses filter; ask a question from a course's Home.
+8. Open Courses with the My courses filter; ask a question on a course's **Ask** page.
    In preview, submit one rating: it is accepted with a `preview-…` id and
    the course's Results counts do not change.
 9. Worker callbacks (writes nothing): pick a run in state `succeeded` from

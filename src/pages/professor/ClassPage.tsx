@@ -1,19 +1,15 @@
 import { Link } from 'react-router-dom';
 import { JoinBoard } from '../../components/class/JoinBoard';
 import { PrepareAnswers } from '../../components/class/PrepareAnswers';
-import { LinkButton } from '../../components/ui/Button';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { Icon } from '../../components/ui/Icon';
 import { useCourseId } from '../../context/CourseContext';
-import { useSession } from '../../context/SessionContext';
-import { isAdmin } from '../../context/session';
 import { useClassCode } from '../../hooks/useClassCode';
 import { useClassroomPreparation } from '../../hooks/useClassroomPreparation';
 import { useCourseMetadata } from '../../hooks/useCourseMetadata';
 import { useModelCheck } from '../../hooks/useModelCheck';
 import { classChecks } from '../../lib/classChecks';
 import { formatCourseCode } from '../../lib/courseLabels';
-import { professorCoursePath, studentCourseHomePath } from '../../lib/roleRoutes';
 import { countWord } from '../../lib/todo';
 
 /**
@@ -22,7 +18,6 @@ import { countWord } from '../../lib/todo';
  */
 export function ClassPage() {
   const courseId = useCourseId();
-  const { session } = useSession();
   const { state: course, metadata } = useCourseMetadata(courseId);
   const { state: code, refresh } = useClassCode(courseId, true);
   const classroom = useClassroomPreparation(courseId);
@@ -43,25 +38,17 @@ export function ClassPage() {
 
   return (
     <div>
-      <div className="page-top">
-        <h1 className="ui-page-header__title">
-          {!settled
-            ? 'Class'
-            : open > 0
-              ? `${countWord(open)} ${open === 1 ? 'thing' : 'things'} to do before class`
-              : unknown
-                ? 'Not everything could be checked'
-                : checks.some((check) => check.state === 'wait')
-                  ? `${name} is getting ready for class`
-                  : `${name} is ready for class`}
-        </h1>
-        <LinkButton
-          iconLeft="person"
-          to={isAdmin(session) ? studentCourseHomePath(courseId) : professorCoursePath(courseId, 'ask')}
-        >
-          View as student
-        </LinkButton>
-      </div>
+      <h1 className="ui-page-header__title">
+        {!settled
+          ? 'Class'
+          : open > 0
+            ? `${countWord(open)} ${open === 1 ? 'thing' : 'things'} to do before class`
+            : unknown
+              ? 'Not everything could be checked'
+              : checks.some((check) => check.state === 'wait')
+                ? `${name} is getting ready for class`
+                : `${name} is ready for class`}
+      </h1>
 
       {settled && (
         <ul className="checks" aria-label="Ready for class">

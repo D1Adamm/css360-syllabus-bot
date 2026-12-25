@@ -12,8 +12,6 @@ export interface NavItem {
   icon: IconName;
   /** Match this path exactly rather than as a prefix. */
   end?: boolean;
-  /** Other paths that belong to this item, so it stays marked on them. */
-  also?: string[];
 }
 
 /** The pages that are not about one course. Everyone's first entry is their start page. */
@@ -50,14 +48,10 @@ export function courseNavItems(role: Role, courseId: string): NavItem[] {
   return [
     // Exact match: the home path is a prefix of every other course page.
     { to: professorCourseHomePath(courseId), label: 'Home', icon: 'home', end: true },
+    { to: professorCoursePath(courseId, 'ask'), label: 'Ask', icon: 'ask' },
     { to: professorCoursePath(courseId, 'examples'), label: 'Questions', icon: 'questions' },
     { to: professorCoursePath(courseId, 'model'), label: 'Model', icon: 'model' },
-    {
-      to: professorCoursePath(courseId, 'invite'),
-      label: 'Class',
-      icon: 'students',
-      also: [professorCoursePath(courseId, 'ask')],
-    },
+    { to: professorCoursePath(courseId, 'invite'), label: 'Class', icon: 'students' },
     { to: professorCoursePath(courseId, 'results'), label: 'Results', icon: 'results' },
     { to: professorCoursePath(courseId, 'syllabus'), label: 'Settings', icon: 'settings' },
   ];
@@ -65,9 +59,5 @@ export function courseNavItems(role: Role, courseId: string): NavItem[] {
 
 export function isCurrent(item: NavItem, pathname: string): boolean {
   const path = pathname.replace(/\/+$/, '') || '/';
-  const under = (to: string) => path === to || path.startsWith(`${to}/`);
-  if (item.end ? path === item.to : under(item.to)) {
-    return true;
-  }
-  return (item.also ?? []).some(under);
+  return path === item.to || (!item.end && path.startsWith(`${item.to}/`));
 }

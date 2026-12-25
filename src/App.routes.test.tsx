@@ -421,13 +421,13 @@ describe('route guards', () => {
     const professor = renderAt(`/professor/course/${COURSE}/prepare`, 'professor');
     await expectLocation(professor, `/professor/course/${COURSE}/invite`);
     expect(await professor.findByRole('heading', { name: 'Answers ready before class' })).toBeInTheDocument();
-    expect(professor.getByRole('link', { name: 'View as student' })).toHaveAttribute('href', `/professor/course/${COURSE}/ask`);
+    expect(professor.queryByText(/as student/i)).toBeNull();
     cleanup();
 
     const admin = renderAt(`/admin/courses/${OTHER}/prepare`, 'admin');
     await expectLocation(admin, `/professor/course/${OTHER}/invite`);
     expect(await admin.findByRole('heading', { name: 'Answers ready before class' })).toBeInTheDocument();
-    expect(admin.getByRole('link', { name: 'View as student' })).toHaveAttribute('href', `/student/course/${OTHER}`);
+    expect(admin.queryByText(/as student/i)).toBeNull();
     cleanup();
 
     const wrongCourse = renderAt(`/admin/courses/${OTHER}/prepare`, 'professor');
@@ -479,7 +479,7 @@ describe('administrator preview of the student pages', () => {
 });
 
 describe('the menu', () => {
-  const COURSE_PAGES = ['Home', 'Questions', 'Model', 'Class', 'Results', 'Settings'];
+  const COURSE_PAGES = ['Home', 'Ask', 'Questions', 'Model', 'Class', 'Results', 'Settings'];
   const labels = (nav: HTMLElement) => within(nav).getAllByRole('link').map((link) => link.textContent?.trim());
 
   it('gives a student two pages, both in their own course', async () => {
@@ -500,6 +500,11 @@ describe('the menu', () => {
     const nav = await course.findByRole('navigation', { name: 'This course' });
     expect(labels(nav)).toEqual(COURSE_PAGES);
     expect(within(nav).getByRole('link', { name: 'Results' })).toHaveAttribute('aria-current', 'page');
+    cleanup();
+
+    const ask = renderAt(`/professor/course/${COURSE}/ask`, 'professor');
+    const current = within(await ask.findByRole('navigation', { name: 'This course' })).getAllByRole('link', { current: 'page' });
+    expect(current.map((link) => link.textContent?.trim())).toEqual(['Ask']);
   });
 
   it('gives an administrator the same course pages, and three more places', async () => {
