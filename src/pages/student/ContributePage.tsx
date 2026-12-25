@@ -25,10 +25,8 @@ export function ContributePage() {
     loading,
     error,
     saving,
-    saveError,
     addSeed,
     deleteSeed,
-    clearSaveError,
   } = useSeedExamples();
   // An administrator's preview: the form works as a student's does and the
   // submission goes nowhere, so the shell's "nothing is saved" banner stays
@@ -38,9 +36,10 @@ export function ContributePage() {
   const [addedThisVisit, setAddedThisVisit] = useState<SeedExample[]>([]);
   const [justAdded, setJustAdded] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<SeedExample | null>(null);
-  // The question being removed, until it is gone. The hook reports one error
-  // for adding and removing; this says which of the two it belongs to.
-  const [removingId, setRemovingId] = useState<string | null>(null);
+  // Kept here, not read from the hook: it reports one error for adding and for
+  // every removal, and two of those can be under way at once.
+  const [addError, setAddError] = useState<unknown>(null);
+  const [notRemoved, setNotRemoved] = useState<readonly string[]>([]);
 
   // Only student-written examples appear here. AI-generated ones live in the
   // instructor's review queue.
@@ -77,43 +76,50 @@ export function ContributePage() {
     return [...unique].sort((left, right) => left.localeCompare(right));
   }, [seeds]);
 
+  const clearOutcome = useCallback(() => {
+    setJustAdded(false);
+    setAddError(null);
+  }, []);
+
   const handleSubmit = useCallback(
     async (example: SeedExample) => {
-      clearSaveError();
-      setRemovingId(null);
-      setJustAdded(false);
+      clearOutcome();
       if (preview) {
         setJustAdded(true);
         return;
       }
-      await addSeed(example);
+      try {
+        await addSeed(example);
+      } catch (caughtError) {
+        setAddError(caughtError);
+        throw caughtError;
+      }
       setAddedThisVisit((current) => [{ ...example, mine: true }, ...current]);
       setJustAdded(true);
     },
-    [addSeed, clearSaveError, preview],
+    [addSeed, clearOutcome, preview],
   );
 
   const confirmDelete = useCallback(async () => {
     if (!pendingDelete) {
       return;
     }
-    clearSaveError();
-    setRemovingId(pendingDelete.id);
+    const { id } = pendingDelete;
+    setNotRemoved((current) => current.filter((other) => other !== id));
     setPendingDelete(null);
     try {
-      await deleteSeed(pendingDelete.id);
+      await deleteSeed(id);
     } catch {
-      // Shown on the question itself, through `saveError`.
+      setNotRemoved((current) => [...current, id]);
       return;
     }
-    setRemovingId(null);
-    setAddedThisVisit((current) => current.filter((seed) => seed.id !== pendingDelete.id));
-  }, [clearSaveError, deleteSeed, pendingDelete]);
+    setAddedThisVisit((current) => current.filter((seed) => seed.id !== id));
+  }, [deleteSeed, pendingDelete]);
 
   const addOutcome =
-    saveError && !removingId ? (
+    addError !== null ? (
       <Callout tone="danger" title="Not saved">
-        {toUserMessage(new Error(saveError), {
+        {toUserMessage(addError, {
           audience: 'student',
           context: 'example-save',
         }).message}
@@ -152,6 +158,7 @@ export function ContributePage() {
         isSaving={saving}
         status={addOutcome}
         onSubmit={handleSubmit}
+        onRefused={clearOutcome}
       />
 
       <section className="ui-stack">
@@ -190,7 +197,7 @@ export function ContributePage() {
                     Remove
                   </Button>
                 </div>
-                {saveError && removingId === seed.id && (
+                {notRemoved.includes(seed.id) && (
                   <FormOutcome busy={false}>
                     <Callout tone="danger" title="Not removed">
                       This question is still in the course. Try again in a moment.

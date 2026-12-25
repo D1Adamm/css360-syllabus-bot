@@ -79,6 +79,7 @@ export function EvaluatePage() {
   }
 
   // The stored copy of the same comparison is the one that knows it was rated.
+  const topRef = useRef<HTMLDivElement>(null);
   const run = held && held.runId !== latest?.runId ? held : latest;
   const newer = run && latest && latest.runId !== run.runId && !latest.ratedAt ? latest : null;
 
@@ -109,15 +110,19 @@ export function EvaluatePage() {
   }
 
   return (
-    <RateComparison
-      key={run.runId}
-      run={run}
-      newer={newer}
-      onOpenNewer={() => {
-        setOpened(newer);
-        window.scrollTo({ top: 0 });
-      }}
-    />
+    <div ref={topRef} tabIndex={-1} className="evaluate">
+      <RateComparison
+        key={run.runId}
+        run={run}
+        newer={newer}
+        onOpenNewer={() => {
+          setOpened(newer);
+          // The button pressed goes away with the old form.
+          topRef.current?.focus({ preventScroll: true });
+          window.scrollTo({ top: 0 });
+        }}
+      />
+    </div>
   );
 }
 

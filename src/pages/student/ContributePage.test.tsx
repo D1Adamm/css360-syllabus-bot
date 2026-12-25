@@ -274,4 +274,49 @@ describe('ContributePage', () => {
     expect(screen.queryByText('Not saved')).not.toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
+
+  it('takes "Added" away when the next question is refused, and goes to the error', async () => {
+    render(<ContributePage />);
+    fillAndSubmit();
+    await screen.findByText('Added — thanks');
+
+    fireEvent.change(screen.getByLabelText(/Your question/), { target: { value: 'Short' } });
+    fireEvent.click(screen.getByRole('button', { name: /Add question/ }));
+
+    expect(screen.queryByText('Added — thanks')).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Your question/)).toHaveFocus();
+    expect(addSeedMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('says which question was not removed when two removals overlap', async () => {
+    const one = (id: string, instruction: string): SeedExample => ({
+      id,
+      instruction,
+      response: ANSWER,
+      category: 'General',
+      sourceSection: 'Grading',
+      difficulty: 'Medium',
+      directlyAnswered: true,
+      origin: 'user',
+      mine: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    seeds = [one('a', 'What is question A about?'), one('b', 'What is question B about?')];
+    let failA: (error: Error) => void = () => undefined;
+    deleteSeedMock.mockImplementation((id: string) =>
+      id === 'a' ? new Promise((_resolve, reject) => (failA = reject)) : Promise.resolve(),
+    );
+    render(<ContributePage />);
+    for (const at of [0, 1]) {
+      fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[at]);
+      const dialog = await screen.findByRole('alertdialog');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    }
+    failA(new Error('boom'));
+
+    const item = (await screen.findByText('Not removed')).closest('li')!;
+    expect(item).toHaveTextContent('question A');
+    expect(screen.queryByText('Not saved')).not.toBeInTheDocument();
+  });
 });

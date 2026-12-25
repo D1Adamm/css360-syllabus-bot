@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ReviewListRow } from '../../components/review/ReviewListRow';
 import { ReviewQueueCard } from '../../components/review/ReviewQueueCard';
 import { editedAwaitingApprovalNotice } from '../../components/review/reviewLabels';
@@ -40,6 +40,8 @@ const ALL_CATEGORIES = 'All categories';
 
 /** How long after the list moves a press is taken to be a leftover one. */
 const SETTLE_MS = 1000;
+/** The same for the keyboard, where only the highlight moves and pace matters. */
+const KEY_SETTLE_MS = 500;
 
 const DECISION_KEYS: Record<string, 'approved' | 'rejected' | undefined> = {
   a: 'approved',
@@ -58,8 +60,11 @@ function holdDecided(held: DecidedExamples, scope: string, seedId: string): Deci
   return { scope, ids: new Set(held.scope === scope ? held.ids : []).add(seedId) };
 }
 
-function withoutIds(ids: Set<string>, gone: string[]): Set<string> {
-  return new Set([...ids].filter((id) => !gone.includes(id)));
+/** Ticked examples, each with the status it had when it was ticked. */
+type Ticks = ReadonlyMap<string, string>;
+
+function withoutTicks(ticks: Ticks, gone: string[]): Ticks {
+  return new Map([...ticks].filter(([id]) => !gone.includes(id)));
 }
 
 function matchesFilter(status: string, filter: ReviewFilter): boolean {
@@ -158,7 +163,7 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
   const [index, setIndex] = useState(0);
 
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [ticks, setTicks] = useState<Ticks>(new Map());
   /* The inline-edit draft, held here so it survives the row unmounting when an
      optimistic status change takes it out of the current filter. */
   const [edit, setEdit] = useState<
@@ -203,12 +208,30 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
    */
   const [settling, setSettling] = useState(false);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const settle = useCallback(() => {
+  const settle = useCallback((ms = SETTLE_MS) => {
     clearTimeout(settleTimer.current);
     setSettling(true);
-    settleTimer.current = setTimeout(() => setSettling(false), SETTLE_MS);
+    settleTimer.current = setTimeout(() => setSettling(false), ms);
   }, []);
   useEffect(() => () => clearTimeout(settleTimer.current), []);
+
+  /*
+   * The whole list moves when a message, a warning or the bulk bar above it
+   * comes or goes, and then another row's Approve is under the pointer. Measured
+   * rather than listed case by case, so nothing added above the list later can
+   * bring the problem back.
+   */
+  const listRef = useRef<HTMLUListElement>(null);
+  const listTop = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const top = listRef.current
+      ? Math.round(listRef.current.getBoundingClientRect().top + window.scrollY)
+      : null;
+    if (top !== null && listTop.current !== null && top !== listTop.current) {
+      settle();
+    }
+    listTop.current = top;
+  });
 
   const categories = useMemo(() => {
     const names = new Set<string>();
@@ -233,7 +256,10 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
   const visible = useMemo(
     () =>
       examples.filter((example) => {
-        if (!belongsHere(example) && !heldIds.has(seedIdOf(example))) {
+        if (heldIds.has(seedIdOf(example))) {
+          return true;
+        }
+        if (!belongsHere(example)) {
           return false;
         }
         if (
@@ -248,6 +274,21 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
   );
 
   const duplicateIds = useMemo(() => findDuplicateExampleIds(examples), [examples]);
+
+  /*
+   * A tick is for the example as it was. Once the example has been decided some
+   * other way (its own button, card view, another tab) the tick no longer
+   * counts, so a bulk action cannot undo a decision made since.
+   */
+  const selectedIds = useMemo(
+    () =>
+      new Set(
+        examples
+          .filter((example) => ticks.get(seedIdOf(example)) === resolveExampleStatus(example))
+          .map(seedIdOf),
+      ),
+    [examples, ticks],
+  );
 
   const reviewed = counts.approved + counts.rejected + counts.edited;
   const busy = busyId !== null || bulkBusy;
@@ -332,11 +373,14 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
       }
       const saved = await (reviewStatus === 'approved' ? approve(seedId) : reject(seedId));
       if (saved) {
-        setSelectedIds((ids) => withoutIds(ids, [seedId]));
-      } else if (view === 'list') {
-        // The message makes the row taller, which moves the rows below.
+        setTicks((current) => withoutTicks(current, [seedId]));
+      } else {
+        // The message makes the row taller, which moves the rows below. In card
+        // view the example comes back in place of the next one.
         settle();
-        setUnsavedId(seedId);
+        if (view === 'list') {
+          setUnsavedId(seedId);
+        }
       }
       return saved;
     },
@@ -349,7 +393,7 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
       const from = visible.findIndex((example) => seedIdOf(example) === seedId);
       const next = visible.find((example, at) => at > from && belongsHere(example));
       if ((await decide(seedId, reviewStatus)) && next) {
-        settle();
+        settle(KEY_SETTLE_MS);
         setFocusedId((current) => (current === seedId ? seedIdOf(next) : current));
         setFocusedByKeyboard(true);
       }
@@ -392,7 +436,7 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
       ) {
         return;
       }
-      if (event.metaKey || event.ctrlKey || event.altKey) {
+      if (event.metaKey || event.ctrlKey || event.altKey || confirmingBulkReject) {
         return;
       }
 
@@ -441,6 +485,7 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [
     busy,
+    confirmingBulkReject,
     current,
     decide,
     decideFocused,
@@ -488,7 +533,7 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
         setUnsavedId(seedId);
       } else {
         setEdit((current) => (current?.seedId === seedId ? null : current));
-        setSelectedIds((ids) => withoutIds(ids, [seedId]));
+        setTicks((current) => withoutTicks(current, [seedId]));
       }
     },
     [saveEdit, scope, settle],
@@ -506,17 +551,24 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
     });
   }, []);
 
-  const toggleSelected = useCallback((seedId: string) => {
-    setSelectedIds((ids) => {
-      const next = new Set(ids);
-      if (next.has(seedId)) {
-        next.delete(seedId);
-      } else {
-        next.add(seedId);
+  const toggleSelected = useCallback(
+    (seedId: string) => {
+      const example = examples.find((item) => seedIdOf(item) === seedId);
+      if (!example) {
+        return;
       }
-      return next;
-    });
-  }, []);
+      const status = resolveExampleStatus(example);
+      // The bulk bar this brings up moves the list too, but nothing was decided,
+      // so there is no second press to guard against.
+      listTop.current = null;
+      setTicks((current) =>
+        current.get(seedId) === status
+          ? withoutTicks(current, [seedId])
+          : new Map(current).set(seedId, status),
+      );
+    },
+    [examples],
+  );
 
   const expandAll = useCallback(() => {
     setExpandedIds(new Set(visible.map(seedIdOf).filter(Boolean)));
@@ -528,11 +580,17 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
 
   const selectAllVisible = useCallback(() => {
     // Not the decided ones still on screen: "reject selected" would undo them.
-    setSelectedIds(new Set(visible.filter(belongsHere).map(seedIdOf).filter(Boolean)));
+    setTicks(
+      new Map(
+        visible
+          .filter((example) => belongsHere(example) && seedIdOf(example))
+          .map((example) => [seedIdOf(example), resolveExampleStatus(example)]),
+      ),
+    );
   }, [belongsHere, visible]);
 
   const clearSelection = useCallback(() => {
-    setSelectedIds(new Set());
+    setTicks(new Map());
   }, []);
 
   /*
@@ -553,7 +611,7 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
     setUnsavedId(null);
     const result = await reviewMany(selectedVisibleIds, reviewStatus);
     settle();
-    setSelectedIds((ids) => withoutIds(ids, result.succeeded));
+    setTicks((current) => withoutTicks(current, result.succeeded));
   }
 
   // Said on the row while that row is on screen, above the list otherwise.
@@ -831,7 +889,8 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
                       key={seedIdOf(current) || String(index)}
                       example={current}
                       busy={busyId === seedIdOf(current)}
-                      locked={settling}
+                      // Until the save lands: if it fails, that example comes back.
+                      locked={settling || busy}
                       onApprove={(seedId) => void decide(seedId, 'approved')}
                       onReject={(seedId) => void decide(seedId, 'rejected')}
                       onSaveEdit={handleSaveEdit}
@@ -913,7 +972,7 @@ export function ReviewExamplesPage({ audience = 'professor' }: ReviewExamplesPag
                     </div>
                   )}
 
-                  <ul className="review-list" aria-label="Examples awaiting your decision">
+                  <ul ref={listRef} className="review-list" aria-label="Examples awaiting your decision">
                     {visible.map((example, position) => {
                       const seedId = seedIdOf(example);
                       return (

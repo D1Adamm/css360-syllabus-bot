@@ -589,6 +589,9 @@ describe('EvaluatePage live run', () => {
       for (const radio of screen.getAllByRole('radio')) {
         expect(radio).not.toBeChecked();
       }
+      // Not left on the page body: the button pressed is gone.
+      expect(document.activeElement).toContainElement(screen.getAllByRole('radio')[0]);
+      expect(document.activeElement).not.toBe(document.body);
     });
 
     it('remembers that the first was already rated even though the newer run replaced it', async () => {

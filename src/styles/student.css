@@ -450,6 +450,11 @@
   max-width: var(--content-narrow);
 }
 
+/* Moving to a field with an error must not leave its label under the header. */
+.contribute__form textarea {
+  scroll-margin-top: calc(var(--shell-header-h) + var(--space-16));
+}
+
 .contribute__row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -630,6 +635,11 @@
   margin: 0;
   font-size: var(--text-xs);
   color: var(--warning-700);
+}
+
+/* Focused only from code, when a newer question replaces the one being rated. */
+.evaluate:focus {
+  outline: none;
 }
 
 .evaluate__form {

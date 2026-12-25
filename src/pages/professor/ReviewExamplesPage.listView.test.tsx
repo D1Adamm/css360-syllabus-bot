@@ -986,6 +986,90 @@ describe('ReviewExamplesPage list view', () => {
     });
   });
 
+  it('takes no decision just after the list has moved under the pointer', async () => {
+    let top = 300;
+    const measure = vi
+      .spyOn(HTMLUListElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(() => ({ top }) as DOMRect);
+    try {
+      renderPage();
+      await screen.findByText('Can I submit late?');
+      expect(screen.getByRole('button', { name: 'Approve example 2' })).toBeEnabled();
+
+      // A warning above the list goes away with the first decision.
+      top = 122;
+      fireEvent.click(screen.getByRole('button', { name: 'Approve example 1' }));
+      await waitFor(() => expect(rowFor('Can I submit late?')).toHaveTextContent('Approved'));
+      expect(screen.getByRole('button', { name: 'Approve example 2' })).toBeDisabled();
+      await waitFor(
+        () => expect(screen.getByRole('button', { name: 'Approve example 2' })).toBeEnabled(),
+        { timeout: 2000 },
+      );
+    } finally {
+      measure.mockRestore();
+    }
+  });
+
+  it('forgets a tick once the example was decided in card view', async () => {
+    renderPage();
+    await screen.findByText('Can I submit late?');
+    fireEvent.click(screen.getByRole('checkbox', { name: /example 1/i }));
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Card view' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Edit/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Save and approve/ }));
+    await waitFor(() => expect(reviewCourseSeed).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'List view' }));
+    fireEvent.click(screen.getByRole('tab', { name: /^All/ }));
+
+    expect(rowFor('Can I submit late?')).toHaveTextContent('Approved');
+    expect(within(rowFor('Can I submit late?')).getByRole('checkbox')).not.toBeChecked();
+    expect(screen.queryByRole('button', { name: 'Reject selected' })).toBeNull();
+  });
+
+  it('forgets a tick when Refresh shows the example was decided elsewhere', async () => {
+    renderPage();
+    await screen.findByText('Can I submit late?');
+    fireEvent.click(screen.getByRole('tab', { name: /^All/ }));
+    fireEvent.click(within(rowFor('Can I submit late?')).getByRole('checkbox'));
+    fireEvent.click(within(rowFor('What is the grading policy?')).getByRole('checkbox'));
+
+    loadSeeds(SEEDS.map((s) => (s.id === 'seed-1' ? { ...s, reviewStatus: 'approved' } : s)));
+    fireEvent.click(screen.getByRole('button', { name: /Refresh/ }));
+
+    expect(await screen.findByText('1 selected')).toBeInTheDocument();
+    expect(within(rowFor('Can I submit late?')).getByRole('checkbox')).not.toBeChecked();
+    expect(within(rowFor('What is the grading policy?')).getByRole('checkbox')).toBeChecked();
+  });
+
+  it('in card view, takes no decision on the next example until the last one is saved', async () => {
+    let fail: (error: Error) => void = () => undefined;
+    reviewCourseSeed.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = reject;
+        }),
+    );
+    renderPage();
+    await screen.findByText('Can I submit late?');
+    fireEvent.click(screen.getByRole('button', { name: 'Card view' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Approve/ }));
+    expect(await screen.findByText('Where are office hours?')).toBeInTheDocument();
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+    });
+    expect(screen.getByRole('button', { name: /^Approve/ })).toBeDisabled();
+
+    await act(async () => fail(new Error('down')));
+    // The first one is back in its place, and a press meant for the second is not for it.
+    expect(screen.getByText('Can I submit late?')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Reject/ })).toBeDisabled();
+    fireEvent.keyDown(document, { key: 'r' });
+    expect(reviewCourseSeed).toHaveBeenCalledTimes(1);
+  });
+
   describe('keyboard workflow', () => {
     /** Rows on screen and the key handler for them attached, which follows a moment later. */
     async function listReady() {
@@ -1060,6 +1144,17 @@ describe('ReviewExamplesPage list view', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('decides nothing behind the open "Reject selected" question', async () => {
+      renderPage();
+      await listReady();
+      fireEvent.keyDown(document, { key: 'j' });
+      fireEvent.click(screen.getByRole('checkbox', { name: /example 2/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Reject selected' }));
+      await screen.findByRole('alertdialog');
+      fireEvent.keyDown(document, { key: 'a' });
+      expect(reviewCourseSeed).not.toHaveBeenCalled();
     });
 
     it('scrolls a row into view for the keyboard, never for a press', async () => {

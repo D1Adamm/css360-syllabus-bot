@@ -19,6 +19,8 @@ export interface ContributeFormProps {
   /** The outcome of the last submission, shown beside the button. */
   status?: React.ReactNode;
   onSubmit: (example: SeedExample) => Promise<void>;
+  /** Something typed was not valid, so nothing was sent. */
+  onRefused: () => void;
 }
 
 interface Values {
@@ -50,11 +52,14 @@ export function ContributeForm({
   isSaving,
   status,
   onSubmit,
+  onRefused,
 }: ContributeFormProps) {
   const formId = useId();
   const [values, setValues] = useState<Values>(INITIAL);
   const [errors, setErrors] = useState<Errors>({});
   const submitRef = useRef<HTMLButtonElement>(null);
+  const questionRef = useRef<HTMLTextAreaElement>(null);
+  const answerRef = useRef<HTMLTextAreaElement>(null);
 
   function update<K extends keyof Values>(field: K, value: Values[K]) {
     setValues((current) => ({ ...current, [field]: value }));
@@ -97,6 +102,9 @@ export function ContributeForm({
     const nextErrors = validate();
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
+      onRefused();
+      // The errors are far above the button on a phone.
+      (nextErrors.question ? questionRef : answerRef).current?.focus();
       return;
     }
 
@@ -137,6 +145,7 @@ export function ContributeForm({
       >
         {({ id, describedBy, invalid }) => (
           <textarea
+            ref={questionRef}
             id={id}
             aria-describedby={describedBy}
             aria-invalid={invalid}
@@ -158,6 +167,7 @@ export function ContributeForm({
       >
         {({ id, describedBy, invalid }) => (
           <textarea
+            ref={answerRef}
             id={id}
             aria-describedby={describedBy}
             aria-invalid={invalid}

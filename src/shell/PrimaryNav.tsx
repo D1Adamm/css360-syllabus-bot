@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { Icon } from '../components/ui/Icon';
 import type { NavItem } from './navigation';
@@ -28,6 +28,8 @@ export function PrimaryNav({
   collapsible = true,
 }: PrimaryNavProps) {
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   const { pathname } = useLocation();
 
@@ -36,14 +38,39 @@ export function PrimaryNav({
     setOpen(false);
   }, [pathname]);
 
+  // Open, it covers the page: Escape or a press anywhere else puts it away.
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    function onPointerDown(event: MouseEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        toggleRef.current?.focus();
+      }
+    }
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
   if (items.length === 0) {
     return null;
   }
 
   return (
-    <div className={collapsible ? 'shell-nav' : 'shell-nav shell-nav--static'}>
+    <div ref={rootRef} className={collapsible ? 'shell-nav' : 'shell-nav shell-nav--static'}>
       {collapsible && (
         <button
+          ref={toggleRef}
           type="button"
           className="shell-nav__toggle"
           aria-expanded={open}
