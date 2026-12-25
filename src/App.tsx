@@ -37,12 +37,11 @@ import { ProfessorModelPage } from './pages/professor/ProfessorModelPage';
 import { ProfessorResultsPage } from './pages/professor/ProfessorResultsPage';
 import { ProfessorAskPage } from './pages/professor/ProfessorAskPage';
 import { ProfessorSyllabusPage } from './pages/professor/ProfessorSyllabusPage';
-import { ReviewExamplesPage } from './pages/professor/ReviewExamplesPage';
+import { QuestionsPage } from './pages/professor/QuestionsPage';
 
 import { AdminAuditPage } from './pages/admin/AdminAuditPage';
 import { AdminCourseDetailPage } from './pages/admin/AdminCourseDetailPage';
 import { AdminCoursesPage } from './pages/admin/AdminCoursesPage';
-import { AdminExamplesPage } from './pages/admin/AdminExamplesPage';
 import { AdminModelsPage } from './pages/admin/AdminModelsPage';
 import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
 import { AdminPeoplePage } from './pages/admin/AdminPeoplePage';
@@ -138,7 +137,7 @@ export function AppRoutes() {
         >
           <Route index element={<CourseOverviewPage />} />
           <Route path="syllabus" element={<ProfessorSyllabusPage />} />
-          <Route path="examples" element={<ReviewExamplesPage />} />
+          <Route path="examples" element={<QuestionsPage />} />
           <Route path="model" element={<ProfessorModelPage />} />
           <Route path="results" element={<ProfessorResultsPage />} />
           {/* Staff testing: the course's instructors and administrators, no class code. */}
@@ -217,11 +216,9 @@ export function AppRoutes() {
           }
         >
           <Route index element={<AdminCourseDetailPage />} />
-          <Route path="examples" element={<AdminExamplesPage />} />
-          {/* The professor review workflow, unchanged, for any course. The
-              backend admits an administrator to every course's review route
-              without a membership, so the same page does the same job here. */}
-          <Route path="review" element={<ReviewExamplesPage audience="admin" />} />
+          {/* One Questions page for everyone who works on a course. */}
+          <Route path="examples" element={<LegacyCourseRedirect professor="examples" />} />
+          <Route path="review" element={<LegacyCourseRedirect professor="examples" />} />
           <Route path="prepare" element={<ClassroomPreparationPage audience="admin" />} />
           <Route path="*" element={<Navigate to="." replace />} />
         </Route>
@@ -273,7 +270,7 @@ export function AppRoutes() {
         />
         <Route
           path="/course/:courseId/dataset"
-          element={<LegacyCourseRedirect admin="examples" />}
+          element={<LegacyCourseRedirect professor="examples" />}
         />
 
         <Route
@@ -295,7 +292,7 @@ export function AppRoutes() {
         <Route path="/evaluate" element={<LegacyFlatRedirect student="compare" />} />
         <Route path="/review" element={<LegacyFlatRedirect professor="examples" />} />
         <Route path="/results" element={<LegacyFlatRedirect professor="results" />} />
-        <Route path="/dataset" element={<LegacyFlatRedirect admin="examples" />} />
+        <Route path="/dataset" element={<LegacyFlatRedirect professor="examples" />} />
 
         <Route path="/not-found" element={<NotFoundPage />} />
         <Route path="*" element={<NotFoundPage />} />

@@ -24,9 +24,8 @@ import {
 } from '../../lib/adminApi';
 import { useFactInventoryProbe } from '../../hooks/useFactInventoryProbe';
 import {
-  adminCourseExamplesPath,
   adminCoursePreparePath,
-  adminCourseReviewPath,
+  professorCoursePath,
   studentCoursePath,
 } from '../../lib/roleRoutes';
 import { StudentAccessPanel } from '../../components/invite/StudentAccessPanel';
@@ -372,10 +371,10 @@ export function AdminCourseDetailPage() {
                   ? 'loading…'
                   : 'unavailable'}
             </span>
-            <Link to={adminCourseExamplesPath(courseId)} className="admin-row__label--link">
+            <Link to={professorCoursePath(courseId, 'examples')} className="admin-row__label--link">
               Open dataset
             </Link>
-            <Link to={adminCourseReviewPath(courseId)} className="admin-row__label--link">
+            <Link to={professorCoursePath(courseId, 'examples')} className="admin-row__label--link">
               Review examples
             </Link>
           </li>

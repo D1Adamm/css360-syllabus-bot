@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ApiError,
   type CourseSeedReviewRecord,
@@ -16,7 +16,7 @@ import {
 } from '../lib/exampleCounts';
 
 /**
- * Loading and reviewing one course's examples.
+ * Loading and reviewing one course's questions.
  *
  * Lifted out of the review page unchanged. The optimistic update, the snapshot
  * rollback on failure, and the provenance rules are the delicate parts and are
@@ -121,15 +121,20 @@ export interface UseExampleReviewResult {
   counts: ExampleCounts;
   loading: boolean;
   error: string | null;
-  busyId: string | null;
+  /** Questions with a save under way. Several can be: each one is its own request. */
+  busyIds: ReadonlySet<string>;
   /** True while a bulk action is running. */
   bulkBusy: boolean;
   actionMessage: string | null;
   actionFailed: boolean;
   reload: () => Promise<void>;
+  /** Read the list again without clearing it. Does nothing while a save is under way. */
+  refresh: () => Promise<void>;
   /** Resolves true when the write landed; false when it failed and rolled back. */
   approve: (seedId: string) => Promise<boolean>;
   reject: (seedId: string) => Promise<boolean>;
+  /** Put a question back to what it was before it was approved or rejected. */
+  undo: (seedId: string, before: SeedReviewStatus) => Promise<boolean>;
   /**
    * Save new wording. By default the example moves to `edited` — reviewed,
    * not approved, so neither shown to students nor exported for training.
@@ -151,7 +156,7 @@ export function useExampleReview(courseId: string): UseExampleReviewResult {
   const [examples, setExamples] = useState<CourseSeedReviewRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionFailed, setActionFailed] = useState(false);
@@ -166,7 +171,7 @@ export function useExampleReview(courseId: string): UseExampleReviewResult {
       setError(
         err instanceof ApiError
           ? err.message
-          : 'These examples could not be loaded. Try again in a moment.',
+          : 'The questions could not be loaded. Try again in a moment.',
       );
       setExamples([]);
     } finally {
@@ -177,6 +182,22 @@ export function useExampleReview(courseId: string): UseExampleReviewResult {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  // A list read while something is being saved could be from before that save.
+  const saves = useRef(0);
+  const savesUnderWay = useRef(0);
+  const refresh = useCallback(async () => {
+    const before = saves.current;
+    try {
+      const response = await listCourseSeeds(courseId);
+      if (saves.current === before && savesUnderWay.current === 0) {
+        setExamples(response.seeds || []);
+        setError(null);
+      }
+    } catch {
+      // The list on screen is still good. The next refresh may work.
+    }
+  }, [courseId]);
 
   const counts = useMemo(() => countExamples(examples), [examples]);
 
@@ -192,7 +213,9 @@ export function useExampleReview(courseId: string): UseExampleReviewResult {
       },
       successMessage: string,
     ): Promise<boolean> => {
-      setBusyId(seedId);
+      saves.current += 1;
+      savesUnderWay.current += 1;
+      setBusyIds((current) => new Set(current).add(seedId));
       setActionMessage(null);
       setActionFailed(false);
 
@@ -262,7 +285,8 @@ export function useExampleReview(courseId: string): UseExampleReviewResult {
         );
         return false;
       } finally {
-        setBusyId(null);
+        savesUnderWay.current -= 1;
+        setBusyIds((current) => new Set([...current].filter((id) => id !== seedId)));
       }
     },
     [courseId],
@@ -274,7 +298,7 @@ export function useExampleReview(courseId: string): UseExampleReviewResult {
         seedId,
         'approved',
         { reviewStatus: 'approved' },
-        'Example approved.',
+        'Question approved.',
       ),
     [applyReviewAction],
   );
@@ -285,8 +309,14 @@ export function useExampleReview(courseId: string): UseExampleReviewResult {
         seedId,
         'rejected',
         { reviewStatus: 'rejected' },
-        'Example rejected.',
+        'Question rejected.',
       ),
+    [applyReviewAction],
+  );
+
+  const undo = useCallback(
+    (seedId: string, before: SeedReviewStatus) =>
+      applyReviewAction(seedId, before, { reviewStatus: before }, 'Undone.'),
     [applyReviewAction],
   );
 
@@ -305,8 +335,8 @@ export function useExampleReview(courseId: string): UseExampleReviewResult {
           reviewNotes: draft.reviewNotes,
         },
         options.approve
-          ? 'Example updated and approved.'
-          : 'Example updated. It is not shown to students or used for training until you approve it.',
+          ? 'Saved and approved.'
+          : 'Saved. It is not used until you approve it.',
       );
     },
     [applyReviewAction],
@@ -333,6 +363,8 @@ export function useExampleReview(courseId: string): UseExampleReviewResult {
         return result;
       }
 
+      saves.current += 1;
+      savesUnderWay.current += 1;
       setBulkBusy(true);
       setActionMessage(null);
       setActionFailed(false);
@@ -370,6 +402,7 @@ export function useExampleReview(courseId: string): UseExampleReviewResult {
           }
         }
       } finally {
+        savesUnderWay.current -= 1;
         setBulkBusy(false);
       }
 
@@ -379,7 +412,7 @@ export function useExampleReview(courseId: string): UseExampleReviewResult {
       setActionFailed(failed > 0);
       setActionMessage(
         failed === 0
-          ? `${done} ${done === 1 ? 'example' : 'examples'} ${verb}.`
+          ? `${done} ${done === 1 ? 'question' : 'questions'} ${verb}.`
           : `${done} ${verb}. ${failed} could not be saved and ${
               failed === 1 ? 'is' : 'are'
             } unchanged.`,
@@ -395,13 +428,15 @@ export function useExampleReview(courseId: string): UseExampleReviewResult {
     counts,
     loading,
     error,
-    busyId,
+    busyIds,
     bulkBusy,
     actionMessage,
     actionFailed,
     reload,
+    refresh,
     approve,
     reject,
+    undo,
     saveEdit,
     reviewMany,
   };

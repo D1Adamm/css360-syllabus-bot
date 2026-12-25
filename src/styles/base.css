@@ -80,6 +80,12 @@ body {
   margin-bottom: 0;
 }
 
+/* The words of the syllabus an answer rests on. */
+mark {
+  background-color: var(--c-mark);
+  color: var(--c-text);
+}
+
 /* ---- Shared helpers ---- */
 
 .ui-visually-hidden {

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
@@ -58,7 +58,6 @@ vi.mock('../lib/api', () => ({
 import { ComparisonRunProvider } from '../context/ComparisonRunContext';
 import { CourseProvider } from '../context/CourseContext';
 import { ContributePage } from '../pages/student/ContributePage';
-import { AdminExamplesPage } from '../pages/admin/AdminExamplesPage';
 import { AskAndRatePage } from '../pages/student/AskAndRatePage';
 import { ProfessorResultsPage } from '../pages/professor/ProfessorResultsPage';
 
@@ -145,24 +144,6 @@ describe('course-scoped seed and evaluation data', () => {
     expect(
       document.body.textContent,
     ).toMatch(/Nothing added yet/);
-  });
-
-  it('Dataset page uses the same course-specific seed path', async () => {
-    const courseId = 'css360-default';
-    mockSeedSubscription(courseId);
-
-    renderWithCourse(courseId, <AdminExamplesPage />, 'dataset');
-
-    await waitFor(() => {
-      expect(subscribeToSeedExamplesMock).toHaveBeenCalledWith(
-        courseId,
-        expect.any(Function),
-        expect.any(Function),
-      );
-    });
-    expect(
-      await screen.findByText('No examples stored'),
-    ).toBeInTheDocument();
   });
 
   it('Results reads only that course’s evaluations', async () => {

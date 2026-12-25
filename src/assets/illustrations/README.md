@@ -34,4 +34,4 @@ Nothing else needs to change — `<Illustration name="landing" />` picks it up.
   official University of Washington service.
 - Keep artwork decorative. Never encode information that appears nowhere else,
   because the placeholder fallback cannot convey it.
-- Test each asset against both `--surface` (white) and `--canvas` backgrounds.
+- Test each asset against both `--surface` (white) and `--c-page` backgrounds.

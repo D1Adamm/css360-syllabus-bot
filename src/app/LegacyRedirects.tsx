@@ -4,7 +4,6 @@ import { useSession } from '../context/SessionContext';
 import { isAnonymous, roleForSession } from '../context/session';
 import { DEFAULT_COURSE_ID, isValidCourseId } from '../lib/courseId';
 import {
-  adminCourseExamplesPath,
   adminCoursePath,
   professorCourseHomePath,
   professorCoursePath,
@@ -73,7 +72,7 @@ interface CourseRedirectProps {
   /** Where this segment lives for each role. */
   student?: StudentCourseSegment | 'home';
   professor?: ProfessorCourseSegment | 'home';
-  admin?: 'course' | 'examples';
+  admin?: 'course';
 }
 
 /**
@@ -114,11 +113,7 @@ export function LegacyCourseRedirect({
         ? professorCourseHomePath(courseId)
         : professorCoursePath(courseId, professor, search)
       : null,
-    admin: admin
-      ? admin === 'examples'
-        ? adminCourseExamplesPath(courseId)
-        : adminCoursePath(courseId)
-      : null,
+    admin: admin ? adminCoursePath(courseId) : null,
   };
 
   // Prefer the current role's destination, then any role this segment supports.
@@ -152,11 +147,7 @@ export function LegacyFlatRedirect(props: CourseRedirectProps) {
         ? professorCourseHomePath(DEFAULT_COURSE_ID)
         : professorCoursePath(DEFAULT_COURSE_ID, props.professor, search)
       : null,
-    admin: props.admin
-      ? props.admin === 'examples'
-        ? adminCourseExamplesPath(DEFAULT_COURSE_ID)
-        : adminCoursePath(DEFAULT_COURSE_ID)
-      : null,
+    admin: props.admin ? adminCoursePath(DEFAULT_COURSE_ID) : null,
   };
 
   const destination =
