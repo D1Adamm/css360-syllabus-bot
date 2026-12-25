@@ -64,15 +64,6 @@ export async function createSeedExample(
   });
 }
 
-export async function updateSeedExample(
-  courseId: string,
-  exampleId: string,
-  updates: Partial<SeedExample>,
-): Promise<void> {
-  assertValidCourseId(courseId);
-  await dbApi.updateSeed(courseId, exampleId, updates);
-}
-
 export async function deleteSeedExample(
   courseId: string,
   exampleId: string,

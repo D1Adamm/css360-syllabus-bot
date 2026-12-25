@@ -5,7 +5,6 @@ import type {
   CourseModelRequest,
   EvaluationRecord,
   SeedExample,
-  StoredStarterSeedGeneration,
   TrainingRun,
 } from '../types';
 import { requestJson } from './httpClient';
@@ -120,20 +119,6 @@ export function updateCourse(
  * Starter seed generation status
  * ------------------------------------------------------------------------ */
 
-export interface DbStarterStatusResponse {
-  courseId: string;
-  starterSeedGeneration: StoredStarterSeedGeneration | null;
-}
-
-export function getStarterSeedGeneration(
-  courseId: string,
-): Promise<DbStarterStatusResponse> {
-  return get<DbStarterStatusResponse>(
-    `${coursePath(courseId)}/starter-seed-generation`,
-    'The backend could not load starter generation status.',
-  );
-}
-
 /* ------------------------------------------------------------------------ *
  * Seeds
  * ------------------------------------------------------------------------ */
@@ -181,19 +166,6 @@ export function createSeed(
     `${coursePath(courseId)}/seeds`,
     seed,
     'The backend could not save the example.',
-  );
-}
-
-export function updateSeed(
-  courseId: string,
-  seedId: string,
-  patch: Partial<DbSeedRecord>,
-): Promise<DbSeedResponse> {
-  return send<DbSeedResponse>(
-    'PATCH',
-    `${coursePath(courseId)}/seeds/${encodeURIComponent(seedId)}`,
-    patch,
-    'The backend could not update the example.',
   );
 }
 
@@ -399,36 +371,6 @@ export function listTrainingRuns(
   return get<DbTrainingRunListResponse>(
     `${coursePath(courseId)}/training-runs`,
     'The backend could not load training runs for this course.',
-  );
-}
-
-export function getTrainingRun(
-  courseId: string,
-  runId: string,
-): Promise<TrainingRun> {
-  return get<TrainingRun>(
-    `${coursePath(courseId)}/training-runs/${encodeURIComponent(runId)}`,
-    'The backend could not load this training run.',
-  );
-}
-
-export interface EnqueueTrainingRunBody {
-  mode: string;
-  datasetRef: string;
-  approvedExampleCount?: number;
-  trainExamples?: number;
-  validationExamples?: number;
-}
-
-export function createTrainingRun(
-  courseId: string,
-  body: EnqueueTrainingRunBody,
-): Promise<TrainingRun> {
-  return send<TrainingRun>(
-    'POST',
-    `${coursePath(courseId)}/training-runs`,
-    body,
-    'The backend could not queue a training run.',
   );
 }
 

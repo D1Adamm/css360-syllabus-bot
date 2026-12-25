@@ -49,7 +49,6 @@ import {
   createSeedExample,
   deleteSeedExample,
   subscribeToSeedExamples,
-  updateSeedExample,
 } from './seedExamplesDb';
 
 const COURSE_A = 'css-360-winter-2026-a7rp';
@@ -253,13 +252,9 @@ describe('seed examples through the API', () => {
     expect(received[0]?.[0]?.id).toBe('seed-1');
   });
 
-  it('updates and deletes a seed by course and id together', async () => {
-    await updateSeedExample(COURSE_A, 'seed-1', { category: 'grading' });
+  it('deletes a seed by course and id together', async () => {
     await deleteSeedExample(COURSE_A, 'seed-1');
 
-    expect(dbApiMock.updateSeed).toHaveBeenCalledWith(COURSE_A, 'seed-1', {
-      category: 'grading',
-    });
     expect(dbApiMock.deleteSeed).toHaveBeenCalledWith(COURSE_A, 'seed-1');
   });
 

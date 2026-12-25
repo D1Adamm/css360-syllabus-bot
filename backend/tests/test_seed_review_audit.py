@@ -52,9 +52,6 @@ STORED = {
 }
 
 OPERATIONAL = f"/api/courses/{COURSE}/seeds/{SEED_ID}/review"
-PERSISTENCE = f"/api/db/courses/{COURSE}/seeds/{SEED_ID}/review"
-
-
 @contextmanager
 def _fake_connection(**kwargs: Any) -> Iterator[object]:
     yield object()
@@ -88,7 +85,6 @@ class SeedReviewAuditTests(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         self.review = self._patch("app.main.review_seed", return_value=dict(STORED))
-        self.db_review = self._patch("app.db_seeds.review_seed", return_value=dict(STORED))
         self.audit = self._patch("app.db_admin_actions.record_action", return_value=None)
 
     def _patch(self, target: str, **kwargs: Any) -> Any:
@@ -107,30 +103,28 @@ class SeedReviewAuditTests(unittest.TestCase):
     # ---- who may review at all ------------------------------------------------
 
     def test_an_administrator_reviews_any_course(self) -> None:
-        for path in (OPERATIONAL, PERSISTENCE):
+        for path in (OPERATIONAL,):
             with self.subTest(path=path):
                 response = self.review_as(ADMIN, path)
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.json()["seed"]["reviewStatus"], "approved")
 
     def test_the_instructor_reviews_their_own_course(self) -> None:
-        for path in (OPERATIONAL, PERSISTENCE):
+        for path in (OPERATIONAL,):
             with self.subTest(path=path):
                 self.assertEqual(self.review_as(INSTRUCTOR, path).status_code, 200)
 
     def test_a_professor_is_refused_on_a_course_they_do_not_teach(self) -> None:
-        for path in (OPERATIONAL, PERSISTENCE):
+        for path in (OPERATIONAL,):
             with self.subTest(path=path):
                 self.assertEqual(self.review_as(OTHER_INSTRUCTOR, path).status_code, 403)
         self.review.assert_not_called()
-        self.db_review.assert_not_called()
 
     def test_a_student_cannot_review(self) -> None:
-        for path in (OPERATIONAL, PERSISTENCE):
+        for path in (OPERATIONAL,):
             with self.subTest(path=path):
                 self.assertEqual(self.review_as(STUDENT, path).status_code, 401)
         self.review.assert_not_called()
-        self.db_review.assert_not_called()
 
     # ---- whose decisions are audited -----------------------------------------
 
@@ -157,14 +151,6 @@ class SeedReviewAuditTests(unittest.TestCase):
         # roll back together.
         self.assertIs(self.audit.call_args.args[0], self.review.call_args.args[0])
 
-    def test_the_persistence_route_audits_the_same_way(self) -> None:
-        response = self.review_as(ADMIN, PERSISTENCE, {"reviewStatus": "rejected"})
-        self.assertEqual(response.status_code, 200)
-        kwargs = self.audit.call_args.kwargs
-        self.assertEqual(kwargs["action"], "seed.review")
-        self.assertEqual(kwargs["detail"]["reviewStatus"], "rejected")
-        self.assertFalse(kwargs["detail"]["textEdited"])
-
     def test_the_audit_detail_never_carries_the_example_text(self) -> None:
         self.review_as(
             ADMIN,
@@ -176,15 +162,14 @@ class SeedReviewAuditTests(unittest.TestCase):
         self.assertNotIn("Also secret", str(detail))
 
     def test_a_professors_own_review_is_not_audited(self) -> None:
-        for path in (OPERATIONAL, PERSISTENCE):
+        for path in (OPERATIONAL,):
             with self.subTest(path=path):
                 self.assertEqual(self.review_as(INSTRUCTOR, path).status_code, 200)
         self.audit.assert_not_called()
 
     def test_nothing_is_audited_when_the_seed_does_not_exist(self) -> None:
         self.review.return_value = None
-        self.db_review.return_value = None
-        for path in (OPERATIONAL, PERSISTENCE):
+        for path in (OPERATIONAL,):
             with self.subTest(path=path):
                 self.assertEqual(self.review_as(ADMIN, path).status_code, 404)
         self.audit.assert_not_called()

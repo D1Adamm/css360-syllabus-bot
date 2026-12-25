@@ -2,15 +2,9 @@
 
 from __future__ import annotations
 
-import json
-import tempfile
 import unittest
-from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
 
-from fastapi.testclient import TestClient
 
-from app.main import app
 from app.seed_allocation import (
     MAX_SLOTS_PER_FACT,
     SCENARIO_LIKE_STYLES,
@@ -21,7 +15,6 @@ from app.seed_allocation import (
     fact_supports_scenario_like_style,
     suggest_question_styles,
 )
-from app.storage import LocalCourseArtifactStorage
 
 
 def _fact(
@@ -526,156 +519,6 @@ async def _orthogonal_embed(texts, *, model=None):
         [1.0 if row == col else 0.0 for col in range(count)] for row in range(count)
     ]
     return {"embeddings": embeddings, "model": model or "test-embed"}
-
-
-class FactAllocationEndpointTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self._temp_dir = tempfile.TemporaryDirectory()
-        root = Path(self._temp_dir.name)
-        self.storage = LocalCourseArtifactStorage(
-            root_dir=root / "course_data",
-            index_dir=root / "indexes",
-        )
-        self._storage_patch = patch(
-            "app.main.get_course_artifact_storage",
-            return_value=self.storage,
-        )
-        self._storage_patch.start()
-        self._embed_patch = patch(
-            "app.syllabus_facts.embed_ollama_texts",
-            new=_orthogonal_embed,
-        )
-        self._embed_patch.start()
-        self.client = TestClient(app)
-        self.course_id = "css-360-summer-2026-alloc"
-        self.url = f"/api/courses/{self.course_id}/facts/allocation"
-        self.storage.save_index(
-            self.course_id,
-            {
-                "courseId": self.course_id,
-                "embeddingModel": "nomic-embed-text",
-                "chunkCount": 2,
-                "chunks": [
-                    {
-                        "chunkId": "chunk-001",
-                        "sectionTitle": "Late Work Policy",
-                        "text": (
-                            "Late Work Policy\nOne 48-hour extension is allowed "
-                            "for Bot Projects 1 through 7."
-                        ),
-                        "order": 1,
-                    },
-                    {
-                        "chunkId": "chunk-002",
-                        "sectionTitle": "Campus Resources",
-                        "text": (
-                            "Campus Resources\nThe Husky Pantry is an optional "
-                            "food resource for students."
-                        ),
-                        "order": 2,
-                    },
-                ],
-            },
-        )
-
-    def tearDown(self) -> None:
-        self._embed_patch.stop()
-        self._storage_patch.stop()
-        self._temp_dir.cleanup()
-
-    def test_endpoint_returns_allocation_without_generating_seeds(self) -> None:
-        llm_payload = json.dumps(
-            {
-                "facts": [
-                    {
-                        "statement": (
-                            "One 48-hour extension is allowed for Bot Projects "
-                            "1 through 7."
-                        ),
-                        "importance": "high",
-                        "studentAskLikelihood": 0.9,
-                        "complexity": 2,
-                        "sourceChunkIds": ["chunk-001"],
-                        "evidenceQuote": (
-                            "One 48-hour extension is allowed for Bot Projects "
-                            "1 through 7."
-                        ),
-                        "kind": "late_work",
-                        "scope": "course_wide",
-                    },
-                    {
-                        "statement": "The Husky Pantry is an optional food resource.",
-                        "importance": "low",
-                        "studentAskLikelihood": 0.2,
-                        "complexity": 1,
-                        "sourceChunkIds": ["chunk-002"],
-                        "evidenceQuote": (
-                            "The Husky Pantry is an optional food resource for "
-                            "students."
-                        ),
-                        "kind": "resource",
-                        "scope": "resource",
-                    },
-                ]
-            }
-        )
-        completion_fn = AsyncMock(
-            return_value={"answer": llm_payload, "model": "qwen3:4b"}
-        )
-        seed_spy = MagicMock()
-        with patch(
-            "app.syllabus_facts.generate_starter_ollama_completion",
-            new=completion_fn,
-        ), patch(
-            "app.main.generate_starter_seeds_for_course",
-            new=seed_spy,
-        ):
-            response = self.client.post(
-                self.url,
-                json={"targetCount": 10},
-            )
-
-        self.assertEqual(response.status_code, 200)
-        body = response.json()
-        self.assertEqual(body["courseId"], self.course_id)
-        self.assertIn("allocations", body)
-        self.assertIn("summary", body)
-        self.assertIn("ranking", body)
-        self.assertIn("facts", body)
-        self.assertNotIn("seeds", body)
-        self.assertLessEqual(body["summary"]["allocatedSlots"], 10)
-        self.assertEqual(body["summary"]["targetCount"], 10)
-        seed_spy.assert_not_called()
-
-        for key in (
-            "targetCount",
-            "allocatedSlots",
-            "byScope",
-            "byKind",
-            "bySeries",
-            "skippedFacts",
-            "cappedFacts",
-        ):
-            self.assertIn(key, body["summary"])
-
-        if body["allocations"]:
-            alloc = body["allocations"][0]
-            for key in (
-                "factId",
-                "slotCount",
-                "desiredSlots",
-                "rankingScore",
-                "suggestedStyles",
-                "reasons",
-            ):
-                self.assertIn(key, alloc)
-
-    def test_endpoint_missing_course_returns_404(self) -> None:
-        response = self.client.post(
-            "/api/courses/css-999-missing-course/facts/allocation",
-            json={"targetCount": 50},
-        )
-        self.assertEqual(response.status_code, 404)
 
 
 class SingleSlotScenarioStyleTests(unittest.TestCase):

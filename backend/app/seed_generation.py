@@ -53,9 +53,6 @@ from app.seed_validation import (
     validation_result_accepts as rubric_validation_result_accepts,
 )
 
-DEFAULT_SEED_COUNT = 3
-MAX_SEED_COUNT = 5
-
 STARTER_SEEDS_PER_CHUNK = 2
 DEFAULT_STARTER_TARGET_COUNT = 50
 MAX_STARTER_TARGET_COUNT = 50
@@ -191,37 +188,6 @@ def resolve_starter_run_status(
     if final_count > 0 or saved_count > 0:
         return "partial"
     return "failed"
-
-
-def _build_seed_prompt(chunk_id: str, chunk_text: str, count: int) -> str:
-    return f"""You generate training seed examples for a syllabus Q&A chatbot.
-
-Given ONE syllabus chunk, create exactly {count} student question/answer examples
-that can be answered directly from that chunk.
-
-Rules:
-- Use only facts present in the chunk text.
-- Questions should sound like real student questions.
-- Answers should be concise and grounded in the chunk.
-- Assign a short category label (e.g. grading, late policy, office hours, schedule).
-- Return ONLY valid JSON (no markdown, no commentary).
-
-Required JSON shape:
-{{
-  "seeds": [
-    {{
-      "question": "string",
-      "answer": "string",
-      "category": "string"
-    }}
-  ]
-}}
-
-Chunk id: {chunk_id}
-
-Chunk text:
-{chunk_text}
-"""
 
 
 def _extract_json_text(raw: str) -> str:
@@ -402,56 +368,6 @@ def _load_course_index(
             detail=f'No syllabus index found for course "{safe_course_id}".',
         )
     return index_data
-
-
-def _load_chunk_text(
-    *,
-    course_id: str,
-    chunk_id: str,
-    storage: CourseArtifactStorage,
-) -> str:
-    """Load one stored chunk's text from the course syllabus index."""
-    try:
-        safe_course_id = assert_valid_course_id(course_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    cleaned_chunk_id = chunk_id.strip()
-    if not cleaned_chunk_id:
-        raise HTTPException(status_code=422, detail="chunkId must not be empty.")
-
-    index_data = _load_course_index(safe_course_id, storage)
-    raw_chunks = index_data.get("chunks", [])
-    if not isinstance(raw_chunks, list):
-        raise HTTPException(
-            status_code=404,
-            detail=f'No syllabus chunks found for course "{safe_course_id}".',
-        )
-
-    for raw_chunk in raw_chunks:
-        if not isinstance(raw_chunk, dict):
-            continue
-        stored_id = raw_chunk.get("chunkId") or raw_chunk.get("id")
-        if not isinstance(stored_id, str) or stored_id.strip() != cleaned_chunk_id:
-            continue
-
-        text = raw_chunk.get("text")
-        if not isinstance(text, str) or not text.strip():
-            raise HTTPException(
-                status_code=404,
-                detail=(
-                    f'Chunk "{cleaned_chunk_id}" was found for course '
-                    f'"{safe_course_id}" but has no usable text.'
-                ),
-            )
-        return text.strip()
-
-    raise HTTPException(
-        status_code=404,
-        detail=(
-            f'Chunk "{cleaned_chunk_id}" was not found for course "{safe_course_id}".'
-        ),
-    )
 
 
 def _extract_eligible_chunks(
@@ -674,40 +590,6 @@ def _normalize_fact_seed(
     return normalized
 
 
-async def _generate_candidates_for_chunk(
-    *,
-    chunk_id: str,
-    chunk_text: str,
-    count: int,
-    require_exact_count: bool,
-) -> tuple[list[dict[str, Any]], str]:
-    prompt = _build_seed_prompt(chunk_id, chunk_text, count)
-    generation = await generate_starter_ollama_completion(
-        prompt,
-        model=SEED_GENERATION_MODEL,
-        response_format="json",
-        think=False,
-    )
-    raw_seeds = _parse_seed_payload(generation["answer"])
-    if require_exact_count and len(raw_seeds) < count:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Ollama returned {len(raw_seeds)} seeds but {count} were requested.",
-        )
-
-    seeds: list[dict[str, Any]] = []
-    for index, raw_seed in enumerate(raw_seeds[:count]):
-        if require_exact_count:
-            seeds.append(_normalize_seed(raw_seed, chunk_id=chunk_id, index=index))
-        else:
-            normalized = _try_normalize_seed(raw_seed, chunk_id=chunk_id, index=index)
-            if normalized is not None:
-                seeds.append(normalized)
-
-    model = generation.get("model", SEED_GENERATION_MODEL)
-    return seeds, model
-
-
 async def _validate_candidate(
     *,
     question: str,
@@ -734,51 +616,6 @@ async def _validate_candidate(
         stage="validation",
     )
     return _try_parse_validation_payload(generation["answer"])
-
-
-async def generate_seeds_from_chunk(
-    *,
-    course_id: str,
-    chunk_id: str,
-    count: int = DEFAULT_SEED_COUNT,
-    storage: CourseArtifactStorage | None = None,
-) -> dict[str, Any]:
-    """Generate a small batch of AI seeds from one stored syllabus chunk.
-
-    Loads chunk text from the course index. Does not persist seeds or mutate
-    course creation flows.
-    """
-    cleaned_chunk_id = chunk_id.strip()
-    if not cleaned_chunk_id:
-        raise HTTPException(status_code=422, detail="chunkId must not be empty.")
-
-    if count < 1 or count > MAX_SEED_COUNT:
-        raise HTTPException(
-            status_code=422,
-            detail=f"count must be between 1 and {MAX_SEED_COUNT}.",
-        )
-
-    artifact_storage = storage or get_course_artifact_storage()
-    chunk_text = _load_chunk_text(
-        course_id=course_id,
-        chunk_id=cleaned_chunk_id,
-        storage=artifact_storage,
-    )
-
-    seeds, model = await _generate_candidates_for_chunk(
-        chunk_id=cleaned_chunk_id,
-        chunk_text=chunk_text,
-        count=count,
-        require_exact_count=True,
-    )
-
-    return {
-        "courseId": course_id,
-        "chunkId": cleaned_chunk_id,
-        "model": model,
-        "count": len(seeds),
-        "seeds": seeds,
-    }
 
 
 async def generate_starter_seeds_for_course(

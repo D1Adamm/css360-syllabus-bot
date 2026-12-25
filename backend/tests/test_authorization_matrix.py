@@ -235,9 +235,6 @@ class AuthorizationMatrixTests(unittest.TestCase):
             "app.main.generate_starter_seeds_for_course": AsyncMock(
                 side_effect=HTTPException(status_code=503, detail="stub")
             ),
-            "app.main.generate_seeds_from_chunk": AsyncMock(
-                side_effect=HTTPException(status_code=503, detail="stub")
-            ),
             "app.main.get_course_artifact_storage": MagicMock(
                 return_value=MagicMock(
                     load_index=MagicMock(return_value=None),

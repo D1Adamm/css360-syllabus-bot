@@ -87,13 +87,6 @@ from app.schemas import (
     CourseChunkMetadata,
     CourseChunksResponse,
     CourseSeedListResponse,
-    FactAllocationCappedFact,
-    FactAllocationItem,
-    FactAllocationRankingItem,
-    FactAllocationRequest,
-    FactAllocationResponse,
-    FactAllocationSkippedFact,
-    FactAllocationSummary,
     FactInventoryBuildingResponse,
     FactInventoryItem,
     FactInventoryRequest,
@@ -108,8 +101,6 @@ from app.schemas import (
     RagRetrieveResult,
     SeedExportApprovedRequest,
     SeedExportApprovedResponse,
-    SeedGenerateRequest,
-    SeedGenerateResponse,
     SeedQualityCheckRequest,
     SeedQualityCheckResponse,
     SeedReviewRecord,
@@ -151,8 +142,7 @@ from app.seed_split import (
     prepare_training_split,
 )
 from app.seed_review import REVIEW_STATUSES, resolve_review_status
-from app.seed_allocation import allocate_slots
-from app.seed_generation import generate_seeds_from_chunk, generate_starter_seeds_for_course
+from app.seed_generation import generate_starter_seeds_for_course
 from app import db_admin_actions, db_courses
 from app.fact_inventory_cache import (
     fact_inventory_build_status,
@@ -985,39 +975,6 @@ def get_course_chunks(course_id: str, principal: Principal = Depends(require_adm
     )
 
 
-@app.post(
-    "/api/courses/{course_id}/seeds/generate",
-    response_model=SeedGenerateResponse,
-)
-async def generate_course_seeds(
-    course_id: str,
-    request: SeedGenerateRequest,
-    principal: Principal = Depends(require_admin),
-) -> SeedGenerateResponse:
-    """Temporary endpoint for testing AI seed generation from one chunk.
-
-    Does not persist seeds or trigger course creation.
-    """
-    try:
-        safe_course_id = assert_valid_course_id(course_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    result = await generate_seeds_from_chunk(
-        course_id=safe_course_id,
-        chunk_id=request.chunk_id,
-        count=request.count,
-    )
-
-    return SeedGenerateResponse(
-        courseId=result["courseId"],
-        chunkId=result["chunkId"],
-        model=result["model"],
-        count=result["count"],
-        seeds=[GeneratedSeedExample(**seed) for seed in result["seeds"]],
-    )
-
-
 @app.get(
     "/api/starter-generation/status",
     response_model=StarterGenerationStatusResponse,
@@ -1392,89 +1349,6 @@ async def get_course_fact_inventory(
         force_refresh=request.force_refresh,
     )
     return _fact_inventory_response(safe_course_id, inventory)
-
-
-@app.post(
-    "/api/courses/{course_id}/facts/allocation",
-    response_model=FactAllocationResponse,
-)
-async def get_course_fact_allocation(
-    course_id: str,
-    body: FactAllocationRequest | None = None,
-    principal: Principal = Depends(require_admin),
-) -> FactAllocationResponse:
-    """Build/reuse fact inventory and allocate question slots (inspection).
-
-    Allocation-only: this DOES NOT generate starter seeds, does not persist
-    seeds, and is not wired into the live starter-generation pipeline.
-    """
-    try:
-        safe_course_id = assert_valid_course_id(course_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    request = body or FactAllocationRequest()
-    target_count = request.target_count
-
-    storage = get_course_artifact_storage()
-    index_data = storage.load_index(safe_course_id)
-    if index_data is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Course syllabus index was not found.",
-        )
-
-    raw_chunks = index_data.get("chunks", [])
-    if not isinstance(raw_chunks, list) or not raw_chunks:
-        raise HTTPException(
-            status_code=404,
-            detail=f'No syllabus chunks found for course "{safe_course_id}".',
-        )
-
-    inventory = await load_or_build_fact_inventory(
-        course_id=safe_course_id,
-        raw_chunks=raw_chunks,
-        storage=storage,
-        force_refresh=request.force_refresh,
-    )
-    allocation = allocate_slots(
-        inventory["facts"],
-        target_count=target_count,
-    )
-    summary = allocation["summary"]
-
-    return FactAllocationResponse(
-        courseId=safe_course_id,
-        model=inventory["model"],
-        factCount=inventory["factCount"],
-        droppedCount=inventory["droppedCount"],
-        duplicatesRemoved=inventory.get("duplicatesRemoved", 0),
-        fallbackUsed=inventory["fallbackUsed"],
-        facts=[FactInventoryItem(**fact) for fact in inventory["facts"]],
-        allocations=[
-            FactAllocationItem(**item) for item in allocation["allocations"]
-        ],
-        summary=FactAllocationSummary(
-            targetCount=summary["targetCount"],
-            allocatedSlots=summary["allocatedSlots"],
-            byScope=summary["byScope"],
-            byKind=summary["byKind"],
-            bySeries=summary["bySeries"],
-            skippedFacts=[
-                FactAllocationSkippedFact(**item)
-                for item in summary["skippedFacts"]
-            ],
-            cappedFacts=[
-                FactAllocationCappedFact(**item) for item in summary["cappedFacts"]
-            ],
-            caps=summary["caps"],
-            courseWideAllocated=summary["courseWideAllocated"],
-            courseWideReserve=summary["courseWideReserve"],
-        ),
-        ranking=[
-            FactAllocationRankingItem(**item) for item in allocation["ranking"]
-        ],
-    )
 
 
 def _course_seed_records(course_id: str) -> list[dict]:

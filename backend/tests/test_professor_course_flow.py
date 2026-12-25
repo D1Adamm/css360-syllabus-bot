@@ -353,9 +353,7 @@ class ProfessorCourseFlowTests(unittest.TestCase):
         self.assertEqual(self._create().status_code, 201)
 
         for method, path in (
-            ("PATCH", f"/api/db/courses/{NEW_COURSE}/starter-seed-generation"),
             ("PATCH", f"/api/db/courses/{NEW_COURSE}/model-request"),
-            ("POST", f"/api/db/courses/{NEW_COURSE}/training-runs"),
             ("POST", f"/api/db/courses/{NEW_COURSE}/evaluations/preview"),
             ("DELETE", f"/api/db/courses/{NEW_COURSE}/evaluations"),
             ("POST", f"/api/courses/{NEW_COURSE}/seeds/generate-starter"),
