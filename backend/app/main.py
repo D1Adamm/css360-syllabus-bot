@@ -130,6 +130,7 @@ from app.schemas import (
 from app.db import db_connection, translate_db_errors
 from app.db_courses import course_exists
 from app.db_seeds import list_seeds, review_seed
+from app.db_model_requests import update_model_request
 from app.db_training_runs import (
     ActiveTrainingRunError,
     enqueue_training_run,
@@ -1192,7 +1193,7 @@ def enqueue_course_training_run(
             raise HTTPException(
                 status_code=404, detail=f'Course "{safe_course_id}" was not found.'
             )
-        return enqueue_training_run(
+        created = enqueue_training_run(
             connection,
             safe_course_id,
             mode=request.mode,
@@ -1202,6 +1203,11 @@ def enqueue_course_training_run(
             validation_examples=request.validation_examples,
             dataset_sha256=dataset_sha256,
         )
+        # In the same transaction. The browser writes this pointer too, but when
+        # that second call failed the run trained and its reports were refused
+        # as superseded, so a finished job was never registered.
+        update_model_request(connection, safe_course_id, {"currentRunId": created["runId"]})
+        return created
 
     try:
         with translate_db_errors("queueing a training run"):

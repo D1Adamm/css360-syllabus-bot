@@ -312,23 +312,13 @@ export function findRetryTargetRun(
 }
 
 /**
- * Whether a waiting run can no longer train as queued.
+ * Whether the data changed under a waiting run, so the cluster will refuse it.
  *
- * Either a worker has already put it back with a reason, or it is pinned to a
- * dataset digest that the request's latest preparation no longer matches (the
- * data was re-prepared under it). Mirrors the backend's
- * `training_run_retry_block`.
+ * The backend's answer, from the files themselves. A run a worker put back for
+ * some other reason (a submission that failed) is not this: its data is fine.
  */
-export function waitingRunIsOutOfDate(
-  request: CourseModelRequest | null,
-  run: TrainingRun,
-): boolean {
-  const prepared = request?.preparation?.datasetSha256;
-  return (
-    run.state === 'queued' &&
-    (Boolean(run.error) ||
-      Boolean(run.datasetSha256 && prepared && run.datasetSha256 !== prepared))
-  );
+export function waitingRunIsOutOfDate(run: TrainingRun): boolean {
+  return run.state === 'queued' && run.datasetChanged === true;
 }
 
 /**
@@ -358,10 +348,11 @@ export function canRetryTraining(
     return true;
   }
 
-  // A healthy queued run is exactly what a retry would produce; one that is out
-  // of date is not, and its replacement would be queued for the current data.
+  // A healthy queued run is exactly what a retry would produce. One a worker put
+  // back with a reason, or whose data changed, is not. Mirrors the backend's
+  // `training_run_retry_block`.
   if (run.state === 'queued') {
-    return waitingRunIsOutOfDate(request, run);
+    return Boolean(run.error) || waitingRunIsOutOfDate(run);
   }
 
   if (LIVE_JOB_RUN_STATES.includes(run.state)) {
@@ -414,7 +405,9 @@ export interface ReplaceWaitingRunResult extends RetryTrainingResult {
  * them breaks it: the cluster refuses it, after someone has signed in to run the
  * queue. Every control that changes the data goes through here while a run is
  * waiting, so the two always move together. If there are too few approved
- * examples nothing has been written and the waiting run is untouched.
+ * examples nothing has been written and the waiting run is untouched. If it fails
+ * later the files may already have changed; the backend then reports the run as
+ * out of date, and the page says so.
  */
 export async function prepareAndReplaceWaitingRun(
   courseId: string,

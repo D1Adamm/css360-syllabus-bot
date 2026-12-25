@@ -406,11 +406,11 @@ describe('canRetryTraining', () => {
     ).toBe(true);
   });
 
-  it('offers a retry for a queued run pinned to data the latest preparation replaced', () => {
+  it('offers a retry for a queued run whose data has changed', () => {
     expect(
       canRetryTraining(
-        { ...STALE_REQUEST, preparation: { ...PREPARED.preparation!, datasetSha256: 'b'.repeat(64) } },
-        [{ ...STALE_RUN, state: 'queued', datasetSha256: 'a'.repeat(64) }],
+        STALE_REQUEST,
+        [{ ...STALE_RUN, state: 'queued', datasetChanged: true }],
         NOW,
       ),
     ).toBe(true);
@@ -640,27 +640,16 @@ describe('lastTrainedExampleCount', () => {
 });
 
 describe('waitingRunIsOutOfDate', () => {
-  const request = (digest?: string): CourseModelRequest => ({
-    ...PREPARED,
-    preparation: { ...PREPARED.preparation!, ...(digest ? { datasetSha256: digest } : {}) },
-  });
-
-  it('compares the run with the latest preparation', () => {
-    const run = { ...QUEUED_RUN, datasetSha256: 'a'.repeat(64) };
-    expect(waitingRunIsOutOfDate(request('a'.repeat(64)), run)).toBe(false);
-    expect(waitingRunIsOutOfDate(request('b'.repeat(64)), run)).toBe(true);
-    // An older record without a digest proves nothing.
-    expect(waitingRunIsOutOfDate(request(), run)).toBe(false);
-  });
-
-  it('is only about waiting runs', () => {
+  it("is the backend's answer about the files, for waiting runs only", () => {
+    expect(waitingRunIsOutOfDate(QUEUED_RUN)).toBe(false);
+    expect(waitingRunIsOutOfDate({ ...QUEUED_RUN, datasetChanged: true })).toBe(true);
     expect(
-      waitingRunIsOutOfDate(request('b'.repeat(64)), {
-        ...QUEUED_RUN,
-        state: 'succeeded',
-        datasetSha256: 'a'.repeat(64),
-      }),
+      waitingRunIsOutOfDate({ ...QUEUED_RUN, state: 'succeeded', datasetChanged: true }),
     ).toBe(false);
+  });
+
+  it('is not every run a worker put back: a failed submission leaves the data fine', () => {
+    expect(waitingRunIsOutOfDate({ ...QUEUED_RUN, error: 'sbatch failed' })).toBe(false);
   });
 });
 

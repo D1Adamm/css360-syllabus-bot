@@ -271,6 +271,19 @@ const REFRESHED_PREPARATION = {
   datasetSha256: 'c'.repeat(64),
 };
 
+function approvedSeeds(count: number) {
+  return {
+    courseId: COURSE_ID,
+    count,
+    seeds: Array.from({ length: count }, (_, index) => ({
+      id: `s${index}`,
+      question: `q${index}`,
+      answer: `a${index}`,
+      reviewStatus: 'approved',
+    })),
+  };
+}
+
 const QUEUED_RUN: TrainingRun = {
   runId: 'run-20260812t120000z-0a1b2c',
   courseId: COURSE_ID,
@@ -822,23 +835,53 @@ describe('AdminTrainingPage', () => {
       nothingWasChanged();
     });
 
-    it('says when a waiting run is already out of date, even on a finished request', async () => {
+    it('asks even when the run was queued after the page loaded', async () => {
+      fetchCourseTrainingRuns.mockResolvedValue([]);
+      renderPage();
+      const button = await screen.findByRole('button', { name: /Re-prepare training data/ });
+      fetchCourseTrainingRuns.mockResolvedValue([QUEUED_RUN]);
+      fireEvent.click(button);
+
+      expect(await screen.findByRole('alertdialog')).toHaveTextContent(QUEUED_RUN.runId);
+      nothingWasChanged();
+    });
+
+    it('does not re-prepare either when the queue cannot be read', async () => {
+      fetchCourseTrainingRuns.mockRejectedValue(new Error('unreachable'));
+      renderPage();
+      fireEvent.click(await screen.findByRole('button', { name: /Re-prepare training data/ }));
+
+      expect(await screen.findByText(/nothing was changed/)).toBeInTheDocument();
+      nothingWasChanged();
+    });
+
+    it('says when a waiting run is already out of date, and Retry prepares again', async () => {
       fetchCourseModelRequest.mockResolvedValue({
         ...READY_REQUEST,
         currentRunId: QUEUED_RUN.runId,
-        preparation: { ...READY_REQUEST.preparation, datasetSha256: 'b'.repeat(64) },
       });
       fetchCourseTrainingRuns.mockResolvedValue([
         READY_SUCCEEDED_RUN,
-        { ...QUEUED_RUN, datasetSha256: 'a'.repeat(64) },
+        { ...QUEUED_RUN, datasetChanged: true },
       ]);
       renderPage();
 
       const requests = await screen.findByRole('list', { name: 'Model requests' });
       expect(within(requests).getByRole('note')).toHaveTextContent(
-        /queued with older training data, so it will be refused/,
+        /data has changed since the waiting run was queued, so the cluster will refuse it/,
       );
-      expect(within(requests).getByRole('button', { name: /Retry training/ })).toBeInTheDocument();
+      fireEvent.click(within(requests).getByRole('button', { name: /Retry training/ }));
+      fireEvent.click(await screen.findByRole('button', { name: REPLACE }));
+      await waitFor(() => expect(prepareAndReplaceWaitingRun).toHaveBeenCalledWith(COURSE_ID));
+      // Never a replacement for data that may be half-changed.
+      expect(retryTrainingForRequest).not.toHaveBeenCalled();
+    });
+
+    it('does not call a run out of date when only its submission failed', async () => {
+      fetchCourseTrainingRuns.mockResolvedValue([{ ...QUEUED_RUN, error: 'sbatch failed' }]);
+      renderPage();
+      const requests = await screen.findByRole('list', { name: 'Model requests' });
+      expect(within(requests).queryByRole('note')).toBeNull();
     });
   });
 
@@ -1314,6 +1357,22 @@ describe('AdminTrainingPage', () => {
    * ------------------------------------------------------------------------ */
 
   describe('training a new version', () => {
+    beforeEach(() => {
+      listCourseSeeds.mockResolvedValue(approvedSeeds(42));
+    });
+
+    it('says so at once when too few examples are approved, instead of a dialog', async () => {
+      fetchCourseModelRequest.mockResolvedValue(READY_REQUEST);
+      fetchCourseTrainingRuns.mockResolvedValue([READY_SUCCEEDED_RUN]);
+      listCourseSeeds.mockResolvedValue(approvedSeeds(20));
+      renderPage();
+      fireEvent.click(await screen.findByRole('button', { name: /Train new version/i }));
+
+      expect(await screen.findByText(/20 approved examples; 30 are needed/)).toBeInTheDocument();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(queueNewVersionForRequest).not.toHaveBeenCalled();
+    });
+
     async function openRetrainConfirmation() {
       fireEvent.click(await screen.findByRole('button', { name: /Train new version/i }));
       return screen.findByRole('alertdialog');
@@ -1374,16 +1433,7 @@ describe('AdminTrainingPage', () => {
     ])('says how %i approved now compares with the last model', async (approved, sentence) => {
       fetchCourseModelRequest.mockResolvedValue(READY_REQUEST);
       fetchCourseTrainingRuns.mockResolvedValue([READY_SUCCEEDED_RUN]);
-      listCourseSeeds.mockResolvedValue({
-        courseId: COURSE_ID,
-        count: approved,
-        seeds: Array.from({ length: approved }, (_, index) => ({
-          id: `s${index}`,
-          question: `q${index}`,
-          answer: `a${index}`,
-          reviewStatus: 'approved',
-        })),
-      });
+      listCourseSeeds.mockResolvedValue(approvedSeeds(approved));
 
       renderPage();
       const dialog = await openRetrainConfirmation();

@@ -18,7 +18,7 @@ import {
   updateCourseModelRequest,
 } from '../../lib/courseModelRequestDb';
 import { countExamples } from '../../lib/exampleCounts';
-import { canRequestCourseModel } from '../../lib/modelStatus';
+import { RECOMMENDED_APPROVED_EXAMPLES, canRequestCourseModel } from '../../lib/modelStatus';
 import {
   canQueueNewVersion,
   canQueueTraining,
@@ -96,6 +96,13 @@ function describeReplacement(result: ReplaceWaitingRunResult): string {
   );
 }
 
+const QUEUE_UNREADABLE =
+  'Could not check whether a training run is waiting on this data, so nothing was changed. Try again.';
+
+async function fetchWaitingRun(courseId: string): Promise<TrainingRun | undefined> {
+  return (await fetchCourseTrainingRuns(courseId)).find((run) => run.state === 'queued');
+}
+
 /**
  * Asked before anything changes the data a waiting run depends on.
  *
@@ -119,7 +126,7 @@ function ReplaceWaitingRunDialog({
       open={runId !== null}
       title="Replace the waiting training run?"
       description={
-        `Run ${runId} is waiting and can only train on the data as it is now. ` +
+        `Run ${runId} is waiting and can only train on the data it was queued with. ` +
         'If you continue, the training data is prepared again from every approved ' +
         'example, that run is retired and kept in the history, and a new run is ' +
         'queued in its place with the new data.'
@@ -206,13 +213,12 @@ function CourseTrainingRow({
     setState((current) => ({ ...current, busy: kind, message: null, error: false }));
     let waiting: TrainingRun | undefined;
     try {
-      waiting = (await fetchCourseTrainingRuns(courseId)).find((run) => run.state === 'queued');
+      waiting = await fetchWaitingRun(courseId);
     } catch {
       setState((current) => ({
         ...current,
         busy: null,
-        message:
-          'Could not check whether a training run is waiting on this data, so nothing was changed. Try again.',
+        message: QUEUE_UNREADABLE,
         error: true,
       }));
       return;
@@ -317,8 +323,9 @@ function CourseTrainingRow({
      * Record the new split on the course's model request.
      *
      * Queue training reads `request.preparation`, and the backend refuses a run
-     * whose recorded counts are not those of the files. Only `preparation` is sent: status, the current run pointer,
-     * runs and registered versions are left exactly as they are.
+     * whose recorded counts are not those of the files. Only `preparation` is
+     * sent: status, the current run pointer, runs and registered versions are
+     * left exactly as they are.
      */
     const approvedSource = sourceExamples ?? counts?.approved ?? null;
     if (approvedSource === null) {
@@ -611,7 +618,10 @@ function OutstandingRequests({ refreshKey }: { refreshKey: number }) {
   /** The course whose approved examples are being counted for that dialog. */
   const [counting, setCounting] = useState<string | null>(null);
   /** The course whose waiting run would be replaced by preparing again. */
-  const [confirmingReplace, setConfirmingReplace] = useState<RequestRow | null>(null);
+  const [confirmingReplace, setConfirmingReplace] = useState<{
+    courseId: string;
+    runId: string;
+  } | null>(null);
   const [messages, setMessages] = useState<Record<string, string>>({});
   const [reload, setReload] = useState(0);
 
@@ -696,6 +706,31 @@ function OutstandingRequests({ refreshKey }: { refreshKey: number }) {
       setRequesting(null);
       setReload((current) => current + 1);
     }
+  }
+
+  /**
+   * Prepare again, unless a run is waiting on the data: then ask first.
+   *
+   * The queue is read fresh, not from this page: a run may have been queued
+   * since it loaded, and a queue that could not be read then shows as empty.
+   */
+  async function askToPrepare(courseId: string) {
+    setPreparing(courseId);
+    setMessages((current) => ({ ...current, [courseId]: '' }));
+    let waiting: TrainingRun | undefined;
+    try {
+      waiting = await fetchWaitingRun(courseId);
+    } catch {
+      setPreparing(null);
+      setMessages((current) => ({ ...current, [courseId]: QUEUE_UNREADABLE }));
+      return;
+    }
+    if (waiting) {
+      setPreparing(null);
+      setConfirmingReplace({ courseId, runId: waiting.runId });
+      return;
+    }
+    await prepare(courseId);
   }
 
   /*
@@ -803,6 +838,14 @@ function OutstandingRequests({ refreshKey }: { refreshKey: number }) {
     } finally {
       setCounting(null);
     }
+    if (approvedNow !== null && approvedNow < RECOMMENDED_APPROVED_EXAMPLES) {
+      const refusal = new InsufficientApprovedExamplesError(
+        approvedNow,
+        RECOMMENDED_APPROVED_EXAMPLES,
+      );
+      setMessages((current) => ({ ...current, [row.courseId]: refusal.message }));
+      return;
+    }
     setConfirmingRetrain({ row, approvedNow });
   }
 
@@ -825,9 +868,10 @@ function OutstandingRequests({ refreshKey }: { refreshKey: number }) {
         ...current,
         [row.courseId]:
           `${describePreparation(preparation)} Queued ${run.mode} run ${run.runId} ` +
-          'for a new version. Earlier runs and the current model version are ' +
-          'unchanged. It will be picked up the next time the queue is run on the ' +
-          'cluster.',
+          'for a new version. Earlier runs and the current model version are unchanged.' +
+          (preparation.oversizedExamples
+            ? ' Deal with the long examples and prepare again before running the queue.'
+            : ' It will be picked up the next time the queue is run on the cluster.'),
       }));
     } catch (error) {
       setMessages((current) => ({
@@ -1000,11 +1044,11 @@ function OutstandingRequests({ refreshKey }: { refreshKey: number }) {
                 {/* For every request, finished ones included: a run that
                     cannot train is worth knowing about before someone signs in
                     to the cluster to run the queue. */}
-                {row.runs.some((run) => waitingRunIsOutOfDate(row.request, run)) && (
+                {row.runs.some(waitingRunIsOutOfDate) && (
                   <p className="admin-row__error" role="note">
-                    The waiting run was queued with older training data, so it will be
-                    refused. Retry training replaces it with one that uses the current
-                    data.
+                    The training data has changed since the waiting run was queued, so
+                    the cluster will refuse it. Retry training prepares the data again
+                    and replaces the run.
                   </p>
                 )}
                 {row.request.status !== 'ready' &&
@@ -1014,11 +1058,7 @@ function OutstandingRequests({ refreshKey }: { refreshKey: number }) {
                     <Button
                       size="sm"
                       variant="secondary"
-                      onClick={() =>
-                        row.runs.some((run) => run.state === 'queued')
-                          ? setConfirmingReplace(row)
-                          : void prepare(row.courseId)
-                      }
+                      onClick={() => void askToPrepare(row.courseId)}
                       loading={preparing === row.courseId}
                       loadingLabel="Preparing…"
                       disabled={
@@ -1081,7 +1121,16 @@ function OutstandingRequests({ refreshKey }: { refreshKey: number }) {
                   <Button
                     size="sm"
                     variant="secondary"
-                    onClick={() => setConfirming(row)}
+                    onClick={() => {
+                      // Changed data may be half-changed, so it is prepared again
+                      // rather than handed to the replacement as it is.
+                      const changed = row.runs.find(waitingRunIsOutOfDate);
+                      if (changed) {
+                        setConfirmingReplace({ courseId: row.courseId, runId: changed.runId });
+                      } else {
+                        setConfirming(row);
+                      }
+                    }}
                     loading={retrying === row.courseId}
                     loadingLabel="Retrying…"
                     disabled={
@@ -1169,9 +1218,7 @@ function OutstandingRequests({ refreshKey }: { refreshKey: number }) {
       />
 
       <ReplaceWaitingRunDialog
-        runId={
-          confirmingReplace?.runs.find((run) => run.state === 'queued')?.runId ?? null
-        }
+        runId={confirmingReplace?.runId ?? null}
         busy={preparing !== null}
         onConfirm={() => {
           if (confirmingReplace) {

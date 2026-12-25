@@ -15,6 +15,8 @@ what "pinned" means or which refusal a stale request gets.
 
 from __future__ import annotations
 
+from typing import Any, Mapping, Sequence
+
 from fastapi import HTTPException
 
 from app.dataset_artifacts import DatasetArtifactError, describe_dataset
@@ -71,3 +73,27 @@ def pin_dataset_for_enqueue(
             ),
         )
     return str(described["datasetSha256"])
+
+
+def mark_runs_with_changed_data(
+    course_id: str, runs: Sequence[Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    """Runs as given, with `datasetChanged` on a waiting run the worker would refuse.
+
+    Read from the files, because they are what the worker is served. The
+    request's preparation record cannot answer this: an export rewrites the
+    files and records nothing, and so does a preparation that fails half-way.
+    The files are read only when a pinned run is waiting.
+    """
+    marked = [dict(run) for run in runs]
+    waiting = [run for run in marked if run.get("state") == "queued" and run.get("datasetSha256")]
+    if not waiting:
+        return marked
+    try:
+        current = str(describe_dataset(course_id)["datasetSha256"])
+    except DatasetArtifactError:
+        current = None
+    for run in waiting:
+        if run["datasetSha256"] != current:
+            run["datasetChanged"] = True
+    return marked

@@ -488,6 +488,8 @@ export interface TrainingRun {
    * refuses to train when the files on disk no longer match it.
    */
   datasetSha256?: string;
+  /** Set on a waiting run when the files on disk no longer match that digest. */
+  datasetChanged?: boolean;
   /** Approved examples the prepared dataset was built from. */
   approvedExampleCount: number;
   trainExamples: number;

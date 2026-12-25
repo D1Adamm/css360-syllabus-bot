@@ -43,7 +43,7 @@ from app.student_visibility import contribution_payload, seeds_for_participant
 from app.course_id import assert_valid_course_id
 from app.course_model_resolution import assert_valid_model_version
 from app.db import db_connection, translate_db_errors
-from app.dataset_pinning import pin_dataset_for_enqueue
+from app.dataset_pinning import mark_runs_with_changed_data, pin_dataset_for_enqueue
 from app.error_classification import EVALUATION_ALREADY_RECORDED, ClassifiedHTTPException
 from app.finetuned_client import check_finetuned_service_health
 from app.model_publication import (
@@ -909,7 +909,10 @@ def list_course_training_runs(course_id: str, principal: Principal = Depends(req
     return TrainingRunListResponse(
         courseId=safe_course_id,
         count=len(runs),
-        runs=[provenance_privacy.public_training_run(run) for run in runs],
+        runs=[
+            provenance_privacy.public_training_run(run)
+            for run in mark_runs_with_changed_data(safe_course_id, runs)
+        ],
     )
 
 
