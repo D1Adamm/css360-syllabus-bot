@@ -38,6 +38,8 @@ export interface PreparationQuestion {
   ineligibleReason: string | null;
   /** One state per approach; null when the question is not being prepared. */
   answers: Record<ApproachKey, AnswerState> | null;
+  /** All its answers are saved and up to date. Students get them only while it is `selected`. */
+  cached: boolean;
 }
 
 export interface PreparationCounts {
@@ -144,12 +146,12 @@ export const SUGGESTED_QUESTIONS = 50;
 const forClass = (question: PreparationQuestion) =>
   question.eligible && question.reviewStatus === 'approved' && question.source !== 'authored';
 
-/** The newest approved questions that are not chosen yet, up to what still fits. */
+/** The newest approved questions that are neither chosen nor cached yet, up to what still fits. */
 export function suggestedQuestions({ questions }: PreparationStatus): PreparationQuestion[] {
   const chosen = questions.filter((question) => question.selected).length;
   // The server lists them newest first.
   return questions
-    .filter((question) => !question.selected && forClass(question))
+    .filter((question) => !question.selected && !question.cached && forClass(question))
     .slice(0, Math.max(0, SUGGESTED_QUESTIONS - chosen));
 }
 

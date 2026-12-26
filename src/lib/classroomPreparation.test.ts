@@ -82,6 +82,11 @@ describe('which questions to offer', () => {
     expect(choosableQuestions(status, '  WEATHER ').map((q) => q.seedId)).toEqual(['off-topic']);
   });
 
+  it('does not suggest a question whose answers are saved already', () => {
+    const saved = question('saved', 'Saved?', { reviewStatus: 'approved', cached: true });
+    expect(suggestedQuestions(preparation({ questions: [saved] }))).toEqual([]);
+  });
+
   it('says where a chosen question stands', () => {
     const answers = (rag: 'ready' | 'missing', fineTuned: 'ready' | 'not_expected') =>
       question('q', 'Q', { selected: true, answers: { base: 'ready', rag, fineTuned, fineTunedRag: fineTuned } });

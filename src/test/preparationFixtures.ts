@@ -20,6 +20,7 @@ export function question(
   overrides: Partial<PreparationQuestion> = {},
 ): PreparationQuestion {
   const selected = overrides.selected ?? false;
+  const answers = 'answers' in overrides ? overrides.answers : selected ? { ...ALL_READY } : null;
   return {
     seedId,
     question: text,
@@ -31,8 +32,9 @@ export function question(
     selected,
     eligible: true,
     ineligibleReason: null,
-    answers: selected ? { ...ALL_READY } : null,
+    cached: !!answers && Object.values(answers).every((state) => state === 'ready' || state === 'not_expected'),
     ...overrides,
+    answers: answers ?? null,
   };
 }
 

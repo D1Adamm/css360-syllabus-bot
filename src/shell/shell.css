@@ -441,6 +441,12 @@
   position: relative;
 }
 
+/* Margins stay inside. The new page's would otherwise push the old one down. */
+.page-swap,
+.page-swap > div {
+  display: flow-root;
+}
+
 .page-swap__before {
   position: absolute;
   inset: 0 0 auto;

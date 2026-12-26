@@ -181,10 +181,10 @@ class FakeAnswerCache:
             if row["courseId"] == course_id and row["questionKey"] in wanted
         ]
 
-    def _read_plan_data(self, course_id: str):
+    def _read_plan_data(self, course_id: str, every_question: bool = False):
         self.plan_reads += 1
         listing, selected, last_run = self._read_plan_rows(course_id)
-        keys = [answer_cache.question_key(item["question"]) for item in selected]
+        keys = [answer_cache.question_key(item["question"]) for item in (listing if every_question else selected)]
         return listing, selected, last_run, self._read_entry_keys(course_id, keys)
 
     def _begin(self, run: Any) -> None:

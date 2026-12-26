@@ -4,6 +4,7 @@ import {
   answersLine,
   choosableQuestions,
   suggestedQuestions,
+  type PreparationQuestion,
   type PreparationStatus,
 } from '../../lib/classroomPreparation';
 import { professorCoursePath } from '../../lib/roleRoutes';
@@ -11,6 +12,7 @@ import { Button, LinkButton } from '../ui/Button';
 import { ErrorState } from '../ui/ErrorState';
 import { Icon } from '../ui/Icon';
 
+const partlyCached = ({ answers }: PreparationQuestion) => Object.values(answers ?? {}).includes('ready');
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
 
 /** Caching the four answers to chosen questions, so nobody waits for them in class. */
@@ -51,26 +53,26 @@ function Prepare({
   prepare,
   saveSelection,
 }: { courseId: string; status: PreparationStatus } & UseClassroomPreparationResult) {
-  // Once somebody changes a tick, the choice is theirs: nothing is suggested over it.
-  const [chosenByHand, setChosenByHand] = useState(false);
   const [search, setSearch] = useState('');
 
   const { counts, running, stopping, questions } = status;
-  const chosen = questions.filter((question) => question.selected);
+  const selected = questions.filter((question) => question.selected);
+  // Ticked: chosen, with answers still to write. A cached one is never among them.
+  const ticked = selected.filter((question) => !question.cached);
+  const next = ticked.filter((question) => question.eligible).length;
   const suggested = suggestedQuestions(status);
-  const suggesting = chosen.length === 0 && !chosenByHand;
-  const ticked = new Set((suggesting ? suggested : chosen).map((question) => question.seedId));
-  const shown = choosableQuestions(status, search);
-  const tickable = shown.filter((question) => question.eligible);
+  const found = choosableQuestions(status, search);
+  const uncached = found.filter((question) => !question.cached);
+  const cached = found.filter((question) => question.cached);
 
-  function choose(change: (next: Set<string>) => void) {
-    const next = new Set(ticked);
-    change(next);
-    setChosenByHand(true);
-    saveSelection(questions.filter(({ seedId }) => next.has(seedId)).map(({ seedId }) => seedId));
+  function choose(seedIds: string[], on: boolean) {
+    const change = new Set(seedIds);
+    saveSelection(
+      questions.filter(({ seedId, selected: was }) => (change.has(seedId) ? on : was)).map(({ seedId }) => seedId),
+    );
   }
 
-  if (!running && ticked.size === 0 && !chosenByHand) {
+  if (!running && selected.length === 0 && choosableQuestions(status).every((q) => q.reviewStatus !== 'approved')) {
     return (
       <>
         <p className="card__lead">Approve some questions first. Then their answers can be cached here.</p>
@@ -81,18 +83,19 @@ function Prepare({
     );
   }
 
-  const left = counts.selectedQuestions - counts.fullyPreparedQuestions;
+  const done = counts.fullyPreparedQuestions;
+  const left = counts.selectedQuestions - done;
   const lead = running
     ? status.waiting === 'quiet'
       ? 'Waiting while students are asking. It carries on by itself.'
       : 'You can close the page. It carries on by itself.'
-    : suggesting
-      ? `The ${ticked.size === 1 ? 'newest approved question is' : `${ticked.size} newest approved questions are`} chosen for you.`
-      : chosen.length === 0
-        ? 'No questions are chosen.'
-        : left <= 0
-          ? `The answers to ${plural(counts.selectedQuestions, 'question')} are cached.`
-          : `The answers to ${counts.fullyPreparedQuestions} of ${plural(counts.selectedQuestions, 'question')} are cached.`;
+    : `${status.state === 'stopped' ? 'Stopped. ' : ''}${
+        done === 0
+          ? 'No answers are cached yet.'
+          : `The answers to ${left > 0 ? `${done} of ` : ''}${plural(counts.selectedQuestions, 'question')} are cached.`
+      }`;
+  // The reasons that no press of the button can change; a notice below tells them.
+  const blocked = ['disabled', 'gpu_mode', 'another_course'].includes(status.startBlockedReason ?? '');
 
   return (
     <>
@@ -114,36 +117,35 @@ function Prepare({
           <Button onClick={stop} disabled={busy || stopping}>
             {stopping ? 'Stopping…' : 'Stop'}
           </Button>
+        ) : next > 0 ? (
+          <Button
+            variant="primary"
+            loading={busy && !saving}
+            loadingLabel="Starting…"
+            disabled={saving || !status.canStart}
+            onClick={start}
+          >
+            Cache {plural(next, 'question')}
+          </Button>
         ) : (
-          <>
-            {suggesting && (
-              <Button
-                variant="primary"
-                loading={busy}
-                loadingLabel="Starting…"
-                disabled={!status.enabled}
-                onClick={() => prepare([...ticked])}
-              >
-                Cache {plural(ticked.size, 'question')}
-              </Button>
-            )}
-            {!suggesting && status.canStart && (
-              <Button variant="primary" loading={busy && !saving} loadingLabel="Starting…" disabled={saving} onClick={start}>
-                {counts.readyAnswers > 0 ? 'Cache the rest' : `Cache ${plural(chosen.length, 'question')}`}
-              </Button>
-            )}
-            {!suggesting && chosen.length > 0 && suggested.length > 0 && !chosenByHand && (
-              <Button disabled={busy} onClick={() => prepare([...ticked, ...suggested.map((question) => question.seedId)])}>
-                Cache {suggested.length === 1 ? 'the newest approved question' : `the ${suggested.length} newest approved questions`} too
-              </Button>
-            )}
-          </>
+          suggested.length > 0 && (
+            <Button
+              variant="primary"
+              loading={busy && !saving}
+              loadingLabel="Starting…"
+              disabled={saving || blocked}
+              onClick={() => prepare([...selected, ...suggested].map(({ seedId }) => seedId))}
+            >
+              Cache the {suggested.length === 1 ? 'newest question' : `${suggested.length} newest questions`}
+            </Button>
+          )
         )}
       </div>
 
       <p className="problem" role="alert">
         {actionError}
       </p>
+      {status.state === 'failed' && <p className="card__note">{status.message}</p>}
       {status.notices.map((notice) => (
         <p key={notice} className="card__note">
           {notice}
@@ -164,56 +166,85 @@ function Prepare({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
-          <label className="tick tick--all">
-            <input
-              type="checkbox"
-              checked={tickable.length > 0 && tickable.every(({ seedId }) => ticked.has(seedId))}
-              disabled={tickable.length === 0}
-              onChange={(event) =>
-                choose((next) =>
-                  event.target.checked
-                    ? tickable.forEach(({ seedId }) => next.add(seedId))
-                    : shown.forEach(({ seedId }) => next.delete(seedId)),
-                )
-              }
-            />
-            <span>
-              {search.trim() ? `All ${shown.length} found` : `All ${shown.length}`}
-              <small role="status">
-                {plural(ticked.size, 'question')} chosen{saving ? ', saving…' : ''}
-              </small>
-            </span>
-          </label>
-          <ul className="ticks">
-            {shown.map((question) => (
-              <li key={question.seedId}>
-                <label className="tick">
-                  <input
-                    type="checkbox"
-                    checked={ticked.has(question.seedId)}
-                    // One that is no longer approved can only be taken out.
-                    disabled={!question.eligible && !question.selected}
-                    onChange={(event) =>
-                      choose((next) =>
-                        event.target.checked ? next.add(question.seedId) : next.delete(question.seedId),
-                      )
-                    }
-                  />
-                  <span>
-                    {question.question}
-                    <small>
-                      {question.selected
-                        ? answersLine(question)
-                        : question.reviewStatus === 'approved'
-                          ? 'Approved'
-                          : 'Not approved yet'}
-                    </small>
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-          {shown.length === 0 && <p>No question matches.</p>}
+
+          <section aria-labelledby="uncached-title">
+            <div className="pick-head">
+              <h3 id="uncached-title">Not cached yet</h3>
+              <span role="status">
+                {ticked.length} selected{saving ? ', saving…' : ''}
+              </span>
+              <div>
+                <Button
+                  size="sm"
+                  disabled={uncached.length === 0}
+                  onClick={() => choose(uncached.filter(({ eligible }) => eligible).map(({ seedId }) => seedId), true)}
+                >
+                  {search.trim() ? `Select these ${uncached.length}` : `Select all ${uncached.length}`}
+                </Button>
+                <Button size="sm" onClick={() => choose(ticked.map(({ seedId }) => seedId), false)}>
+                  Clear
+                </Button>
+              </div>
+            </div>
+            {running && <p className="card__note">Tick a question to add it. Untick one to skip it.</p>}
+            {uncached.length > 0 ? (
+              <ul className="ticks">
+                {uncached.map((question) => (
+                  <li key={question.seedId}>
+                    <label className="tick">
+                      <input
+                        type="checkbox"
+                        checked={question.selected}
+                        // One that is no longer approved can only be taken out.
+                        disabled={!question.eligible && !question.selected}
+                        onChange={(event) => choose([question.seedId], event.target.checked)}
+                      />
+                      <span>
+                        {question.question}
+                        <small>
+                          {question.selected && (!question.eligible || partlyCached(question))
+                            ? answersLine(question)
+                            : question.reviewStatus === 'approved'
+                              ? 'Approved'
+                              : 'Not approved yet'}
+                        </small>
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="card__note">{search.trim() ? 'No question matches.' : 'Every question is cached.'}</p>
+            )}
+          </section>
+
+          {cached.length > 0 && (
+            <section aria-labelledby="cached-title">
+              <div className="pick-head">
+                <h3 id="cached-title">Already cached</h3>
+                <span>{plural(cached.length, 'question')}</span>
+              </div>
+              <ul className="ticks ticks--short">
+                {cached.map((question) => (
+                  <li key={question.seedId} className="pick" data-off={question.selected ? undefined : true}>
+                    <Icon name="success" size={20} />
+                    <span id={`cached-${question.seedId}`}>
+                      {question.question}
+                      {!question.selected && <small>Saved, but not used. Students wait for a new answer.</small>}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-describedby={`cached-${question.seedId}`}
+                      onClick={() => choose([question.seedId], !question.selected)}
+                    >
+                      {question.selected ? 'Stop using' : 'Use again'}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
       </details>
     </>

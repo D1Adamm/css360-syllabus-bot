@@ -210,6 +210,9 @@ class Plan:
     #: (seed id, condition) -> READY | MISSING | OUTDATED | UNAVAILABLE | NOT_EXPECTED
     answers: dict[tuple[str, str], str]
     last_run: dict[str, Any] | None
+    #: Seed ids whose every expected answer is stored and current, selected or
+    #: not. Only filled for the status page (`display`).
+    cached: set[str] = field(default_factory=set)
 
     def expected_conditions(self) -> list[str]:
         return [c for c in CONDITIONS if self.conditions[c].expected]
@@ -236,16 +239,18 @@ class Plan:
 
 def _read_plan_data(
     course_id: str,
+    every_question: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any] | None, list[dict[str, str]]]:
     """Everything the plan needs from PostgreSQL, in one connection.
 
-    Read-only, so it never waits for a commit to reach the disk.
+    Read-only, so it never waits for a commit to reach the disk. The stored
+    answers are the selected questions'; `every_question` reads the others' too.
     """
     with db_connection() as connection:
         listing = db_classroom_questions.list_course_questions(connection, course_id)
         selected = db_classroom_questions.list_selected_questions(connection, course_id)
         last_run = db_classroom_preparation.get_run(connection, course_id)
-        keys = [answer_cache.question_key(item["question"]) for item in selected]
+        keys = [answer_cache.question_key(item["question"]) for item in (listing if every_question else selected)]
         rows = db_answer_cache.list_entry_keys(connection, course_id, keys) if keys else []
     return listing, selected, last_run, rows
 
@@ -260,7 +265,7 @@ async def build_plan(course_id: str, *, display: bool = False, fresh: bool = Fal
     """
     # The database first: without it there is nothing to plan, and no reason
     # to ask Ollama anything.
-    listing, selected, last_run, rows = await run_in_threadpool(_read_plan_data, course_id)
+    listing, selected, last_run, rows = await run_in_threadpool(_read_plan_data, course_id, display)
     questions = [{**item, "key": answer_cache.question_key(item["question"])} for item in selected]
 
     conditions: dict[str, ConditionPlan] = {}
@@ -298,7 +303,17 @@ async def build_plan(course_id: str, *, display: bool = False, fresh: bool = Fal
             else:
                 state = MISSING
             answers[(question["seedId"], condition)] = state
-    return Plan(course_id, listing, questions, conditions, answers, last_run)
+
+    cached: set[str] = set()
+    expected = [plan for plan in conditions.items() if plan[1].expected]
+    for item in listing if display and expected else ():
+        key = answer_cache.question_key(item["question"])
+        if item["eligible"] and all(
+            plan.fingerprint is not None and plan.fingerprint in existing.get((condition, key), ())
+            for condition, plan in expected
+        ):
+            cached.add(item["seedId"])
+    return Plan(course_id, listing, questions, conditions, answers, last_run, cached)
 
 
 def ordered_items(plan: Plan, size: int) -> list[tuple[dict[str, Any], str]]:
@@ -887,7 +902,7 @@ async def course_status(course_id: str) -> dict[str, Any]:
             if item["seedId"] in selected_ids
             else None
         )
-        questions.append({**item, "answers": answers})
+        questions.append({**item, "answers": answers, "cached": item["seedId"] in plan.cached})
 
     last = plan.last_run
     return {

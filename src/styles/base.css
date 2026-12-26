@@ -17,6 +17,8 @@
 
 html {
   background-color: var(--c-page);
+  /* A long page's scroll bar must not push the page sideways. */
+  scrollbar-gutter: stable;
 }
 
 body {
