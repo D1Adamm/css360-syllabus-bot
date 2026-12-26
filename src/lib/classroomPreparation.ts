@@ -165,6 +165,11 @@ export function choosableQuestions({ questions }: PreparationStatus, search = ''
   );
 }
 
+/** What to say when no cached answer is in use: nothing was written, or it was all put aside. */
+export function nothingCached({ questions }: PreparationStatus): string {
+  return questions.some((question) => question.cached) ? 'No cached answers are in use' : 'No answers are cached yet';
+}
+
 /** Where one chosen question stands, in a few words. */
 export function answersLine(question: PreparationQuestion): string {
   if (!question.eligible) {

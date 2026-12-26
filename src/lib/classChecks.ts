@@ -1,4 +1,4 @@
-import type { ModelCheck, PreparationStatus } from './classroomPreparation';
+import { nothingCached, type ModelCheck, type PreparationStatus } from './classroomPreparation';
 import { versionNumber } from './courseTraining';
 import { professorCoursePath } from './roleRoutes';
 import type { SyllabusStatus } from '../types';
@@ -83,7 +83,7 @@ export function classChecks({
     return {
       id: 'answers',
       state: 'todo',
-      text: ready > 0 ? `The answers to ${ready} of ${chosen} chosen questions are cached` : 'No answers are cached yet',
+      text: ready > 0 ? `The answers to ${ready} of ${chosen} chosen questions are cached` : nothingCached(preparation),
     };
   };
 

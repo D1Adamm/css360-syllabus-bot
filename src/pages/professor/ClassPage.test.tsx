@@ -192,6 +192,13 @@ describe('ClassPage: answers before class', () => {
     await waitFor(() => expect(sent()[0]?.[2]).toEqual({ seedIds: [] }));
   });
 
+  it('does not call answers missing that are only put aside', async () => {
+    server.status = preparation({ questions: [question('off', 'Put aside?', { reviewStatus: 'approved', cached: true })], counts: NONE });
+    show();
+    expect(await screen.findByText('No cached answers are in use.')).toBeInTheDocument();
+    expect(screen.getByText('No cached answers are in use')).toBeInTheDocument();
+  });
+
   it('says that a run was stopped, and how much is cached', async () => {
     server.status = eightyOfOneTwenty({ state: 'stopped' });
     show();

@@ -3,6 +3,7 @@ import type { UseClassroomPreparationResult } from '../../hooks/useClassroomPrep
 import {
   answersLine,
   choosableQuestions,
+  nothingCached,
   suggestedQuestions,
   type PreparationQuestion,
   type PreparationStatus,
@@ -65,6 +66,8 @@ function Prepare({
   const uncached = found.filter((question) => !question.cached);
   const cached = found.filter((question) => question.cached);
 
+  const aside = cached.filter((question) => !question.selected).length;
+
   function choose(seedIds: string[], on: boolean) {
     const change = new Set(seedIds);
     saveSelection(
@@ -91,7 +94,7 @@ function Prepare({
       : 'You can close the page. It carries on by itself.'
     : `${status.state === 'stopped' ? 'Stopped. ' : ''}${
         done === 0
-          ? 'No answers are cached yet.'
+          ? `${nothingCached(status)}.`
           : `The answers to ${left > 0 ? `${done} of ` : ''}${plural(counts.selectedQuestions, 'question')} are cached.`
       }`;
   // The reasons that no press of the button can change; a notice below tells them.
@@ -222,7 +225,10 @@ function Prepare({
             <section aria-labelledby="cached-title">
               <div className="pick-head">
                 <h3 id="cached-title">Already cached</h3>
-                <span>{plural(cached.length, 'question')}</span>
+                <span>
+                  {plural(cached.length, 'question')}
+                  {aside > 0 && `, ${aside} not used`}
+                </span>
               </div>
               <ul className="ticks ticks--short">
                 {cached.map((question) => (
