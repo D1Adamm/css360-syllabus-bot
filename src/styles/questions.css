@@ -478,6 +478,17 @@ p.list-empty {
 }
 
 @media (max-width: 820px) {
+  /* Big enough for a finger. */
+  .question {
+    grid-template-columns: 1.5rem minmax(0, 1fr);
+  }
+
+  .question > input {
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-top: 0.625rem;
+  }
+
   .toolbar .seg {
     width: 100%;
     justify-content: space-between;
