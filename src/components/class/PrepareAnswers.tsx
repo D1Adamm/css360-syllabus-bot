@@ -223,32 +223,35 @@ function Prepare({
 
           {cached.length > 0 && (
             <section aria-labelledby="cached-title">
-              <div className="pick-head">
-                <h3 id="cached-title">Already cached</h3>
-                <span>
-                  {plural(cached.length, 'question')}
-                  {aside > 0 && `, ${aside} not used`}
-                </span>
-              </div>
-              <ul className="ticks ticks--short">
-                {cached.map((question) => (
-                  <li key={question.seedId} className="pick" data-off={question.selected ? undefined : true}>
-                    <Icon name="success" size={20} />
-                    <span id={`cached-${question.seedId}`}>
-                      {question.question}
-                      {!question.selected && <small>Saved, but not used. Students wait for a new answer.</small>}
-                    </span>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      aria-describedby={`cached-${question.seedId}`}
-                      onClick={() => choose([question.seedId], !question.selected)}
-                    >
-                      {question.selected ? 'Stop using' : 'Use again'}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
+              <details className="more" open>
+                <summary>
+                  <Icon name="next" size={16} />
+                  <h3 id="cached-title">Already cached</h3>
+                  <span>
+                    {plural(cached.length, 'question')}
+                    {aside > 0 && `, ${aside} not used`}
+                  </span>
+                </summary>
+                <ul className="ticks ticks--short">
+                  {cached.map((question) => (
+                    <li key={question.seedId} className="pick" data-off={question.selected ? undefined : true}>
+                      <Icon name="success" size={20} />
+                      <span id={`cached-${question.seedId}`}>
+                        {question.question}
+                        {!question.selected && <small>Saved, but not used</small>}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-describedby={`cached-${question.seedId}`}
+                        onClick={() => choose([question.seedId], !question.selected)}
+                      >
+                        {question.selected ? 'Stop using' : 'Use again'}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
             </section>
           )}
         </div>

@@ -185,6 +185,16 @@ describe('ClassPage: answers before class', () => {
     await waitFor(() => expect(sent()[0]?.[2]).toEqual({ seedIds: ['on', 'off'] }));
   });
 
+  it('closes the cached list and still says how many there are', async () => {
+    server.status = preparation({ questions: [question('on', 'In use?', { reviewStatus: 'approved', selected: true })] });
+    show();
+    const list = within(await screen.findByRole('region', { name: 'Already cached' })).getByRole('group') as HTMLDetailsElement;
+    expect(list.open).toBe(true);
+    fireEvent.click(screen.getByText('Already cached'));
+    expect(list.open).toBe(false);
+    expect(screen.getByText('1 question')).toBeInTheDocument();
+  });
+
   it('takes a cached question out of use only by its own button', async () => {
     server.status = preparation({ questions: [question('on', 'In use?', { reviewStatus: 'approved', selected: true })] });
     show();
