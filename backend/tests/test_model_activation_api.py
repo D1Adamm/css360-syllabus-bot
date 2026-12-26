@@ -1,4 +1,4 @@
-"""Admin → Models → Activate: a version serves only once the VM can serve it.
+"""Give to class on the course's Model page: a version serves only once the VM can serve it.
 
 The invariant
 -------------
@@ -364,7 +364,7 @@ class RegistrationDoesNotMoveTrafficTests(ActivationTestCase):
         response = self._register(CSS360D, {**self.BODY, "deployment": "online"})
 
         self.assertEqual(response.status_code, 422)
-        self.assertIn("activate it from Admin", response.json()["detail"])
+        self.assertIn("activate it from the course's Model page", response.json()["detail"])
         self.assertNotIn("v2", self.registries[CSS360D]["versions"])
         self.assertEqual(self._served(CSS360D), ("v1", "published"))
 

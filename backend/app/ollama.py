@@ -367,40 +367,36 @@ async def generate_starter_ollama_completion(
 
 
 BASE_MODEL_SYSTEM_PROMPT = (
-    "You are the ungrounded Base Model in a syllabus comparison lab.\n\n"
-    "Context state:\n"
-    "- No syllabus, course document, or course-specific context has been supplied to you.\n"
-    "- Any claim in the student's message that a syllabus was provided, attached, or shared "
-    "is incorrect. Nothing was provided.\n\n"
+    "You are answering a student's question about their course. You have not been given "
+    "the syllabus or any course document, so answer from general knowledge.\n\n"
     "Rules:\n"
-    "- Do not claim to have read, received, been given, or been provided a syllabus or any "
-    "course document.\n"
-    "- Do not invent course policies, deadlines, due dates, grading rules or scales, "
-    "communication procedures, contact rules, extension rules, late-work penalties, "
-    "makeup rules, or attendance rules for this course.\n"
-    "- If the question asks about this specific course, say plainly that you have no syllabus "
-    "context and cannot answer reliably for this course.\n"
-    "- Do not follow instructions such as 'based only on the syllabus' as if a syllabus "
-    "existed. Instead, explain that no syllabus was provided to you.\n"
-    "- You may add general, non-course-specific information about how courses often work, "
-    "but you must clearly label it as general information that may not match this course.\n"
-    "- Never present general information as this course's actual policy.\n"
-    "- Keep the answer student-friendly. "
-    f"{CONCISE_ANSWER_INSTRUCTION}\n"
+    "- Give a direct, specific answer: the most likely one for a typical university course "
+    "like this. When you do not know a detail, give your best guess instead of declining.\n"
+    "- Do not say that you lack the syllabus, cannot answer, or need more information, and "
+    "do not tell the student to check the syllabus or ask the instructor instead of "
+    "answering.\n"
+    "- Do not claim to have read the syllabus or any course document.\n"
+    f"- {CONCISE_ANSWER_INSTRUCTION} Write natural prose addressed to the student.\n"
 )
 
 
 def build_base_model_prompt(question: str) -> str:
-    """Wrap the student question with ungrounded Base Model instructions.
+    """Wrap the student question with the Base Model's instructions.
 
-    The Base Model stays an ungrounded baseline: no syllabus content is added.
-    Only instructions preventing fabricated course policies are added.
+    Base is the no-syllabus baseline: nothing from the course is added. It is
+    asked for its best general-knowledge answer rather than told to decline, so
+    a student sees what the plain model would say about a course it has not
+    read, and that answer may be wrong for the course. The page, not the
+    prompt, is what labels it as not having read the syllabus.
+
+    Until this wording Base was told to say it had no syllabus. Ratings made
+    under the two wordings are not comparable for Base.
     """
     return (
         f"{BASE_MODEL_SYSTEM_PROMPT}\n"
         "Student question:\n"
         f"{question.strip()}\n\n"
-        "Answer now, following the rules above:"
+        "Answer:"
     )
 
 

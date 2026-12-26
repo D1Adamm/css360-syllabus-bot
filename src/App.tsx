@@ -24,32 +24,23 @@ import { AcceptInvitePage } from './pages/auth/AcceptInvitePage';
 import { JoinPage } from './pages/auth/JoinPage';
 import { LoginPage } from './pages/auth/LoginPage';
 
-import { ComparePage } from './pages/student/ComparePage';
+import { AskAndRatePage } from './pages/student/AskAndRatePage';
 import { ContributePage } from './pages/student/ContributePage';
-import { EvaluatePage } from './pages/student/EvaluatePage';
 import { StudentCoursesPage } from './pages/student/StudentCoursesPage';
-import { StudentHomePage } from './pages/student/StudentHomePage';
 
-import { ClassroomPreparationPage } from './pages/professor/ClassroomPreparationPage';
+import { ClassPage } from './pages/professor/ClassPage';
 import { CourseOverviewPage } from './pages/professor/CourseOverviewPage';
 import { CreateCoursePage } from './pages/professor/CreateCoursePage';
-import { InviteStudentsPage } from './pages/professor/InviteStudentsPage';
 import { ProfessorCoursesPage } from './pages/professor/ProfessorCoursesPage';
-import { ProfessorModelPage } from './pages/professor/ProfessorModelPage';
+import { ModelPage } from './pages/professor/ModelPage';
 import { ProfessorResultsPage } from './pages/professor/ProfessorResultsPage';
 import { ProfessorAskPage } from './pages/professor/ProfessorAskPage';
-import { ProfessorSyllabusPage } from './pages/professor/ProfessorSyllabusPage';
-import { ReviewExamplesPage } from './pages/professor/ReviewExamplesPage';
+import { QuestionsPage } from './pages/professor/QuestionsPage';
+import { SettingsPage } from './pages/professor/SettingsPage';
 
-import { AdminAuditPage } from './pages/admin/AdminAuditPage';
-import { AdminCourseDetailPage } from './pages/admin/AdminCourseDetailPage';
-import { AdminCoursesPage } from './pages/admin/AdminCoursesPage';
-import { AdminExamplesPage } from './pages/admin/AdminExamplesPage';
-import { AdminModelsPage } from './pages/admin/AdminModelsPage';
-import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
-import { AdminPeoplePage } from './pages/admin/AdminPeoplePage';
-import { AdminSystemPage } from './pages/admin/AdminSystemPage';
-import { AdminTrainingPage } from './pages/admin/AdminTrainingPage';
+import { ActivityPage } from './pages/admin/ActivityPage';
+import { PeoplePage } from './pages/admin/PeoplePage';
+import { ToDoPage } from './pages/admin/ToDoPage';
 
 /**
  * The route tree.
@@ -91,14 +82,15 @@ export function AppRoutes() {
             </RequireCourseParticipant>
           }
         >
-          <Route index element={<StudentHomePage />} />
+          {/* A course opens on Ask and rate. Rating is part of it now. */}
+          <Route index element={<Navigate to="compare" replace />} />
           <Route path="contribute" element={<ContributePage />} />
-          <Route path="compare" element={<ComparePage />} />
-          <Route path="evaluate" element={<EvaluatePage />} />
+          <Route path="compare" element={<AskAndRatePage />} />
+          <Route path="evaluate" element={<Navigate to="../compare" replace />} />
           {/* Students no longer read the syllabus here; old links land on the
               course home. */}
           <Route path="syllabus" element={<LegacyCourseRedirect student="home" />} />
-          <Route path="*" element={<Navigate to="." replace />} />
+          <Route path="*" element={<Navigate to=".." replace />} />
         </Route>
 
         {/* ----------------------------- Professor ----------------------------- */}
@@ -138,18 +130,16 @@ export function AppRoutes() {
           }
         >
           <Route index element={<CourseOverviewPage />} />
-          <Route path="syllabus" element={<ProfessorSyllabusPage />} />
-          <Route path="examples" element={<ReviewExamplesPage />} />
-          <Route path="model" element={<ProfessorModelPage />} />
+          <Route path="syllabus" element={<SettingsPage />} />
+          <Route path="examples" element={<QuestionsPage />} />
+          <Route path="model" element={<ModelPage />} />
           <Route path="results" element={<ProfessorResultsPage />} />
           {/* Staff testing: the course's instructors and administrators, no class code. */}
           <Route path="ask" element={<ProfessorAskPage />} />
-          {/* Classroom answers: choose course questions and prepare their
-              four answers before class. The same page serves administrators
-              (below); it is reached from the course overview, not the menu. */}
-          <Route path="prepare" element={<ClassroomPreparationPage />} />
-          <Route path="invite" element={<InviteStudentsPage />} />
-          <Route path="*" element={<Navigate to="." replace />} />
+          {/* Preparing answers is part of the Class page now. */}
+          <Route path="prepare" element={<Navigate to="../invite" replace />} />
+          <Route path="invite" element={<ClassPage />} />
+          <Route path="*" element={<Navigate to=".." replace />} />
         </Route>
 
         {/* ------------------------------- Admin ------------------------------- */}
@@ -157,15 +147,7 @@ export function AppRoutes() {
           path="/admin"
           element={
             <RequireAdmin>
-              <AdminOverviewPage />
-            </RequireAdmin>
-          }
-        />
-        <Route
-          path="/admin/courses"
-          element={
-            <RequireAdmin>
-              <AdminCoursesPage />
+              <ToDoPage />
             </RequireAdmin>
           }
         />
@@ -173,23 +155,7 @@ export function AppRoutes() {
           path="/admin/people"
           element={
             <RequireAdmin>
-              <AdminPeoplePage />
-            </RequireAdmin>
-          }
-        />
-        <Route
-          path="/admin/training"
-          element={
-            <RequireAdmin>
-              <AdminTrainingPage />
-            </RequireAdmin>
-          }
-        />
-        <Route
-          path="/admin/models"
-          element={
-            <RequireAdmin>
-              <AdminModelsPage />
+              <PeoplePage />
             </RequireAdmin>
           }
         />
@@ -197,38 +163,28 @@ export function AppRoutes() {
           path="/admin/audit"
           element={
             <RequireAdmin>
-              <AdminAuditPage />
+              <ActivityPage />
             </RequireAdmin>
           }
         />
-        <Route
-          path="/admin/system"
-          element={
-            <RequireAdmin>
-              <AdminSystemPage />
-            </RequireAdmin>
-          }
-        />
-        <Route
-          path="/admin/courses/:courseId"
-          element={
-            <RequireAdmin>
-              <CourseRoute />
-            </RequireAdmin>
-          }
-        >
-          <Route index element={<AdminCourseDetailPage />} />
-          <Route path="examples" element={<AdminExamplesPage />} />
-          {/* The professor review workflow, unchanged, for any course. The
-              backend admits an administrator to every course's review route
-              without a membership, so the same page does the same job here. */}
-          <Route path="review" element={<ReviewExamplesPage audience="admin" />} />
-          <Route path="prepare" element={<ClassroomPreparationPage audience="admin" />} />
-          <Route path="*" element={<Navigate to="." replace />} />
-        </Route>
 
         {/* ---------------------- Redirects from old URLs ---------------------- */}
-        <Route path="/architecture" element={<Navigate to="/admin/system" replace />} />
+        {/* Training and models live on each course's Model page; To do links there. */}
+        <Route path="/admin/training" element={<Navigate to="/admin" replace />} />
+        <Route path="/admin/models" element={<Navigate to="/admin" replace />} />
+        <Route path="/admin/system" element={<Navigate to="/admin" replace />} />
+        {/* A course has the same pages for everyone who works on it. */}
+        <Route path="/admin/courses" element={<Navigate to="/professor/courses" replace />} />
+        <Route path="/admin/courses/:courseId" element={<LegacyCourseRedirect professor="home" />} />
+        <Route
+          path="/admin/courses/:courseId/prepare"
+          element={<LegacyCourseRedirect professor="invite" />}
+        />
+        <Route
+          path="/admin/courses/:courseId/*"
+          element={<LegacyCourseRedirect professor="examples" />}
+        />
+        <Route path="/architecture" element={<Navigate to="/admin" replace />} />
         <Route
           path="/create-course"
           element={<Navigate to="/professor/courses/new" replace />}
@@ -237,19 +193,19 @@ export function AppRoutes() {
         <Route
           path="/course/:courseId"
           element={
-            <LegacyCourseRedirect student="home" professor="home" admin="course" />
+            <LegacyCourseRedirect student="home" professor="home" />
           }
         />
         <Route
           path="/course/:courseId/home"
           element={
-            <LegacyCourseRedirect student="home" professor="home" admin="course" />
+            <LegacyCourseRedirect student="home" professor="home" />
           }
         />
         <Route
           path="/course/:courseId/syllabus"
           element={
-            <LegacyCourseRedirect student="home" professor="syllabus" admin="course" />
+            <LegacyCourseRedirect student="home" professor="syllabus" />
           }
         />
         <Route
@@ -262,7 +218,7 @@ export function AppRoutes() {
         />
         <Route
           path="/course/:courseId/evaluate"
-          element={<LegacyCourseRedirect student="evaluate" />}
+          element={<LegacyCourseRedirect student="compare" />}
         />
         <Route
           path="/course/:courseId/review"
@@ -274,17 +230,17 @@ export function AppRoutes() {
         />
         <Route
           path="/course/:courseId/dataset"
-          element={<LegacyCourseRedirect admin="examples" />}
+          element={<LegacyCourseRedirect professor="examples" />}
         />
 
         <Route
           path="/home"
-          element={<LegacyFlatRedirect student="home" professor="home" admin="course" />}
+          element={<LegacyFlatRedirect student="home" professor="home" />}
         />
         <Route
           path="/syllabus"
           element={
-            <LegacyFlatRedirect student="home" professor="syllabus" admin="course" />
+            <LegacyFlatRedirect student="home" professor="syllabus" />
           }
         />
         <Route path="/seeds" element={<LegacyFlatRedirect student="contribute" />} />
@@ -293,10 +249,10 @@ export function AppRoutes() {
           element={<LegacyFlatRedirect student="contribute" />}
         />
         <Route path="/compare" element={<LegacyFlatRedirect student="compare" />} />
-        <Route path="/evaluate" element={<LegacyFlatRedirect student="evaluate" />} />
+        <Route path="/evaluate" element={<LegacyFlatRedirect student="compare" />} />
         <Route path="/review" element={<LegacyFlatRedirect professor="examples" />} />
         <Route path="/results" element={<LegacyFlatRedirect professor="results" />} />
-        <Route path="/dataset" element={<LegacyFlatRedirect admin="examples" />} />
+        <Route path="/dataset" element={<LegacyFlatRedirect professor="examples" />} />
 
         <Route path="/not-found" element={<NotFoundPage />} />
         <Route path="*" element={<NotFoundPage />} />

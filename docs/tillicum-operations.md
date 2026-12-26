@@ -12,7 +12,7 @@ endpoints and nothing else.
 Everything after the login is meant to be one command.
 
 What Tillicum is for now: **queued QLoRA training**, a **legacy publication
-report** (activation in Admin → Models is the normal way to choose which
+report** (activation on the course's Model page is the normal way to choose which
 version a course serves), and an **emergency inference fallback**. Answering a student's question does not touch it — fine-tuned
 inference runs on the UWB VM
 ([deployment.md](deployment.md#fine-tuned-inference-on-the-vm)). Moving training
@@ -23,7 +23,7 @@ off Tillicum as well is future work
 
 ## Training: the normal flow
 
-An administrator queues a run from the Admin → Training page, using whichever
+An administrator queues a run from the course's Model page, using whichever
 of the two controls applies:
 
 | Course state | Control | What it does |
@@ -142,7 +142,7 @@ The script ends by checking what it can without an administrator session: the
 backend answers `/api/health`, `backend/.env` names the tunnel, and the tunnel
 answers `/health`. The backend's own `/api/fine-tuned/health` needs an
 administrator session (`status_finetuned_tunnel.sh` says so instead of probing
-it), so confirm the switch end to end from Admin → Models.
+it), so confirm the switch end to end from the course's Model page.
 
 **Session length is bounded by the QOS, not by preference.** `serve.slurm` runs
 under `debug`, which caps a job at one hour, and that is the default. Asking for
@@ -195,7 +195,7 @@ the GPU fallback's serving tree:
 ```
 
 **Normally, activate instead.** Choosing which version students get is done
-on the VM side: install and map it, then **Activate** it in Admin → Models,
+on the VM side: install and map it, then press **Give to class** on the course's Model page,
 which checks the fine-tuned service first (see
 [deployment.md](deployment.md#making-a-new-version-the-one-students-get)).
 Publishing from here is the legacy path. Its report is checked against the
@@ -552,7 +552,7 @@ On the UWB VM, install and map the version (see
 ./scripts/aiswe_finetuned.sh restart && ./scripts/aiswe_finetuned.sh check
 ```
 
-Then **Activate** it in Admin → Models. (The legacy alternative is publishing
+Then press **Give to class** on the course's Model page. (The legacy alternative is publishing
 it from Tillicum with `promote_qlora_adapter.sh`.)
 
 Back on the VM, check every condition for that course through the backend as
@@ -577,11 +577,11 @@ so the classroom-path checks go through the verifier above rather than bare
 ### Stage B — the automated training lifecycle
 
 Only after Stage A works, and only once the course has an activated version —
-Admin → Models shows "Active vN". If it shows "No activated version", the
+the course's Model page shows "Active vN". If it shows "No activated version", the
 course has no fine-tuned answers yet; activate the version it should serve
 first, so students are answered while the new one trains.
 
-1. Admin → Training: **Prepare training data**, then **Queue training** (or
+1. The course's Model page: **Prepare training data**, then **Queue training** (or
    **Train new version** for a course that has already finished a run).
 2. Tillicum: `./training/run_training_queue.sh --once --dry-run` — expect the
    train/validation counts, either `already matches` or `would download`, and a
@@ -590,7 +590,7 @@ first, so students are answered while the new one trains.
    and `trainingRun.state=submitted`. No rsync, no second Duo prompt.
 4. `squeue -u $USER` — the job's `TIME_LIMIT` reflects the dataset size, not a
    flat 8 hours.
-5. When it finishes, Admin → **Training jobs**: `succeeded`, full optimizer-step
+5. When it finishes, the course's **Model** page: `succeeded`, full optimizer-step
    count, measured GPU hours, and a registered model version.
 
 **The new version is the next unused one**, not `v1`, for any course that already
@@ -600,7 +600,7 @@ has a version. Nothing overwrites an existing version.
 `ready` / `offline`. Check it with the verifier from Stage A: the backend
 generations still name the published version even though the registry's
 current version has moved. Then install and map the new version on the VM
-(keeping the old mapping), restart, and **Activate** it in Admin → Models.
+(keeping the old mapping), restart, and press **Give to class** on the course's Model page.
 
 Re-run the verifier. It now names the new version, and the old one remains
 registered and `ready` with `deployment: offline`.

@@ -39,7 +39,7 @@ from app.auth.dependencies import (
     require_user,
 )
 from app.auth.principal import Principal
-from app.student_visibility import contribution_payload, seeds_for_participant
+from app.student_visibility import contribution_payload, review_status_of, seeds_for_participant
 from app.course_id import assert_valid_course_id
 from app.course_model_resolution import assert_valid_model_version
 from app.db import db_connection, translate_db_errors
@@ -323,6 +323,12 @@ def delete_course_seed(course_id: str, seed_id: str, principal: Principal = Depe
             if existing.get("participantId") != student:
                 raise HTTPException(
                     status_code=403, detail="You can only remove questions you added."
+                )
+            # From then on it belongs to the course: it may be prepared for
+            # class or trained on.
+            if review_status_of(existing) != "generated":
+                raise HTTPException(
+                    status_code=409, detail="Your instructor has already looked at this question."
                 )
         return db_seeds.delete_seed(connection, safe_course_id, seed_id)
 

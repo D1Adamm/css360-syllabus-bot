@@ -1,63 +1,7 @@
-import type {
-  SeedDifficulty,
-  SeedExample,
-  SeedOrigin,
-  SeedReviewStatus,
-  SeedValidationInfo,
-} from '../types';
-
-export const SEED_CATEGORIES = [
-  'Course Basics',
-  'Communication',
-  'Attendance',
-  'Course Preparation',
-  'Assignments',
-  'Projects',
-  'Standups',
-  'Case Discussions',
-  'Grading',
-  'Late Work',
-  'AI Policy',
-  'Technology',
-  'Office Hours',
-  'Exams and Quizzes',
-  'Course Expectations',
-] as const;
-
-export const ALL_CATEGORIES = 'All categories';
-export const ALL_DIFFICULTIES = 'All difficulties';
-export const ALL_ANSWER_TYPES = 'All';
-export const ALL_REVIEW_STATUSES = 'all';
-
-export type AnswerTypeFilter = typeof ALL_ANSWER_TYPES | 'Directly answered' | 'Not directly answered';
-export type ReviewStatusFilter = typeof ALL_REVIEW_STATUSES | SeedReviewStatus;
-
-export const REVIEW_STATUS_FILTERS: { id: ReviewStatusFilter; label: string }[] = [
-  { id: 'approved', label: 'Approved' },
-  { id: 'generated', label: 'Generated' },
-  { id: 'rejected', label: 'Rejected' },
-  { id: 'edited', label: 'Edited' },
-  { id: 'all', label: 'All' },
-];
-
-export type SortOption =
-  | 'id-asc'
-  | 'category-asc'
-  | 'difficulty'
-  | 'question-asc';
-
-const DIFFICULTY_ORDER: Record<SeedDifficulty, number> = {
-  Easy: 0,
-  Medium: 1,
-  Hard: 2,
-};
+import type { SeedDifficulty, SeedExample, SeedOrigin, SeedValidationInfo } from '../types';
 
 const VALID_DIFFICULTIES: readonly SeedDifficulty[] = ['Easy', 'Medium', 'Hard'];
 const VALID_ORIGINS: readonly SeedOrigin[] = ['prototype', 'user', 'ai_generated'];
-
-export function normalizeSearchText(value: string): string {
-  return value.trim().toLowerCase().replace(/\s+/g, ' ');
-}
 
 export function normalizeQuestion(value: string): string {
   return value
@@ -76,18 +20,6 @@ export function generateUserSeedId(): string {
   const timestamp = Date.now();
   const random = Math.random().toString(36).slice(2, 8);
   return `user-seed-${timestamp}-${random}`;
-}
-
-export function getSeedOriginLabel(origin: SeedOrigin): string {
-  switch (origin) {
-    case 'user':
-      return 'User created';
-    case 'ai_generated':
-      return 'AI-generated starter seed';
-    case 'prototype':
-    default:
-      return 'Staff-authored';
-  }
 }
 
 export function isDuplicateQuestion(
@@ -275,7 +207,9 @@ export function normalizeSeedExample(
   const response =
     readNonEmptyString(record.response) ?? readNonEmptyString(record.answer);
 
-  if (!id || !instruction || !response) {
+  // A student gets the course's approved questions without their answers. Those
+  // still count as questions somebody already added.
+  if (!id || !instruction || (!response && record.mine !== false)) {
     return null;
   }
 
@@ -315,7 +249,7 @@ export function normalizeSeedExample(
   const seed: SeedExample = {
     id,
     instruction,
-    response,
+    response: response ?? '',
     category,
     sourceSection,
     difficulty,
@@ -381,158 +315,4 @@ export function normalizeSeedExample(
   }
 
   return seed;
-}
-
-export function seedMatchesSearch(seed: SeedExample, query: string): boolean {
-  if (!query) {
-    return true;
-  }
-
-  const searchableText = [
-    seed.instruction,
-    seed.response,
-    seed.category,
-    seed.sourceSection,
-  ]
-    .join(' ')
-    .toLowerCase();
-
-  return searchableText.includes(query);
-}
-
-export function sortSeeds(seeds: SeedExample[], sortBy: SortOption): SeedExample[] {
-  const sorted = [...seeds];
-
-  switch (sortBy) {
-    case 'id-asc':
-      return sorted.sort((left, right) => left.id.localeCompare(right.id));
-    case 'category-asc':
-      return sorted.sort((left, right) => {
-        const categoryCompare = left.category.localeCompare(right.category);
-        return categoryCompare !== 0 ? categoryCompare : left.id.localeCompare(right.id);
-      });
-    case 'difficulty':
-      return sorted.sort((left, right) => {
-        const difficultyCompare =
-          DIFFICULTY_ORDER[left.difficulty] - DIFFICULTY_ORDER[right.difficulty];
-        return difficultyCompare !== 0 ? difficultyCompare : left.id.localeCompare(right.id);
-      });
-    case 'question-asc':
-      return sorted.sort((left, right) =>
-        left.instruction.localeCompare(right.instruction),
-      );
-    default:
-      return sorted;
-  }
-}
-
-export interface DatasetStatistics {
-  totalExamples: number;
-  approvedCount: number;
-  rejectedCount: number;
-  generatedCount: number;
-  editedCount: number;
-  totalCategories: number;
-  easyCount: number;
-  mediumCount: number;
-  hardCount: number;
-  directlyAnsweredCount: number;
-  notDirectlyAnsweredCount: number;
-}
-
-export function resolveSeedReviewStatus(seed: SeedExample): SeedReviewStatus | string {
-  const raw = String(seed.reviewStatus || seed.status || 'generated')
-    .trim()
-    .toLowerCase();
-  if (
-    raw === 'generated' ||
-    raw === 'approved' ||
-    raw === 'rejected' ||
-    raw === 'edited'
-  ) {
-    return raw;
-  }
-  return 'generated';
-}
-
-export function countByReviewStatus(seeds: SeedExample[]): Record<SeedReviewStatus, number> {
-  const counts: Record<SeedReviewStatus, number> = {
-    generated: 0,
-    approved: 0,
-    rejected: 0,
-    edited: 0,
-  };
-  for (const seed of seeds) {
-    const status = resolveSeedReviewStatus(seed);
-    if (status in counts) {
-      counts[status as SeedReviewStatus] += 1;
-    } else {
-      counts.generated += 1;
-    }
-  }
-  return counts;
-}
-
-export function calculateStatistics(seeds: SeedExample[]): DatasetStatistics {
-  const categories = new Set(seeds.map((seed) => seed.category));
-  const byReview = countByReviewStatus(seeds);
-
-  return {
-    totalExamples: seeds.length,
-    approvedCount: byReview.approved,
-    rejectedCount: byReview.rejected,
-    generatedCount: byReview.generated,
-    editedCount: byReview.edited,
-    totalCategories: categories.size,
-    easyCount: seeds.filter((seed) => seed.difficulty === 'Easy').length,
-    mediumCount: seeds.filter((seed) => seed.difficulty === 'Medium').length,
-    hardCount: seeds.filter((seed) => seed.difficulty === 'Hard').length,
-    directlyAnsweredCount: seeds.filter((seed) => seed.directlyAnswered).length,
-    notDirectlyAnsweredCount: seeds.filter((seed) => !seed.directlyAnswered).length,
-  };
-}
-
-export function getUniqueCategories(seeds: SeedExample[]): string[] {
-  const categories = new Set(seeds.map((seed) => seed.category));
-  return Array.from(categories).sort((left, right) => left.localeCompare(right));
-}
-
-export function filterSeeds(
-  seeds: SeedExample[],
-  options: {
-    searchQuery: string;
-    category: string;
-    difficulty: string;
-    answerType: AnswerTypeFilter;
-    reviewStatus?: ReviewStatusFilter;
-    sortBy: SortOption;
-  },
-): SeedExample[] {
-  const normalizedQuery = normalizeSearchText(options.searchQuery);
-  const reviewFilter = options.reviewStatus ?? ALL_REVIEW_STATUSES;
-
-  const filtered = seeds.filter((seed) => {
-    const matchesSearch = seedMatchesSearch(seed, normalizedQuery);
-    const matchesCategory =
-      options.category === ALL_CATEGORIES || seed.category === options.category;
-    const matchesDifficulty =
-      options.difficulty === ALL_DIFFICULTIES || seed.difficulty === options.difficulty;
-    const matchesAnswerType =
-      options.answerType === ALL_ANSWER_TYPES ||
-      (options.answerType === 'Directly answered' && seed.directlyAnswered) ||
-      (options.answerType === 'Not directly answered' && !seed.directlyAnswered);
-    const matchesReview =
-      reviewFilter === ALL_REVIEW_STATUSES ||
-      resolveSeedReviewStatus(seed) === reviewFilter;
-
-    return (
-      matchesSearch &&
-      matchesCategory &&
-      matchesDifficulty &&
-      matchesAnswerType &&
-      matchesReview
-    );
-  });
-
-  return sortSeeds(filtered, options.sortBy);
 }

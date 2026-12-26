@@ -20,13 +20,22 @@ describe('findDuplicateExampleIds', () => {
     expect([...duplicates].sort()).toEqual(['a', 'b']);
   });
 
-  it('prefers the key generation already stored', () => {
+  it('compares the words on the page, not the ones from before an edit', () => {
     const duplicates = findDuplicateExampleIds([
-      { id: 'a', question: 'One wording', normalizedQuestionKey: 'shared key' },
-      { id: 'b', question: 'Another wording', normalizedQuestionKey: 'shared key' },
+      { id: 'a', question: 'When is the midterm?', normalizedQuestionKey: 'when is the exam' },
+      { id: 'b', question: 'When is the exam?', normalizedQuestionKey: 'when is the exam' },
     ]);
 
-    expect(duplicates.size).toBe(2);
+    expect(duplicates.size).toBe(0);
+  });
+
+  it('is settled once the other copy is rejected', () => {
+    const duplicates = findDuplicateExampleIds([
+      { id: 'a', question: 'When is the exam?', reviewStatus: 'rejected' },
+      { id: 'b', question: 'When is the exam?', reviewStatus: 'generated' },
+    ]);
+
+    expect(duplicates.size).toBe(0);
   });
 
   it('claims nothing about merely similar questions', () => {

@@ -103,18 +103,6 @@ export function createCourse(body: CreateCourseBody): Promise<DbCourseRecord> {
   );
 }
 
-export function updateCourse(
-  courseId: string,
-  patch: Partial<CourseMetadata>,
-): Promise<DbCourseRecord> {
-  return send<DbCourseRecord>(
-    'PATCH',
-    coursePath(courseId),
-    patch,
-    'The backend could not update this course.',
-  );
-}
-
 /* ------------------------------------------------------------------------ *
  * Starter seed generation status
  * ------------------------------------------------------------------------ */
@@ -239,18 +227,6 @@ export function previewEvaluation(
   );
 }
 
-export function deleteEvaluation(
-  courseId: string,
-  evaluationId: string,
-): Promise<{ courseId: string; deleted: number }> {
-  return send<{ courseId: string; deleted: number }>(
-    'DELETE',
-    `${coursePath(courseId)}/evaluations/${encodeURIComponent(evaluationId)}`,
-    undefined,
-    'The backend could not delete the evaluation.',
-  );
-}
-
 /**
  * Class-wide counts for the student home page.
  *
@@ -360,19 +336,6 @@ export function listTrainingRuns(
   return get<DbTrainingRunListResponse>(
     `${coursePath(courseId)}/training-runs`,
     'The backend could not load training runs for this course.',
-  );
-}
-
-export function updateTrainingRun(
-  courseId: string,
-  runId: string,
-  patch: Record<string, unknown>,
-): Promise<TrainingRun> {
-  return send<TrainingRun>(
-    'PATCH',
-    `${coursePath(courseId)}/training-runs/${encodeURIComponent(runId)}`,
-    patch,
-    'The backend could not update this training run.',
   );
 }
 

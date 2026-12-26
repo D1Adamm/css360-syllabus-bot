@@ -3,12 +3,13 @@ import {
   generateFineTuned,
   generateFineTunedRag,
   generateRag,
+  type RagGenerateSource,
 } from '../lib/api';
 import { toUserMessage } from '../lib/errorMessages';
 import type { Role } from './role';
 import type { ModelKey } from '../types';
 import { formatRagSourceLabels } from '../utils/ragSourceLabels';
-import type { ComparisonRunResponse } from './comparisonRun';
+import type { ComparisonRunResponse, SyllabusPassage } from './comparisonRun';
 
 /**
  * The four requests one comparison makes, independent of any page.
@@ -46,6 +47,8 @@ export type ApproachState =
       status: 'success';
       text: string;
       sources: string[];
+      /** The syllabus text itself, for the answers that were given any. */
+      passages?: SyllabusPassage[];
       /** Which model (and version) answered. Set only when the caller asked for it. */
       model?: string;
     }
@@ -99,9 +102,30 @@ export interface RunOptions {
   audience?: Role;
   /** Report which model and version answered each condition (staff testing). */
   includeModel?: boolean;
+  /** Answers that arrived before the page was reloaded. They are not asked for again. */
+  already?: Partial<Record<ModelKey, ComparisonRunResponse>>;
 }
 
-function answeredBy(model: string, version?: string | null): string {
+/** What a card shows for a response that has been received. */
+export function stateOf(response: ComparisonRunResponse): ApproachState {
+  return response.error
+    ? { status: 'error', message: response.error }
+    : {
+        status: 'success',
+        text: response.text,
+        sources: response.sources ?? [],
+        ...(response.passages ? { passages: response.passages } : {}),
+      };
+}
+
+function passagesOf(sources: RagGenerateSource[], labels: string[]): SyllabusPassage[] {
+  return sources.map((source, index) => ({
+    label: labels[index] ?? source.sectionTitle,
+    text: source.text,
+  }));
+}
+
+export function answeredBy(model: string, version?: string | null): string {
   return version ? `${model} · ${version}` : model;
 }
 
@@ -118,7 +142,7 @@ export async function runFourConditions(
   courseId: string,
   question: string,
   reporter: ConditionReporter,
-  { audience = 'student', includeModel = false }: RunOptions = {},
+  { audience = 'student', includeModel = false, already = {} }: RunOptions = {},
 ): Promise<Record<ModelKey, ComparisonRunResponse>> {
   const responses: Record<ModelKey, ComparisonRunResponse> = {
     base: { text: '', error: null, sources: [] },
@@ -130,6 +154,7 @@ export async function runFourConditions(
   interface Settled {
     answer: string;
     sources?: string[];
+    passages?: SyllabusPassage[];
     /** The model's name as the backend reported it. */
     model?: string | null;
     modelVersion?: string | null;
@@ -142,8 +167,13 @@ export async function runFourConditions(
   const askedAt = Date.now();
 
   const settle = async (key: ModelKey, request: () => Promise<Settled>) => {
+    const received = already[key];
+    if (received) {
+      responses[key] = received;
+      return;
+    }
     try {
-      const { answer, sources = [], model, modelVersion, engine, cached, cacheEntryId } =
+      const { answer, sources = [], passages, model, modelVersion, engine, cached, cacheEntryId } =
         await request();
       if (cached === true) {
         // A stored answer: keep the cards filling in order (see the header).
@@ -158,6 +188,7 @@ export async function runFourConditions(
         text: answer,
         error: null,
         sources,
+        ...(passages && passages.length > 0 ? { passages } : {}),
         model: model ?? null,
         modelVersion: modelVersion ?? null,
         engine: engine ?? null,
@@ -165,9 +196,10 @@ export async function runFourConditions(
       };
       reporter.onSettled(
         key,
-        includeModel && model
-          ? { status: 'success', text: answer, sources, model: answeredBy(model, modelVersion) }
-          : { status: 'success', text: answer, sources },
+        {
+          ...stateOf(responses[key]),
+          ...(includeModel && model ? { model: answeredBy(model, modelVersion) } : {}),
+        } as ApproachState,
         responses[key],
       );
     } catch (error) {
@@ -198,9 +230,11 @@ export async function runFourConditions(
   const rag = () =>
     settle('rag', async () => {
       const result = await generateRag(courseId, question, undefined, comparisonId);
+      const sources = formatRagSourceLabels(result.sources);
       return {
         answer: result.answer,
-        sources: formatRagSourceLabels(result.sources),
+        sources,
+        passages: passagesOf(result.sources, sources),
         model: result.model,
         cached: result.cached,
         cacheEntryId: result.cacheEntryId,
@@ -221,9 +255,11 @@ export async function runFourConditions(
   const fineTunedRag = () =>
     settle('fineTunedRag', async () => {
       const result = await generateFineTunedRag(courseId, question, undefined, comparisonId);
+      const sources = formatRagSourceLabels(result.sources);
       return {
         answer: result.answer,
-        sources: formatRagSourceLabels(result.sources),
+        sources,
+        passages: passagesOf(result.sources, sources),
         model: result.model,
         modelVersion: result.modelVersion,
         engine: result.engine,

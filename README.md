@@ -147,46 +147,43 @@ Not in the database — written to local disk by the backend:
 
 ## Routes
 
-`/professor/reviews` and `/professor/models` are **redirects** to
-`/professor/courses`, not pages — the cross-course hubs were removed from
-navigation and their URLs kept so existing links resolve. Old URLs
-(`/course/:courseId/*`, `/compare`, `/architecture`, …) redirect too, preserving
-query strings; see `src/app/LegacyRedirects.tsx`.
+Professors and administrators use the same course pages; an administrator sees
+every course and three more places. Old URLs (`/admin/courses`, `/admin/models`,
+`/course/:courseId/*`, `/compare`, …) redirect, keeping query strings; see
+`src/App.tsx` and `src/app/LegacyRedirects.tsx`.
 
 ```
-/                                        landing: whoever is signed in, or sign-in
-/login                                   professor/admin sign-in
-/join, /join/:code                       student join page (class code)
-/invite/:token                           accept a professor/admin/reset invitation
-/forbidden                               signed in, but not here
+/                                        your start page: To do, your courses, or the class code page
+/login                                   professor and administrator sign-in
+/join, /join/:code                       class code page for students
+/invite/:token                           accept an invitation, or set a new password with a link
+/forbidden                               known here, but not allowed on that page
 
-/                                        a new browser → /join; one remembered course → that course
-/student                                 the courses this browser joined, and "Join another course"
-/student/course/:courseId                home
-/student/course/:courseId/contribute     add an example question
-/student/course/:courseId/compare        ask and compare four answers
-/student/course/:courseId/evaluate       rate the answers just generated
+/student                                 the courses this browser joined
+/student/course/:courseId/compare        ask, read the four answers, rate them
+/student/course/:courseId/contribute     add a question
 
-/professor/courses                       course list
-/professor/courses/new                   create a course
-/professor/course/:courseId              overview
-/professor/course/:courseId/syllabus     current syllabus: view/download the original, replace, extracted text
-/professor/course/:courseId/examples     review queue
-/professor/course/:courseId/model        course model status, request a model
-/professor/course/:courseId/results      aggregate results
-/professor/course/:courseId/invite       class code: create, copy, revoke, replace
+/professor/courses                       courses
+/professor/courses/new                   new course
+/professor/course/:courseId              home: what needs doing next, and where the course stands
+/professor/course/:courseId/examples     questions: approve, reject, edit, add, download
+/professor/course/:courseId/model        the course model: train, and give a version to the class
+/professor/course/:courseId/invite       class: code, live count, prepared answers
+/professor/course/:courseId/results      ratings, comments, spreadsheet
+/professor/course/:courseId/syllabus     settings: syllabus, course details, who teaches it
+/professor/course/:courseId/ask          ask as staff; nothing is saved
 
-/admin                                   service health
-/admin/courses                           technical course list
-/admin/courses/:courseId                 course diagnostics
-/admin/courses/:courseId/examples        full dataset + export
-/admin/people                            accounts, roles, course assignments, invitations
-/admin/training                          dataset prep, training queue, job status
-/admin/models                            model registry and published versions
-/admin/audit                             privileged-action audit trail
-/admin/system                            architecture reference
-
+/admin                                   to do, across every course
+/admin/people                            accounts, invitations, new password links
+/admin/audit                             activity: who changed what
 ```
+
+### Colors
+
+All colors come from two files in `src/styles/colors/`, one for light mode and one
+for dark mode, named in `src/styles/colors.css`. The site follows the device, and
+the Dark mode switch in the menu overrides that for the browser it is used in
+(`src/lib/theme.ts`).
 
 ---
 
@@ -387,8 +384,8 @@ closed if a test tries to reach any of them — see
   answers on the VM come from Ollama models built from GGUF-converted adapters;
   a new version is not served until someone runs
   `scripts/install_finetuned_adapter.py`, maps it with
-  `scripts/aiswe_finetuned.sh set-mapping`, and activates it in Admin →
-  Models (which refuses a version the VM cannot serve). Serving a model is a
+  `scripts/aiswe_finetuned.sh set-mapping`, and activates it on the course's
+  Model page (which refuses a version the VM cannot serve). Serving a model is a
   decision, not a side effect of training.
 - **Syllabus artifacts and indexes are local disk only**, so the backend is not
   horizontally scalable as written.

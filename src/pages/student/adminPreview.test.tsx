@@ -45,6 +45,7 @@ vi.mock('../../lib/api', () => ({
   ApiError: class ApiError extends Error {},
   ...api,
   listCourseSeeds: vi.fn(async () => ({ courseId: COURSE, count: 0, seeds: [] })),
+  fetchSyllabusSections: vi.fn(async () => []),
 }));
 
 const addSeedMock = vi.hoisted(() => vi.fn());
@@ -66,9 +67,8 @@ import {
   type ComparisonRun,
 } from '../../context/ComparisonRunContext';
 import { SessionProvider, type Session } from '../../context/SessionContext';
-import { ComparePage } from './ComparePage';
+import { AskAndRatePage } from './AskAndRatePage';
 import { ContributePage } from './ContributePage';
-import { EvaluatePage } from './EvaluatePage';
 
 /** `admin` has joined nothing; `student` joined the course; `professor` teaches it. */
 const SESSIONS: Record<'admin' | 'student' | 'professor', Session> = {
@@ -97,8 +97,6 @@ const SESSIONS: Record<'admin' | 'student' | 'professor', Session> = {
 
 type Who = keyof typeof SESSIONS;
 
-const PREVIEW_NOTE = 'Preview mode — responses are not saved';
-
 function renderStudentPages(path: string, who: Who) {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -106,8 +104,7 @@ function renderStudentPages(path: string, who: Who) {
         <ComparisonRunProvider>
           <Routes>
             <Route path="/student/course/:courseId" element={<CourseRoute adminPreview />}>
-              <Route path="compare" element={<ComparePage />} />
-              <Route path="evaluate" element={<EvaluatePage />} />
+              <Route path="compare" element={<AskAndRatePage />} />
               <Route path="contribute" element={<ContributePage />} />
             </Route>
           </Routes>
@@ -135,22 +132,13 @@ function storeRun() {
 }
 
 function chooseAllCriteria() {
-  for (const legend of [
-    'Which answer was most accurate?',
-    'Which answer would you prefer overall?',
-  ]) {
-    const group = screen.getByRole('radiogroup', { name: legend });
-    fireEvent.click(
-      Array.from(group.querySelectorAll('label')).find((label) =>
-        label.textContent?.includes('RAG'),
-      )!,
-    );
-  }
+  fireEvent.click(screen.getByRole('radio', { name: 'Most accurate: RAG' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Prefer overall: RAG' }));
 }
 
 function submitRating() {
   chooseAllCriteria();
-  fireEvent.click(screen.getByRole('button', { name: 'Submit evaluation' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Submit rating' }));
 }
 
 function fillContribution() {
@@ -212,14 +200,13 @@ afterEach(() => {
   cleanup();
 });
 
-describe('Evaluate in an administrator preview', () => {
+describe('Rating in an administrator preview', () => {
   it('submits the rating to the preview route for the course in the URL, and stores nothing', async () => {
     storeRun();
-    renderStudentPages(`/student/course/${COURSE}/evaluate`, 'admin');
+    renderStudentPages(`/student/course/${COURSE}/compare`, 'admin');
 
-    expect(screen.getByText(PREVIEW_NOTE)).toBeInTheDocument();
     // The form itself is the student's form.
-    expect(screen.getByRole('button', { name: 'Submit evaluation' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Submit rating' })).toBeInTheDocument();
 
     submitRating();
 
@@ -233,15 +220,14 @@ describe('Evaluate in an administrator preview', () => {
     expect(evaluationsDb.createEvaluation).not.toHaveBeenCalled();
 
     expect(
-      await screen.findByText('Preview complete — nothing was saved'),
+      await screen.findByText(/checked like a student’s, and not saved/),
     ).toBeInTheDocument();
   });
 
   it("records a participant's rating exactly as before", async () => {
     storeRun();
-    renderStudentPages(`/student/course/${COURSE}/evaluate`, 'student');
+    renderStudentPages(`/student/course/${COURSE}/compare`, 'student');
 
-    expect(screen.queryByText(PREVIEW_NOTE)).toBeNull();
     submitRating();
 
     await waitFor(() => {
@@ -250,7 +236,7 @@ describe('Evaluate in an administrator preview', () => {
     expect(evaluationsDb.createEvaluation.mock.calls[0][0]).toBe(COURSE);
     expect(evaluationsDb.previewEvaluation).not.toHaveBeenCalled();
     expect(
-      await screen.findByText('Thanks — your ratings were recorded'),
+      await screen.findByText('Thanks, your rating is saved'),
     ).toBeInTheDocument();
   });
 
@@ -259,9 +245,8 @@ describe('Evaluate in an administrator preview', () => {
     // code, as a real participant; without one the backend refuses the
     // rating, exactly as it did before administrator preview existed.
     storeRun();
-    renderStudentPages(`/student/course/${COURSE}/evaluate`, 'professor');
+    renderStudentPages(`/student/course/${COURSE}/compare`, 'professor');
 
-    expect(screen.queryByText(PREVIEW_NOTE)).toBeNull();
     submitRating();
 
     await waitFor(() => {
@@ -271,12 +256,12 @@ describe('Evaluate in an administrator preview', () => {
   });
 });
 
-describe('Compare in an administrator preview', () => {
+describe('Asking in an administrator preview', () => {
   it('asks the same four routes for the course in the URL', async () => {
     renderStudentPages(`/student/course/${COURSE}/compare`, 'admin');
 
     fireEvent.change(
-      screen.getByLabelText('What would you like to ask about this course?'),
+      screen.getByLabelText('Your question about this course'),
       { target: { value: 'What is the late policy?' } },
     );
     fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
@@ -293,9 +278,7 @@ describe('Compare in an administrator preview', () => {
     }
 
     expect(await screen.findByText('Base answer')).toBeInTheDocument();
-    expect(
-      await screen.findByRole('link', { name: /Evaluate these responses/ }),
-    ).toHaveAttribute('href', `/student/course/${COURSE}/evaluate`);
+    expect(await screen.findByRole('button', { name: 'Submit rating' })).toBeInTheDocument();
   });
 });
 
@@ -306,7 +289,7 @@ describe('Contribute in an administrator preview', () => {
     fillContribution();
 
     expect(
-      await screen.findByText('Preview mode — contributions are not saved'),
+      await screen.findByText('This is where a student is thanked. Nothing was saved.'),
     ).toBeInTheDocument();
     expect(addSeedMock).not.toHaveBeenCalled();
   });
@@ -319,6 +302,6 @@ describe('Contribute in an administrator preview', () => {
     await waitFor(() => {
       expect(addSeedMock).toHaveBeenCalledTimes(1);
     });
-    expect(screen.queryByText('Preview mode — contributions are not saved')).toBeNull();
+    expect(screen.queryByText('This is where a student is thanked. Nothing was saved.')).toBeNull();
   });
 });

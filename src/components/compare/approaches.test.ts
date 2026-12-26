@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { APPROACHES, approachLabel } from './approaches';
-import { MODEL_KEYS } from '../../utils/evaluationUtils';
 
 /**
  * The four approaches are named for the technique behind them, and every
@@ -20,10 +19,10 @@ describe('approach copy', () => {
 
   it('describes each approach consistently with its name', () => {
     expect(APPROACHES.map((approach) => approach.description)).toEqual([
-      'Base model, no course context',
-      'Base model with retrieved syllabus context',
-      'Course-specific fine-tuned model',
-      'Fine-tuned model with retrieved syllabus context',
+      'No course information',
+      'Reads the syllabus first',
+      'Trained on this course',
+      'Trained on this course, and reads the syllabus',
     ]);
   });
 
@@ -38,7 +37,7 @@ describe('approach copy', () => {
   });
 
   it('keeps the internal keys the backend and stored evaluations use', () => {
-    expect(APPROACHES.map((approach) => approach.key)).toEqual(MODEL_KEYS);
+    expect(APPROACHES.map((approach) => approach.key)).toEqual(['base', 'rag', 'fineTuned', 'fineTunedRag']);
   });
 
   it('looks up a label and a description by key', () => {

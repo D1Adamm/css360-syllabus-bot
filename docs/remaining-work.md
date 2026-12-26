@@ -105,7 +105,7 @@ classroom evaluation. What still depends on it today:
   it is **experimental** ([workflows.md §4](workflows.md#4-vm-cpu-training-experimental)):
   one test adapter so far, no recorded cycle to an activated version.
 Publication no longer needs Tillicum: an administrator activates a version
-from Admin → Models once the VM serves it, and only an activated version
+from the course's Model page once the VM serves it, and only an activated version
 answers — finishing or registering training never moves traffic on its own.
 `promote_qlora_adapter.sh` still records publications too, as the legacy
 path, checked against the VM's fine-tuned service exactly as activation is.
@@ -168,7 +168,7 @@ deployed — the deployment carries migration 003, see
 - **B7** The backend classifies every fine-tuned, Ollama and model-resolution
   failure (`app/error_classification.py`: `{"detail": {"code", "message"}}`),
   `GET /api/admin/model-readiness` judges every registered course against what
-  the service serves, the admin Overview shows it per course, and a background
+  the service serves, the To do page shows it per course, and a background
   task (`FINETUNED_READINESS_CHECK_SECONDS`, default 300 s) logs a WARNING to
   the journal when a problem appears and INFO when it clears. Still open from
   B7: the verify script SKIPs the backend checks without credentials.

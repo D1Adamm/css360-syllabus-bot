@@ -4,17 +4,10 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { Illustration } from '../illustration/Illustration';
 import { Button, LinkButton } from './Button';
-import { Callout } from './Callout';
 import { ConfirmDialog } from './ConfirmDialog';
-import { EmptyState } from './EmptyState';
 import { FormField } from './FormField';
 import { Icon } from './Icon';
-import { ICON_NAMES } from './icons';
-import { ProgressSteps } from './ProgressSteps';
-import { StatusPill } from './StatusPill';
-import { Surface } from './Surface';
 
 afterEach(() => {
   cleanup();
@@ -77,43 +70,6 @@ describe('Button', () => {
   });
 });
 
-describe('Callout', () => {
-  it('announces danger assertively as an alert', () => {
-    render(
-      <Callout tone="danger" title="Unavailable">
-        Try again in a moment.
-      </Callout>,
-    );
-    expect(screen.getByRole('alert')).toHaveTextContent('Unavailable');
-  });
-
-  it('announces other tones politely as a status', () => {
-    render(<Callout tone="success">Syllabus ready</Callout>);
-    const status = screen.getByRole('status');
-    expect(status).toHaveAttribute('aria-live', 'polite');
-    expect(status).toHaveTextContent('Syllabus ready');
-  });
-
-  it('can opt out of live-region announcement entirely', () => {
-    render(<Callout live={false}>Static note</Callout>);
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-});
-
-describe('StatusPill', () => {
-  it('renders its tone class and label', () => {
-    const { container } = render(<StatusPill tone="accent">Ready</StatusPill>);
-    expect(container.querySelector('.ui-pill--accent')).toBeInTheDocument();
-    expect(screen.getByText('Ready')).toBeInTheDocument();
-  });
-
-  it('omits the decorative dot when asked', () => {
-    const { container } = render(<StatusPill dot={false}>AI Generated</StatusPill>);
-    expect(container.querySelector('.ui-pill__dot')).not.toBeInTheDocument();
-  });
-});
-
 describe('FormField', () => {
   it('associates the label with the control it renders', () => {
     render(
@@ -154,43 +110,6 @@ describe('FormField', () => {
       </FormField>,
     );
     expect(screen.getByRole('alert')).toHaveTextContent('Term is required.');
-  });
-});
-
-describe('ProgressSteps', () => {
-  it('marks the active step with aria-current and completes earlier steps', () => {
-    render(
-      <ProgressSteps
-        currentIndex={1}
-        steps={[
-          { id: 'contribute', label: 'Contribute' },
-          { id: 'compare', label: 'Compare' },
-          { id: 'evaluate', label: 'Evaluate' },
-        ]}
-      />,
-    );
-
-    const items = screen.getAllByRole('listitem');
-    expect(items[0]).toHaveClass('ui-steps__item--complete');
-    expect(items[1]).toHaveAttribute('aria-current', 'step');
-    expect(items[2]).toHaveClass('ui-steps__item--upcoming');
-  });
-
-  it('treats every step as complete when the sequence is finished', () => {
-    render(
-      <ProgressSteps
-        currentIndex={2}
-        allComplete
-        steps={[
-          { id: 'a', label: 'A' },
-          { id: 'b', label: 'B' },
-        ]}
-      />,
-    );
-
-    for (const item of screen.getAllByRole('listitem')) {
-      expect(item).toHaveClass('ui-steps__item--complete');
-    }
   });
 });
 
@@ -273,60 +192,6 @@ describe('ConfirmDialog', () => {
   });
 });
 
-describe('EmptyState and Illustration', () => {
-  it('renders a placeholder when no illustration asset exists yet', () => {
-    const { container } = render(<Illustration name="contribute" />);
-    expect(container.querySelector('.ui-illustration--placeholder')).toBeInTheDocument();
-    expect(container.querySelector('img')).not.toBeInTheDocument();
-  });
-
-  it('hides decorative illustrations from assistive technology', () => {
-    const { container } = render(<Illustration name="landing" />);
-    expect(container.querySelector('.ui-illustration')).toHaveAttribute(
-      'aria-hidden',
-      'true',
-    );
-  });
-
-  it('exposes an accessible name when an illustration is not decorative', () => {
-    render(<Illustration name="model-ready" decorative={false} alt="Model is ready" />);
-    expect(screen.getByRole('img', { name: 'Model is ready' })).toBeInTheDocument();
-  });
-
-  it('renders title, description and action together', () => {
-    render(
-      <EmptyState
-        illustration="contribute"
-        title="No questions yet"
-        description="Contribute the first one."
-        action={<Button variant="primary">Contribute</Button>}
-      />,
-    );
-
-    expect(screen.getByText('No questions yet')).toBeInTheDocument();
-    expect(screen.getByText('Contribute the first one.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Contribute' })).toBeInTheDocument();
-  });
-});
-
-describe('Surface', () => {
-  it('is plain and unbordered by default so it does not become a card', () => {
-    const { container } = render(<Surface>content</Surface>);
-    const surface = container.querySelector('.ui-surface');
-    expect(surface).toHaveClass('ui-surface--plain');
-    expect(surface).not.toHaveClass('ui-surface--bordered');
-  });
-
-  it('renders the requested element type', () => {
-    const { container } = render(
-      <Surface as="section" tone="raised" padding="md">
-        content
-      </Surface>,
-    );
-    expect(container.querySelector('section.ui-surface--raised')).toBeInTheDocument();
-  });
-});
-
 describe('Icon', () => {
   it('hides decorative icons from assistive technology', () => {
     const { container } = render(<Icon name="syllabus" />);
@@ -334,16 +199,7 @@ describe('Icon', () => {
   });
 
   it('exposes a labelled icon as an image', () => {
-    render(<Icon name="health" label="System health" />);
-    expect(screen.getByRole('img', { name: 'System health' })).toBeInTheDocument();
-  });
-
-  it('resolves every registered icon name', () => {
-    expect(ICON_NAMES.length).toBeGreaterThan(0);
-    for (const name of ICON_NAMES) {
-      const { container, unmount } = render(<Icon name={name} />);
-      expect(container.querySelector('svg')).toBeInTheDocument();
-      unmount();
-    }
+    render(<Icon name="person" label="Your account" />);
+    expect(screen.getByRole('img', { name: 'Your account' })).toBeInTheDocument();
   });
 });

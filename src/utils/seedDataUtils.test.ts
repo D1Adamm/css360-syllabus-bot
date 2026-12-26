@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  calculateStatistics,
-  filterSeeds,
-  getSeedOriginLabel,
-  normalizeSeedExample,
-  resolveSeedReviewStatus,
-} from './seedDataUtils';
-import type { SeedExample } from '../types';
+import { normalizeSeedExample } from './seedDataUtils';
 
 describe('normalizeSeedExample', () => {
   it('parses AI-generated records with dual field names', () => {
@@ -45,7 +38,22 @@ describe('normalizeSeedExample', () => {
     expect(seed?.sourceChunkIds).toEqual(['chunk-001']);
     expect(seed?.validation?.score).toBe(0.95);
     expect(seed?.validation?.grounded).toBe(true);
-    expect(getSeedOriginLabel(seed!.origin)).toBe('AI-generated starter seed');
+  });
+
+  it('parses existing prototype records', () => {
+    const seed = normalizeSeedExample({
+      id: 'proto-1',
+      instruction: 'What is the AI policy?',
+      response: 'Use AI tools only as permitted by the syllabus.',
+      category: 'AI Policy',
+      sourceSection: 'Academic Integrity',
+      difficulty: 'Medium',
+      directlyAnswered: true,
+      origin: 'prototype',
+    });
+
+    expect(seed).not.toBeNull();
+    expect(seed?.origin).toBe('prototype');
   });
 
   it('parses new rubric validation records with components and unsupportedClaims', () => {
@@ -122,23 +130,6 @@ describe('normalizeSeedExample', () => {
     expect(seed?.origin).toBe('user');
   });
 
-  it('parses existing prototype records', () => {
-    const seed = normalizeSeedExample({
-      id: 'proto-1',
-      instruction: 'What is the AI policy?',
-      response: 'Use AI tools only as permitted by the syllabus.',
-      category: 'AI Policy',
-      sourceSection: 'Academic Integrity',
-      difficulty: 'Medium',
-      directlyAnswered: true,
-      origin: 'prototype',
-    });
-
-    expect(seed).not.toBeNull();
-    expect(seed?.origin).toBe('prototype');
-    expect(getSeedOriginLabel(seed!.origin)).toBe('Staff-authored');
-  });
-
   it('rejects malformed records', () => {
     expect(normalizeSeedExample(null)).toBeNull();
     expect(normalizeSeedExample({ origin: 'user' })).toBeNull();
@@ -186,89 +177,5 @@ describe('normalizeSeedExample', () => {
     expect(seed?.originalQuestion).toBe('Original question?');
     expect(seed?.originalAnswer).toBe('Original answer.');
     expect(seed?.reviewNotes).toBe('Wording tweak');
-  });
-});
-
-describe('dataset review status helpers', () => {
-  const seeds: SeedExample[] = [
-    {
-      id: 'a',
-      instruction: 'Approved Q?',
-      response: 'Approved A.',
-      category: 'Grading',
-      sourceSection: 'Grading',
-      difficulty: 'Easy',
-      directlyAnswered: true,
-      origin: 'ai_generated',
-      reviewStatus: 'approved',
-    },
-    {
-      id: 'b',
-      instruction: 'Generated Q?',
-      response: 'Generated A.',
-      category: 'Grading',
-      sourceSection: 'Grading',
-      difficulty: 'Easy',
-      directlyAnswered: true,
-      origin: 'ai_generated',
-      reviewStatus: 'generated',
-    },
-    {
-      id: 'c',
-      instruction: 'Rejected Q?',
-      response: 'Rejected A.',
-      category: 'Late Work',
-      sourceSection: 'Late Work',
-      difficulty: 'Medium',
-      directlyAnswered: true,
-      origin: 'ai_generated',
-      status: 'rejected',
-    },
-  ];
-
-  it('resolves reviewStatus with status fallback', () => {
-    expect(resolveSeedReviewStatus(seeds[0])).toBe('approved');
-    expect(resolveSeedReviewStatus(seeds[2])).toBe('rejected');
-    expect(
-      resolveSeedReviewStatus({
-        ...seeds[0],
-        reviewStatus: undefined,
-        status: undefined,
-      }),
-    ).toBe('generated');
-  });
-
-  it('counts review statuses for dataset summary', () => {
-    const stats = calculateStatistics(seeds);
-    expect(stats.totalExamples).toBe(3);
-    expect(stats.approvedCount).toBe(1);
-    expect(stats.generatedCount).toBe(1);
-    expect(stats.rejectedCount).toBe(1);
-    expect(stats.editedCount).toBe(0);
-  });
-
-  it('defaults filterSeeds reviewStatus to all when omitted', () => {
-    expect(
-      filterSeeds(seeds, {
-        searchQuery: '',
-        category: 'All categories',
-        difficulty: 'All difficulties',
-        answerType: 'All',
-        sortBy: 'id-asc',
-      }),
-    ).toHaveLength(3);
-  });
-
-  it('filters to approved only when requested', () => {
-    const filtered = filterSeeds(seeds, {
-      searchQuery: '',
-      category: 'All categories',
-      difficulty: 'All difficulties',
-      answerType: 'All',
-      reviewStatus: 'approved',
-      sortBy: 'id-asc',
-    });
-    expect(filtered).toHaveLength(1);
-    expect(filtered[0].id).toBe('a');
   });
 });

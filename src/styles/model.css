@@ -1,0 +1,257 @@
+/* The Model page: what the class has beside what comes next. */
+
+.versions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: start;
+  gap: var(--space-5);
+  margin-top: var(--space-8);
+}
+
+.versions[data-single] {
+  grid-template-columns: minmax(0, 46rem);
+}
+
+.version {
+  padding: 1.625rem 1.75rem;
+  border: var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background-color: var(--c-surface);
+  box-shadow: var(--elev-1);
+}
+
+.version--now {
+  border-color: transparent;
+  background-color: var(--c-soft);
+  box-shadow: none;
+}
+
+.version__when {
+  margin: 0;
+  color: var(--c-muted);
+  font-weight: var(--weight-semibold);
+}
+
+.version h2 {
+  margin: 0.125rem 0 0.875rem;
+  font-size: var(--text-2xl);
+}
+
+.version .lead {
+  max-width: 36em;
+  margin: 0 0 1.375rem;
+  color: var(--c-text);
+}
+
+.version__problem {
+  margin: var(--space-4) 0 0;
+  color: var(--c-alert);
+  font-weight: var(--weight-semibold);
+}
+
+.version__problem:empty {
+  display: none;
+}
+
+.next__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.next__note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-2) 0;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-md);
+  background-color: var(--c-soft);
+}
+
+.next__note p {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+/* ============================ Facts ============================ */
+
+.facts {
+  margin: 0;
+}
+
+.facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0.6875rem 0;
+  border-top: var(--border-hairline);
+}
+
+.version--now .facts div {
+  border-color: var(--c-soft-hover);
+}
+
+.facts dt {
+  flex: none;
+  color: var(--c-muted);
+}
+
+.facts dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--c-text);
+  font-weight: var(--weight-semibold);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* ============================ Steps ============================ */
+
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 1.875rem minmax(0, 1fr);
+  gap: 0.875rem;
+  padding: 0.8125rem 0;
+  border-top: var(--border-hairline);
+}
+
+.steps__dot {
+  display: grid;
+  place-items: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--c-soft);
+  font-size: 0.875rem;
+  font-weight: var(--weight-bold);
+  transition:
+    background-color var(--dur-base),
+    color var(--dur-base);
+}
+
+.steps [data-state='done'] .steps__dot {
+  background-color: var(--c-action);
+  color: var(--c-on-action);
+}
+
+.steps [data-state='now'] .steps__dot {
+  background-color: var(--c-highlight);
+  color: var(--c-on-highlight);
+}
+
+.steps h3 {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: 1.875rem;
+}
+
+.steps p {
+  margin: 0;
+  color: var(--c-muted);
+  overflow-wrap: anywhere;
+}
+
+.steps .ui-button {
+  margin-top: 0.625rem;
+}
+
+.command {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding: 0.375rem 0.375rem 0.375rem 0.875rem;
+  border-radius: 14px;
+  background-color: var(--c-soft);
+}
+
+.command code {
+  flex: 1;
+  min-width: 0;
+  /* The install command runs to thirteen lines. Copy takes all of it. */
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}
+
+.command .ui-button {
+  flex: none;
+  min-width: 5.5rem;
+  margin: 0;
+  background-color: var(--c-surface);
+}
+
+/* ============================ Below ============================ */
+
+.model__more {
+  margin-top: 1.125rem;
+}
+
+.older {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.older li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-height: 2.75rem;
+}
+
+.run {
+  max-width: 46rem;
+}
+
+.run + .run {
+  margin-top: var(--space-6);
+}
+
+.run h3 {
+  margin: 0 0 var(--space-2);
+  color: var(--c-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+}
+
+@media (max-width: 60rem) {
+  .versions {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    margin-top: var(--space-6);
+  }
+
+  .version {
+    padding: 1.25rem;
+  }
+
+  .command {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0.75rem 0.875rem;
+  }
+
+  .command .ui-button {
+    align-self: flex-start;
+  }
+}
+
+.version .lead:has(+ .version__problem:empty) {
+  margin-bottom: 0;
+}

@@ -1,0 +1,17 @@
+/*
+ * EVERY COLOR ON THE SITE COMES FROM THE TWO FILES NAMED BELOW.
+ *
+ * The first is for light mode, the second for dark mode. To change the whole
+ * site, change `ink` to the name of another light set in the `colors` folder.
+ * `coral` is ready to use.
+ *
+ * To make a new set of colors, copy `colors/ink.css` or `colors/night.css`,
+ * rename it, change the values and name it here. A dark set keeps
+ * `[data-theme='dark']` in its first line. Keep every name on the left:
+ * `colors.test.ts` checks that none is missing and that the text stays readable.
+ *
+ * Which of the two somebody sees is decided in `lib/theme.ts`.
+ * No other stylesheet or component may contain a color value.
+ */
+@import './colors/ink.css';
+@import './colors/night.css';

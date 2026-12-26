@@ -17,7 +17,6 @@ import {
   createCourseModelRequest,
   DuplicateModelRequestError,
   fetchCourseModelRequest,
-  isActiveRequest,
   parseCourseModelRequest,
 } from './courseModelRequestDb';
 import { ApiError } from './api';
@@ -96,19 +95,6 @@ describe('parseCourseModelRequest', () => {
     const { updatedAt, ...withoutUpdated } = STORED;
     void updatedAt;
     expect(parseCourseModelRequest(withoutUpdated)?.updatedAt).toBe(STORED.requestedAt);
-  });
-});
-
-describe('isActiveRequest', () => {
-  it('treats only outstanding work as active', () => {
-    for (const status of ['requested', 'preparing', 'training'] as const) {
-      expect(isActiveRequest({ ...STORED, status })).toBe(true);
-    }
-    // Terminal states must not lock a course out of ever requesting again.
-    for (const status of ['ready', 'failed'] as const) {
-      expect(isActiveRequest({ ...STORED, status })).toBe(false);
-    }
-    expect(isActiveRequest(null)).toBe(false);
   });
 });
 

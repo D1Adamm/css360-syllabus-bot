@@ -25,9 +25,8 @@ prepared question.
 
 ## What staff do
 
-Course staff (the course's professors, or an administrator) open **Classroom
-answers** from the course overview (professor) or the course page's Record
-section (administrator). Both lead to the same page.
+Course staff (the course's professors, or an administrator) prepare
+answers on the course's **Class** page.
 
 1. **Choose questions.** The page lists the course's existing questions:
    staff-curated imports, AI-generated drafts, and behaviour examples (hidden
@@ -327,9 +326,9 @@ Then the standing checks in
 [deployment.md](deployment.md#after-a-deployment), and with the feature still
 off:
 
-- Admin → a course → Record → **Classroom answers** opens, says classroom
+- a course's **Class** page opens, says classroom
   answers are switched off, and lists the course's questions;
-- a Compare in the student preview answers all four approaches as before.
+- a question on the course's **Ask** page answers all four approaches as before.
 
 At this point the deployment is complete and behaves as before, apart from the
 new page and three extra fields on the generate responses.

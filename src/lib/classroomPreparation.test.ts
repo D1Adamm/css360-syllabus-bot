@@ -9,15 +9,14 @@ vi.mock('./httpClient', () => http);
 
 import {
   fetchPreparationStatus,
-  filterQuestions,
-  preparationPresentation,
-  preparationSummary,
-  primaryAction,
+  answersLine,
+  choosableQuestions,
   savePreparationSelection,
   startPreparation,
   stopPreparation,
+  suggestedQuestions,
 } from './classroomPreparation';
-import { eightyOfOneTwenty, preparation, question } from '../test/preparationFixtures';
+import { preparation, question } from '../test/preparationFixtures';
 
 const COURSE = 'css-360-winter-2026-a7rp';
 
@@ -43,112 +42,53 @@ describe('classroom preparation requests', () => {
   });
 });
 
-describe('what a status is called', () => {
-  it('names every state the backend can report', () => {
-    expect(
-      (
-        ['not_started', 'preparing', 'stopping', 'ready', 'partially_ready', 'stopped', 'failed'] as const
-      ).map((state) => preparationPresentation(state).label),
-    ).toEqual([
-      'Not started',
-      'Preparing',
-      'Stopping',
-      'Ready',
-      'Partially ready',
-      'Stopped',
-      'Needs attention',
-    ]);
-    expect(preparationPresentation('ready').tone).toBe('success');
-    expect(preparationPresentation('failed').tone).toBe('danger');
-  });
-
-  it('summarises with the real counts', () => {
-    expect(preparationSummary(eightyOfOneTwenty())).toBe('20 of 30 questions ready');
-    // While a run is going, the finer-grained number is the one that moves.
-    expect(preparationSummary(eightyOfOneTwenty({ state: 'preparing', running: true }))).toBe(
-      '80 of 120 answers ready',
-    );
-    expect(
-      preparationSummary(
-        preparation({ counts: { ...preparation().counts, selectedQuestions: 0, expectedAnswers: 0 } }),
+describe('which questions to offer', () => {
+  const approved = (count: number, selected = 0) =>
+    preparation({
+      questions: Array.from({ length: count }, (_, index) =>
+        question(`q${index}`, `Question ${index}`, { reviewStatus: 'approved', selected: index < selected }),
       ),
-    ).toBe('No questions selected yet');
-    expect(
-      preparationSummary(
-        preparation({
-          counts: { ...preparation().counts, selectedQuestions: 1, fullyPreparedQuestions: 1 },
-        }),
-      ),
-    ).toBe('1 of 1 question ready');
-  });
-});
-
-describe('the one action', () => {
-  it('offers Prepare answers when nothing is prepared', () => {
-    expect(primaryAction(preparation())).toEqual({ kind: 'start', label: 'Prepare answers' });
-  });
-
-  it('offers Prepare remaining answers once some exist: resume and retry are the same request', () => {
-    for (const state of ['partially_ready', 'stopped', 'failed'] as const) {
-      expect(primaryAction(eightyOfOneTwenty({ state }))).toEqual({
-        kind: 'start',
-        label: 'Prepare remaining answers',
-      });
-    }
-  });
-
-  it('offers only Stop while running, and only a disabled Stopping while it stops', () => {
-    expect(primaryAction(eightyOfOneTwenty({ state: 'preparing', running: true, canStart: false }))).toEqual({
-      kind: 'stop',
-      label: 'Stop preparation',
     });
-    expect(
-      primaryAction(
-        eightyOfOneTwenty({ state: 'stopping', running: true, stopping: true, canStart: false }),
-      ),
-    ).toEqual({ kind: 'stopping', label: 'Stopping…' });
+
+  it('suggests the newest fifty approved questions, counting the ones already chosen', () => {
+    expect(suggestedQuestions(approved(60)).map((q) => q.seedId)).toEqual(
+      Array.from({ length: 50 }, (_, index) => `q${index}`),
+    );
+    expect(suggestedQuestions(approved(60, 48)).map((q) => q.seedId)).toEqual(['q48', 'q49']);
+    expect(suggestedQuestions(approved(60, 55))).toEqual([]);
   });
 
-  it('offers nothing when nothing can be prepared', () => {
-    for (const reason of ['nothing_to_prepare', 'nothing_selected', 'disabled', 'gpu_mode', 'another_course']) {
-      expect(
-        primaryAction(preparation({ state: 'ready', canStart: false, startBlockedReason: reason })),
-      ).toBeNull();
-    }
-  });
-});
-
-describe('filtering the question list', () => {
-  const questions = preparation().questions;
-
-  it('hides unselected behaviour examples until they are asked for', () => {
-    const shown = filterQuestions(questions, { search: '', source: 'all', selectedOnly: false });
-    expect(shown.map((q) => q.seedId)).toEqual(['s1', 's2', 's3']);
-    expect(
-      filterQuestions(questions, { search: '', source: 'authored', selectedOnly: false }).map((q) => q.seedId),
-    ).toEqual(['s4']);
+  it('never suggests unapproved questions or behaviour examples', () => {
+    const status = preparation({
+      questions: [
+        question('new', 'Not looked at yet'),
+        question('off-topic', 'What is the weather?', { source: 'authored', reviewStatus: 'approved' }),
+        question('good', 'When is the exam?', { reviewStatus: 'approved' }),
+      ],
+    });
+    expect(suggestedQuestions(status).map((q) => q.seedId)).toEqual(['good']);
+    expect(choosableQuestions(status).map((q) => q.seedId)).toEqual(['new', 'good']);
   });
 
-  it('keeps a selected behaviour example visible so it can be deselected', () => {
-    const withSelected = [...questions.slice(0, 3), question('s4', 'What is the weather today?', {
-      source: 'authored',
-      selected: true,
-    })];
-    expect(
-      filterQuestions(withSelected, { search: '', source: 'all', selectedOnly: false }).map((q) => q.seedId),
-    ).toEqual(['s1', 's2', 's3', 's4']);
+  it('keeps a chosen question in the list whatever it is, so it can be taken out', () => {
+    const status = preparation({
+      questions: [
+        question('off-topic', 'What is the weather?', { source: 'authored', selected: true }),
+        question('gone', 'Rejected since', { selected: true, eligible: false }),
+        question('no', 'Rejected', { eligible: false }),
+      ],
+    });
+    expect(choosableQuestions(status).map((q) => q.seedId)).toEqual(['off-topic', 'gone']);
+    expect(choosableQuestions(status, '  WEATHER ').map((q) => q.seedId)).toEqual(['off-topic']);
   });
 
-  it('filters by source, search text and selection together', () => {
-    expect(
-      filterQuestions(questions, { search: '', source: 'ai_generated', selectedOnly: false }).map((q) => q.seedId),
-    ).toEqual(['s3']);
-    expect(
-      filterQuestions(questions, { search: '  LATE work ', source: 'all', selectedOnly: false }).map((q) => q.seedId),
-    ).toEqual(['s2']);
-    expect(
-      filterQuestions(questions, { search: '', source: 'all', selectedOnly: true }).map((q) => q.seedId),
-    ).toEqual(['s1', 's2']);
-    expect(filterQuestions(questions, { search: 'exam', source: 'ai_generated', selectedOnly: false })).toEqual([]);
+  it('says where a chosen question stands', () => {
+    const answers = (rag: 'ready' | 'missing', fineTuned: 'ready' | 'not_expected') =>
+      question('q', 'Q', { selected: true, answers: { base: 'ready', rag, fineTuned, fineTunedRag: fineTuned } });
+    expect(answersLine(answers('ready', 'ready'))).toBe('Ready');
+    expect(answersLine(answers('missing', 'ready'))).toBe('3 of 4 answers ready');
+    // A course without a model has two answers, and those can be complete.
+    expect(answersLine(answers('ready', 'not_expected'))).toBe('Ready');
+    expect(answersLine(question('q', 'Q', { selected: true, eligible: false }))).toMatch(/skipped/);
   });
 });

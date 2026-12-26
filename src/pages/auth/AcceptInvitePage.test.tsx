@@ -49,8 +49,8 @@ function fill(overrides: Partial<Record<'email' | 'name' | 'password' | 'confirm
   };
   fireEvent.change(screen.getByLabelText(/Email address/), { target: { value: values.email } });
   fireEvent.change(screen.getByLabelText(/Your name/), { target: { value: values.name } });
-  fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: values.password } });
-  fireEvent.change(screen.getByLabelText(/Confirm password/), { target: { value: values.confirm } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: values.password } });
+  fireEvent.change(screen.getByLabelText(/Password again/), { target: { value: values.confirm } });
 }
 
 beforeEach(() => {
@@ -70,7 +70,7 @@ afterEach(() => {
 describe('AcceptInvitePage', () => {
   it('says what accepting will do before asking for anything', async () => {
     renderInvite();
-    expect(await screen.findByText(/instructor account for CSS 360/)).toBeInTheDocument();
+    expect(await screen.findByText(/You will teach CSS 360/)).toBeInTheDocument();
     expect(previewMock).toHaveBeenCalledWith(TOKEN);
   });
 
@@ -80,10 +80,10 @@ describe('AcceptInvitePage', () => {
       participants: [],
     });
     renderInvite();
-    await screen.findByText(/instructor account for CSS 360/);
+    await screen.findByText(/You will teach CSS 360/);
 
     fill();
-    fireEvent.click(screen.getByRole('button', { name: /Create account and sign in/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Create account/ }));
 
     await waitFor(() =>
       expect(acceptMock).toHaveBeenCalledWith(TOKEN, {
@@ -105,15 +105,33 @@ describe('AcceptInvitePage', () => {
 
     fill({ confirm: 'a different passphrase!' });
     fireEvent.click(screen.getByRole('button', { name: /Create account/ }));
-    expect(await screen.findByText(/do not match/)).toBeInTheDocument();
+    expect(await screen.findByText(/does not match/)).toBeInTheDocument();
     expect(acceptMock).not.toHaveBeenCalled();
   });
 
   it('explains a link that cannot be used', async () => {
     previewMock.mockRejectedValue(new ApiError('This invitation link is not valid.', 404));
     renderInvite();
-    expect(await screen.findByText(/This invitation can't be used/)).toBeInTheDocument();
+    expect(await screen.findByText(/This link no longer works/)).toBeInTheDocument();
     expect(screen.queryByLabelText(/Password/)).not.toBeInTheDocument();
+  });
+
+  it('does not call a link bad when the server gave no answer', async () => {
+    previewMock.mockRejectedValueOnce(new Error('offline'));
+    renderInvite();
+    expect(await screen.findByText('Your link could not be checked')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/You will teach CSS 360/)).toBeInTheDocument();
+  });
+
+  it('offers sign-in when the address already has an account, and keeps the form', async () => {
+    acceptMock.mockRejectedValue(new ApiError('An account with that email address already exists.', 409));
+    renderInvite();
+    await screen.findByRole('button', { name: /Create account/ });
+    fill();
+    fireEvent.click(screen.getByRole('button', { name: /Create account/ }));
+    expect(await screen.findByRole('link', { name: 'Sign in instead' })).toHaveAttribute('href', '/login');
+    expect(screen.getByLabelText(/Your name/)).toHaveValue('Prof Example');
   });
 
   it('a reset invitation asks only for the new password', async () => {
@@ -126,9 +144,9 @@ describe('AcceptInvitePage', () => {
     expect(await screen.findByText(/For the account prof@uw.edu/)).toBeInTheDocument();
     expect(screen.queryByLabelText(/Email address/)).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: 'a brand new passphrase' } });
-    fireEvent.change(screen.getByLabelText(/Confirm password/), { target: { value: 'a brand new passphrase' } });
-    fireEvent.click(screen.getByRole('button', { name: /Set password and sign in/ }));
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'a brand new passphrase' } });
+    fireEvent.change(screen.getByLabelText(/Password again/), { target: { value: 'a brand new passphrase' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save and sign in/ }));
 
     await waitFor(() => expect(acceptMock).toHaveBeenCalledWith(TOKEN, { password: 'a brand new passphrase' }));
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/admin'));

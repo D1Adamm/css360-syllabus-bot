@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
@@ -94,7 +94,7 @@ function renderCreateCoursePage(initialSession: Session = professorSession()) {
 }
 
 function fillRequiredTextFields() {
-  fireEvent.change(screen.getByLabelText(/Course name or code/), {
+  fireEvent.change(screen.getByLabelText(/Course code/), {
     target: { value: 'CSS 430' },
   });
   fireEvent.change(screen.getByLabelText(/Course title/), {
@@ -126,14 +126,20 @@ describe('CreateCoursePage', () => {
     cleanup();
   });
 
+  it('says at once that a file is of the wrong kind', () => {
+    renderCreateCoursePage();
+    selectSyllabusFile('syllabus.docx', 'application/octet-stream');
+    expect(screen.getByRole('alert')).toHaveTextContent(/Only .pdf and .txt/);
+  });
+
   it('requires name, title, term, and syllabus file before saving', async () => {
     renderCreateCoursePage();
 
     fireEvent.click(screen.getByRole('button', { name: 'Create course' }));
 
-    expect(await screen.findByText('Course name or code is required.')).toBeInTheDocument();
-    expect(screen.getByText('Course title is required.')).toBeInTheDocument();
-    expect(screen.getByText('Term is required.')).toBeInTheDocument();
+    expect(await screen.findByText(/Type the course code/)).toBeInTheDocument();
+    expect(screen.getByText(/Type the title/)).toBeInTheDocument();
+    expect(screen.getByText(/Type the term/)).toBeInTheDocument();
     expect(
       screen.getByText('A PDF or TXT syllabus file is required.'),
     ).toBeInTheDocument();
@@ -228,18 +234,18 @@ describe('CreateCoursePage', () => {
 
     // It says the course exists, offers a way into it, and stays put.
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(/course was created, but its syllabus could not be processed/i);
     expect(alert).not.toHaveTextContent(/ollama/i);
-    expect(within(alert).getByRole('link', { name: 'Open the course' })).toHaveAttribute(
+    expect(screen.getByRole('heading', { level: 1, name: /The course is there/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open the course' })).toHaveAttribute(
       'href',
-      `/professor/course/${NEW_COURSE}/syllabus`,
+      `/professor/course/${NEW_COURSE}`,
     );
     expect(screen.getByTestId('location')).toHaveTextContent('/professor/courses/new');
     // The course details belong to the created course now and are locked.
-    expect(screen.getByLabelText(/Course name or code/)).toBeDisabled();
+    expect(screen.getByLabelText(/Course code/)).toBeDisabled();
 
     // Retrying uploads into the same course; nothing is created twice.
-    fireEvent.click(screen.getByRole('button', { name: 'Upload syllabus' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Upload the syllabus again' }));
     await waitFor(() => {
       expect(screen.getByTestId('location')).toHaveTextContent(
         `/professor/course/${NEW_COURSE}`,

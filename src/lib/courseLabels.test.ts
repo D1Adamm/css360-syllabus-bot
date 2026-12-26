@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCourseCode, formatCourseHeading } from './courseLabels';
+import { formatCourseCode, } from './courseLabels';
 
 describe('formatCourseCode', () => {
   it('upper-cases a course code however it was typed', () => {
@@ -25,21 +25,5 @@ describe('formatCourseCode', () => {
     expect(formatCourseCode(undefined)).toBe('');
     expect(formatCourseCode(null)).toBe('');
     expect(formatCourseCode('   ')).toBe('');
-  });
-});
-
-describe('formatCourseHeading', () => {
-  it('joins the code and subject', () => {
-    expect(formatCourseHeading('css 360', 'Software Engineering')).toBe(
-      'CSS 360 — Software Engineering',
-    );
-  });
-
-  it('falls back to whichever part exists', () => {
-    expect(formatCourseHeading('css 360', '')).toBe('CSS 360');
-    expect(formatCourseHeading('', 'Software Engineering')).toBe(
-      'Software Engineering',
-    );
-    expect(formatCourseHeading(null, null)).toBe('Course');
   });
 });

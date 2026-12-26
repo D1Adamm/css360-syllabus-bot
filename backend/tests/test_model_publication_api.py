@@ -14,7 +14,7 @@ not require a live run the way the training callbacks do.
 And one more, added after the audit of 2026-10-27 (finding B1): the adapter being
 in Tillicum's serving tree says nothing about whether the service students'
 questions actually reach can serve it. The report is therefore held to the same
-check as Admin → Models → Activate — the fine-tuned service's `/health` must list
+check as Give to class on the course's Model page — the fine-tuned service's `/health` must list
 the exact course and version — and the `ServabilityTests` below prove a version
 the VM cannot serve is refused with nothing written, an unreachable service
 publishes nothing, and the previously published version keeps serving.
@@ -351,7 +351,7 @@ class CourseIsolationTests(PublicationApiTestCase):
 
 
 class ServabilityTests(PublicationApiTestCase):
-    """The publish report is held to the same rule as Admin → Models → Activate.
+    """The publish report is held to the same rule as Give to class on the course's Model page.
 
     Audit finding B1: this route marked a version `online` as soon as the
     adapter was in Tillicum's serving tree, so one `promote_qlora_adapter.sh`

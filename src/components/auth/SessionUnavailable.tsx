@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useSession } from '../../context/SessionContext';
+import { ProblemPage } from '../ProblemPage';
 import { Button } from '../ui/Button';
-import { Callout } from '../ui/Callout';
 
-export const SESSION_UNAVAILABLE_TITLE = 'Could not check your sign-in';
+export const SESSION_UNAVAILABLE_TITLE = 'The server did not answer';
 
 /**
  * Shown when the session check got no answer at all (a timeout, the network,
@@ -21,16 +21,12 @@ export function SessionUnavailable() {
   };
 
   return (
-    <Callout
-      tone="warning"
-      title={SESSION_UNAVAILABLE_TITLE}
-      actions={
-        <Button variant="primary" onClick={retry} disabled={checking}>
-          {checking ? 'Checking…' : 'Try again'}
+    <div role="alert">
+      <ProblemPage title={SESSION_UNAVAILABLE_TITLE} message="You have not been signed out. Try again in a moment.">
+        <Button variant="primary" onClick={retry} loading={checking} loadingLabel="Checking…">
+          Try again
         </Button>
-      }
-    >
-      The server did not answer in time. You have not been signed out; try again in a moment.
-    </Callout>
+      </ProblemPage>
+    </div>
   );
 }

@@ -82,6 +82,8 @@ CLASSIFICATION: dict[tuple[str, str], str] = {
     ("POST", "/api/model-testing/generate"): REQUIRE_ADMIN,
     ("POST", "/api/model-testing/pair"): REQUIRE_ADMIN,
     # ---- syllabus, seeds, training (main.py) ----
+    # Whether the version the class was given can answer. One course, no address.
+    ("GET", f"{_C}/model-check"): REQUIRE_COURSE_STAFF,
     # Classroom preparation: staff select existing course questions and
     # prepare the four approaches' answers before class. The one route open to
     # students lists the approved questions whose answers are all prepared.
@@ -94,6 +96,7 @@ CLASSIFICATION: dict[tuple[str, str], str] = {
     ("POST", f"{_C}/classroom-preparation/stop"): REQUIRE_COURSE_STAFF,
     ("POST", f"{_C}/syllabus"): REQUIRE_COURSE_STAFF,
     ("GET", f"{_C}/syllabus/text"): REQUIRE_COURSE_ACCESS,
+    ("GET", f"{_C}/syllabus/sections"): REQUIRE_COURSE_ACCESS,
     ("GET", f"{_C}/syllabus/file"): REQUIRE_COURSE_STAFF,
     ("GET", f"{_C}/chunks"): REQUIRE_ADMIN,
     ("GET", f"{_C}/seeds"): REQUIRE_COURSE_ACCESS,

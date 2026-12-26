@@ -1,5 +1,4 @@
 import * as dbApi from './dbApi';
-import { pollingSubscription, type Unsubscribe } from './pollingSubscription';
 import type {
   CourseModelRequest,
   CourseModelRequestPreparation,
@@ -28,27 +27,11 @@ const REQUEST_STATUSES: readonly CourseModelRequestStatus[] = [
   'failed',
 ];
 
-/**
- * Statuses that mean work is outstanding.
- *
- * Only these block a second request. `ready` and `failed` are terminal — a
- * failed request should not lock a course out forever.
- */
-const ACTIVE_STATUSES: readonly CourseModelRequestStatus[] = [
-  'requested',
-  'preparing',
-  'training',
-];
-
 export function isRequestStatus(value: unknown): value is CourseModelRequestStatus {
   return (
     typeof value === 'string' &&
     REQUEST_STATUSES.includes(value as CourseModelRequestStatus)
   );
-}
-
-export function isActiveRequest(request: CourseModelRequest | null): boolean {
-  return request !== null && ACTIVE_STATUSES.includes(request.status);
 }
 
 export function parseCourseModelRequest(value: unknown): CourseModelRequest | null {
@@ -190,28 +173,6 @@ export async function fetchCourseModelRequest(
     }
     throw error;
   }
-}
-
-/**
- * Watches a request while it is still outstanding.
- *
- * Preparation and training are driven by an administrator and a cluster, so a
- * professor's page has no other way to learn that its state moved. Polling
- * stops at `ready` and `failed` — the two states nothing follows.
- */
-export function subscribeToCourseModelRequest(
-  courseId: string,
-  onData: (request: CourseModelRequest | null) => void,
-  onError?: (message: string) => void,
-): Unsubscribe {
-  assertValidCourseId(courseId);
-
-  return pollingSubscription<CourseModelRequest | null>({
-    fetcher: () => fetchCourseModelRequest(courseId),
-    onData,
-    onError,
-    shouldPoll: (request) => isActiveRequest(request),
-  });
 }
 
 export class DuplicateModelRequestError extends Error {

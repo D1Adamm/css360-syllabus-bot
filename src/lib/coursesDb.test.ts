@@ -35,12 +35,10 @@ import {
   parseCourseList,
   sortCoursesNewestFirst,
   subscribeToCourses,
-  updateCourseMetadata,
 } from './coursesDb';
 import {
   createEvaluation,
-  deleteEvaluation,
-  subscribeToEvaluations,
+  fetchEvaluations,
 } from './evaluationsDb';
 import {
   createSeedExample,
@@ -135,20 +133,6 @@ describe('course metadata through the API', () => {
     dbApiMock.getCourse.mockRejectedValue(new ApiError('Service unavailable', 503));
 
     await expect(getCourseMetadata(COURSE_A)).rejects.toThrow();
-  });
-
-  it('updates metadata through the course endpoint', async () => {
-    await updateCourseMetadata(COURSE_A, { chunkCount: 12 });
-
-    expect(dbApiMock.updateCourse).toHaveBeenCalledWith(COURSE_A, { chunkCount: 12 });
-  });
-
-  it('rejects invalid course ids before any request', async () => {
-    await expect(createCourseMetadata('Bad Id', sampleMetadata)).rejects.toThrow();
-    await expect(updateCourseMetadata('Bad Id', {})).rejects.toThrow();
-
-    expect(dbApiMock.createCourse).not.toHaveBeenCalled();
-    expect(dbApiMock.updateCourse).not.toHaveBeenCalled();
   });
 });
 
@@ -292,20 +276,9 @@ describe('evaluations through the API', () => {
       evaluations: [evaluation],
     });
 
-    const received: EvaluationRecord[][] = [];
-    const unsubscribe = subscribeToEvaluations(COURSE_A, (items) =>
-      received.push(items),
-    );
-    await flush();
-    unsubscribe();
+    const received = await fetchEvaluations(COURSE_A);
 
     expect(dbApiMock.listEvaluations).toHaveBeenCalledWith(COURSE_A);
-    expect(received[0]?.[0]?.id).toBe('eval-1');
-  });
-
-  it('deletes one evaluation by course and id together', async () => {
-    await deleteEvaluation(COURSE_A, 'eval-1');
-
-    expect(dbApiMock.deleteEvaluation).toHaveBeenCalledWith(COURSE_A, 'eval-1');
+    expect(received[0]?.id).toBe('eval-1');
   });
 });

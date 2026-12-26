@@ -58,7 +58,12 @@ from app.error_classification import (
 )
 from app.finetuned_rag import generate_course_finetuned_rag_answer
 from app.dataset_pinning import pin_dataset_for_enqueue
-from app.finetuned_readiness import collect_readiness, start_readiness_monitor
+from app.finetuned_readiness import (
+    check_base_service,
+    collect_readiness,
+    course_model_answering,
+    start_readiness_monitor,
+)
 from app.generation_mode import current_mode, describe as describe_generation_mode, on_mode_change
 from app.generation_queue import bind_request, get_generation_queue
 from app.grounded_rag import (
@@ -111,6 +116,7 @@ from app.schemas import (
     StarterSeedPersistence,
     StarterSeedProgress,
     StarterGenerationStatusResponse,
+    SyllabusSectionsResponse,
     SyllabusTextResponse,
     SyllabusUploadResponse,
 )
@@ -441,10 +447,20 @@ on_mode_change(lambda _old, _new: get_generation_queue().reset_estimate())
 async def model_readiness(principal: Principal = Depends(require_admin)) -> dict[str, Any]:
     """Every course's activated version against what the fine-tuned service serves.
 
-    Admin → Overview reads this; the same assessment runs in the background
-    and writes to the journal when it changes (`finetuned_readiness`).
+    The To do page reads this; the same assessment runs in the background
+    and writes to the journal when it changes (`finetuned_readiness`). `base`
+    is the main Ollama, which only this page asks about.
     """
-    return await collect_readiness()
+    readiness, base = await asyncio.gather(collect_readiness(), check_base_service())
+    return {**readiness, "base": base}
+
+
+@app.get("/api/courses/{course_id}/model-check")
+async def course_model_check(
+    course_id: str, principal: Principal = Depends(require_course_staff)
+) -> dict[str, Any]:
+    """Can the class get Fine-Tuned answers right now? For the course's Class page."""
+    return await course_model_answering(course_id)
 
 
 @app.get("/api/admin/generation-mode")
@@ -915,6 +931,29 @@ def get_course_syllabus_text(course_id: str, principal: Principal = Depends(requ
         text=text,
         characterCount=len(text),
     )
+
+
+@app.get(
+    "/api/courses/{course_id}/syllabus/sections",
+    response_model=SyllabusSectionsResponse,
+)
+def get_course_syllabus_sections(
+    course_id: str, principal: Principal = Depends(require_course_access)
+) -> SyllabusSectionsResponse:
+    """The headings of the syllabus, in order, to pick from when adding a question.
+
+    Empty when there is no indexed syllabus: the field works without them.
+    """
+    try:
+        safe_course_id = assert_valid_course_id(course_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    index_data = get_course_artifact_storage().load_index(safe_course_id) or {}
+    titles = [str(chunk.get("sectionTitle") or "").strip() for chunk in index_data.get("chunks", [])]
+    # "General" is what the reader calls text above the first heading.
+    sections = list(dict.fromkeys(title for title in titles if title and title != "General"))
+    return SyllabusSectionsResponse(courseId=safe_course_id, sections=sections)
 
 
 @app.get(

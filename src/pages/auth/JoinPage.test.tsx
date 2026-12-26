@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
@@ -53,9 +53,8 @@ afterEach(() => {
 describe('JoinPage', () => {
   it('explains that the browser remembers the course, and links staff to sign-in', () => {
     renderAt('/join');
-    expect(
-      screen.getByText('Enter your class code to get started. This browser will remember your course.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/This browser remembers your courses/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Go to your courses' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Staff sign-in' })).toHaveAttribute('href', '/login');
     // No implementation vocabulary in front of students.
     expect(document.body.textContent).not.toMatch(/cookie|participant|anonymous identity|session/i);
@@ -64,7 +63,6 @@ describe('JoinPage', () => {
   it('a browser that already joined is told so and can join another course', () => {
     renderAt('/join', ['css-350-spring-2026-n3h9', 'css-430-fall-2026-k7q2']);
     expect(screen.getByRole('heading', { name: 'Join another course' })).toBeInTheDocument();
-    expect(screen.getByText(/already remembers 2 courses/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to your courses' })).toHaveAttribute(
       'href',
       '/student',
@@ -114,6 +112,7 @@ describe('JoinPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Join' }));
 
     expect(await screen.findByText(/isn't valid right now/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Class code/)).toHaveValue('ZZZZZZ');
     expect(screen.getByTestId('location')).toHaveTextContent('/join');
   });
 
@@ -134,7 +133,7 @@ describe('JoinPage', () => {
   it('does not submit an empty code', () => {
     renderAt('/join');
     fireEvent.click(screen.getByRole('button', { name: 'Join' }));
-    expect(within(screen.getByRole('alert')).getByText(/Enter the class code/)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter the class code');
     expect(joinCourseMock).not.toHaveBeenCalled();
   });
 });

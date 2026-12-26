@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
@@ -8,16 +8,14 @@ const {
   subscribeToSeedExamplesMock,
   createSeedExampleMock,
   deleteSeedExampleMock,
-  subscribeToEvaluationsMock,
+  fetchEvaluationsMock,
   createEvaluationMock,
-  deleteEvaluationMock,
 } = vi.hoisted(() => ({
   subscribeToSeedExamplesMock: vi.fn(),
   createSeedExampleMock: vi.fn(),
   deleteSeedExampleMock: vi.fn(),
-  subscribeToEvaluationsMock: vi.fn(),
+  fetchEvaluationsMock: vi.fn(),
   createEvaluationMock: vi.fn(),
-  deleteEvaluationMock: vi.fn(),
 }));
 
 
@@ -40,9 +38,8 @@ vi.mock('../lib/evaluationsDb', async () => {
   );
   return {
     ...actual,
-    subscribeToEvaluations: subscribeToEvaluationsMock,
+    fetchEvaluations: fetchEvaluationsMock,
     createEvaluation: createEvaluationMock,
-    deleteEvaluation: deleteEvaluationMock,
   };
 });
 
@@ -52,13 +49,13 @@ vi.mock('../lib/api', () => ({
   generateFineTuned: vi.fn(),
   generateFineTunedRag: vi.fn(),
   generateRag: vi.fn(),
+  listCourseSeeds: vi.fn(async () => ({ seeds: [] })),
+  fetchSyllabusSections: vi.fn(async () => []),
 }));
 
 import { ComparisonRunProvider } from '../context/ComparisonRunContext';
 import { CourseProvider } from '../context/CourseContext';
 import { ContributePage } from '../pages/student/ContributePage';
-import { AdminExamplesPage } from '../pages/admin/AdminExamplesPage';
-import { EvaluatePage } from '../pages/student/EvaluatePage';
 import { ProfessorResultsPage } from '../pages/professor/ProfessorResultsPage';
 
 function mockSeedSubscription(courseId: string) {
@@ -66,20 +63,6 @@ function mockSeedSubscription(courseId: string) {
     (
       receivedCourseId: string,
       onData: (seeds: unknown[]) => void,
-      _onError: (message: string) => void,
-    ) => {
-      expect(receivedCourseId).toBe(courseId);
-      onData([]);
-      return () => undefined;
-    },
-  );
-}
-
-function mockEvaluationSubscription(courseId: string) {
-  subscribeToEvaluationsMock.mockImplementation(
-    (
-      receivedCourseId: string,
-      onData: (evaluations: unknown[]) => void,
       _onError: (message: string) => void,
     ) => {
       expect(receivedCourseId).toBe(courseId);
@@ -140,76 +123,6 @@ describe('course-scoped seed and evaluation data', () => {
         expect.any(Function),
       );
     });
-
-    expect(
-      document.body.textContent,
-    ).toMatch(/Nothing added yet/);
-  });
-
-  it('Dataset page uses the same course-specific seed path', async () => {
-    const courseId = 'css360-default';
-    mockSeedSubscription(courseId);
-
-    renderWithCourse(courseId, <AdminExamplesPage />, 'dataset');
-
-    await waitFor(() => {
-      expect(subscribeToSeedExamplesMock).toHaveBeenCalledWith(
-        courseId,
-        expect.any(Function),
-        expect.any(Function),
-      );
-    });
-    expect(
-      await screen.findByText('No examples stored'),
-    ).toBeInTheDocument();
-  });
-
-  it('Results reads only that course’s evaluations', async () => {
-    const courseId = 'css360-default';
-    mockEvaluationSubscription(courseId);
-
-    renderWithCourse(courseId, <ProfessorResultsPage />, 'results');
-
-    await waitFor(() => {
-      expect(subscribeToEvaluationsMock).toHaveBeenCalledWith(
-        courseId,
-        expect.any(Function),
-        expect.any(Function),
-      );
-    });
-    expect(document.body.textContent).toMatch(/Results appear once students compare answers/);
-  });
-
-  it('Evaluate page subscribes to course-specific evaluations for saves', async () => {
-    const courseId = 'css360-default';
-    mockEvaluationSubscription(courseId);
-    // Without a comparison there is nothing to rate, and nothing to subscribe for.
-    window.sessionStorage.setItem(
-      `sml.run.${courseId}`,
-      JSON.stringify({
-        runId: 'run-1',
-        courseId,
-        question: 'How much is the final project worth?',
-        matchedComparisonId: null,
-        createdAt: '2026-01-01T00:00:00.000Z',
-        responses: Object.fromEntries(
-          ['base', 'rag', 'fineTuned', 'fineTunedRag'].map((key) => [
-            key,
-            { text: `${key} answer`, error: null, sources: [] },
-          ]),
-        ),
-      }),
-    );
-
-    renderWithCourse(courseId, <EvaluatePage />, 'evaluate');
-
-    await waitFor(() => {
-      expect(subscribeToEvaluationsMock).toHaveBeenCalledWith(
-        courseId,
-        expect.any(Function),
-        expect.any(Function),
-      );
-    });
   });
 
   it('does not share seed examples across different course ids', async () => {
@@ -238,32 +151,14 @@ describe('course-scoped seed and evaluation data', () => {
     expect(seedCourseIds).toEqual(['course-alpha', 'course-beta']);
   });
 
-  it('does not share evaluations across different course ids', async () => {
-    mockEvaluationSubscription('course-alpha');
+  it('does not share ratings across different course ids', async () => {
+    fetchEvaluationsMock.mockResolvedValue([]);
     const first = renderWithCourse('course-alpha', <ProfessorResultsPage />, 'results');
-    await waitFor(() => {
-      expect(subscribeToEvaluationsMock).toHaveBeenCalledWith(
-        'course-alpha',
-        expect.any(Function),
-        expect.any(Function),
-      );
-    });
+    await waitFor(() => expect(document.body.textContent).toMatch(/No ratings yet/));
     first.unmount();
-
-    mockEvaluationSubscription('course-beta');
     renderWithCourse('course-beta', <ProfessorResultsPage />, 'results');
-    await waitFor(() => {
-      expect(subscribeToEvaluationsMock).toHaveBeenCalledWith(
-        'course-beta',
-        expect.any(Function),
-        expect.any(Function),
-      );
-    });
-
-    const evaluationCourseIds = subscribeToEvaluationsMock.mock.calls.map(
-      (call) => call[0],
-    );
-    expect(evaluationCourseIds).toEqual(['course-alpha', 'course-beta']);
+    await waitFor(() => expect(document.body.textContent).toMatch(/No ratings yet/));
+    expect(fetchEvaluationsMock.mock.calls).toEqual([['course-alpha'], ['course-beta']]);
   });
 });
 
@@ -280,12 +175,6 @@ describe('course-scoped create/delete helpers via hooks', () => {
     const { renderHook, act } = await import('@testing-library/react');
     const { useEvaluations } = await import('./useEvaluations');
 
-    subscribeToEvaluationsMock.mockImplementation(
-      (_courseId: string, onData: (evaluations: unknown[]) => void) => {
-        onData([]);
-        return () => undefined;
-      },
-    );
     createEvaluationMock.mockResolvedValue({
       id: 'eval-new',
       comparisonId: 'comparison-001',
@@ -303,10 +192,6 @@ describe('course-scoped create/delete helpers via hooks', () => {
     );
 
     const { result } = renderHook(() => useEvaluations(), { wrapper });
-
-    await waitFor(() => {
-      expect(result.current.loading).toBe(false);
-    });
 
     await act(async () => {
       await result.current.addEvaluation({

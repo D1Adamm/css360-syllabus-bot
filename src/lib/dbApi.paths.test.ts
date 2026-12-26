@@ -22,7 +22,6 @@ vi.stubEnv('VITE_API_BASE_URL', 'http://aiswe.uwb.edu/api');
 
 const COURSE = 'css-360-winter-2026-a7rp';
 const SEED = '-Ozt97PxVXZ6vRu7v4F0';
-const RUN = 'run-20260812t100000z-abc123';
 
 function requestedUrl(callIndex = 0): string {
   return fetchMock.mock.calls[callIndex][0] as string;
@@ -79,11 +78,6 @@ describe('every dbApi endpoint, composed against the deployed base', () => {
           }),
         '/api/db/courses',
       ],
-      [
-        'updateCourse',
-        (api) => api.updateCourse(COURSE, { chunkCount: 1 }),
-        `/api/db/courses/${COURSE}`,
-      ],
       ['listSeeds', (api) => api.listSeeds(COURSE), `/api/db/courses/${COURSE}/seeds`],
       [
         'createSeed',
@@ -128,11 +122,6 @@ describe('every dbApi endpoint, composed against the deployed base', () => {
         `/api/db/courses/${COURSE}/evaluations/preview`,
       ],
       [
-        'deleteEvaluation',
-        (api) => api.deleteEvaluation(COURSE, 'eval-1'),
-        `/api/db/courses/${COURSE}/evaluations/eval-1`,
-      ],
-      [
         'getCourseModel',
         (api) => api.getCourseModel(COURSE),
         `/api/db/courses/${COURSE}/model`,
@@ -161,11 +150,6 @@ describe('every dbApi endpoint, composed against the deployed base', () => {
         'listTrainingRuns',
         (api) => api.listTrainingRuns(COURSE),
         `/api/db/courses/${COURSE}/training-runs`,
-      ],
-      [
-        'updateTrainingRun',
-        (api) => api.updateTrainingRun(COURSE, RUN, { state: 'queued' }),
-        `/api/db/courses/${COURSE}/training-runs/${RUN}`,
       ],
     ];
 

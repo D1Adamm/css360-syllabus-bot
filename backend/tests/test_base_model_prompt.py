@@ -1,4 +1,4 @@
-"""Tests for the ungrounded Base Model instruction prompt."""
+"""Tests for the Base Model instruction prompt: general knowledge, no syllabus."""
 
 from __future__ import annotations
 
@@ -16,49 +16,26 @@ SYLLABUS_CLAIM_QUESTION = (
 
 
 class BaseModelPromptTests(unittest.TestCase):
-    def test_prompt_states_no_syllabus_context_was_supplied(self) -> None:
+    def test_prompt_says_no_syllabus_was_given_and_asks_for_general_knowledge(self) -> None:
         prompt = build_base_model_prompt("What is the late policy?")
-        lowered = prompt.lower()
 
-        self.assertIn("no syllabus", lowered)
-        self.assertIn("course-specific context has been supplied", lowered)
+        self.assertIn("You have not been given the syllabus or any course document", prompt)
+        self.assertIn("answer from general knowledge", prompt)
+
+    def test_prompt_asks_for_a_best_guess_instead_of_a_refusal(self) -> None:
+        prompt = build_base_model_prompt("What is the late policy?")
+
+        self.assertIn("give your best guess instead of declining", prompt)
+        self.assertIn("Do not say that you lack the syllabus, cannot answer", prompt)
+        # The earlier wording, which made Base decline nearly every question.
+        self.assertNotIn("cannot answer reliably", prompt)
+        self.assertNotIn("Do not invent course policies", prompt)
 
     def test_prompt_forbids_claiming_syllabus_access(self) -> None:
-        prompt = build_base_model_prompt(SYLLABUS_CLAIM_QUESTION).lower()
+        """Also when the question itself says a syllabus was provided."""
+        prompt = build_base_model_prompt(SYLLABUS_CLAIM_QUESTION)
 
-        self.assertIn("do not claim to have read, received", prompt)
-        self.assertIn("been provided a syllabus", prompt)
-
-    def test_prompt_forbids_inventing_course_policies(self) -> None:
-        prompt = build_base_model_prompt(SYLLABUS_CLAIM_QUESTION).lower()
-
-        for forbidden in (
-            "do not invent course policies",
-            "deadlines",
-            "grading rules",
-            "communication procedures",
-            "extension rules",
-            "makeup rules",
-        ):
-            with self.subTest(forbidden=forbidden):
-                self.assertIn(forbidden, prompt)
-
-    def test_prompt_requires_admitting_it_cannot_answer_course_questions(self) -> None:
-        prompt = build_base_model_prompt(SYLLABUS_CLAIM_QUESTION).lower()
-
-        self.assertIn("no syllabus context and cannot answer reliably", prompt)
-
-    def test_prompt_allows_clearly_labeled_general_information(self) -> None:
-        prompt = build_base_model_prompt(SYLLABUS_CLAIM_QUESTION).lower()
-
-        self.assertIn("general, non-course-specific information", prompt)
-        self.assertIn("clearly label it as general", prompt)
-
-    def test_syllabus_framing_does_not_imply_a_syllabus_was_given(self) -> None:
-        prompt = build_base_model_prompt(SYLLABUS_CLAIM_QUESTION).lower()
-
-        self.assertIn("is incorrect. nothing was provided", prompt)
-        self.assertIn("as if a syllabus", prompt)
+        self.assertIn("Do not claim to have read the syllabus or any course document", prompt)
 
     def test_student_question_is_preserved_verbatim(self) -> None:
         prompt = build_base_model_prompt(f"  {SYLLABUS_CLAIM_QUESTION}  ")
@@ -72,18 +49,19 @@ class BaseModelPromptTests(unittest.TestCase):
         self.assertNotIn("syllabus context:", prompt)
         self.assertNotIn("[section:", prompt)
         self.assertNotIn("source sections:", prompt)
+        self.assertNotIn("syllabus excerpts:", prompt)
 
 
 class BaseModelGenerationTests(unittest.IsolatedAsyncioTestCase):
     async def test_generation_sends_the_instruction_prompt(self) -> None:
         completion = AsyncMock(
-            return_value={"answer": "No syllabus was provided.", "model": "llama3.2:3b"}
+            return_value={"answer": "Usually a small deduction per day.", "model": "llama3.2:3b"}
         )
         with patch("app.ollama.generate_ollama_chat", new=completion):
             result = await generate_base_model_response(SYLLABUS_CLAIM_QUESTION)
 
         sent_prompt = completion.await_args.args[0]
-        self.assertIn("No syllabus, course document", sent_prompt)
+        self.assertIn("answer from general knowledge", sent_prompt)
         self.assertIn(SYLLABUS_CLAIM_QUESTION, sent_prompt)
         self.assertEqual(result["response_type"], "base")
 
@@ -94,7 +72,7 @@ class BaseModelEndpointTests(unittest.TestCase):
             "app.ollama.generate_ollama_chat",
             new=AsyncMock(
                 return_value={
-                    "answer": "No syllabus was provided to me.",
+                    "answer": "Usually a small deduction per day.",
                     "model": "llama3.2:3b",
                 }
             ),
@@ -105,7 +83,7 @@ class BaseModelEndpointTests(unittest.TestCase):
     def tearDown(self) -> None:
         self._ollama_patch.stop()
 
-    def test_endpoint_wraps_question_with_grounding_rules(self) -> None:
+    def test_endpoint_wraps_question_with_the_base_instructions(self) -> None:
         response = self.client.post(
             "/api/base-model/generate",
             json={
@@ -118,8 +96,8 @@ class BaseModelEndpointTests(unittest.TestCase):
         self.assertEqual(response.json()["responseType"], "base")
 
         sent_prompt = self.completion.await_args.args[0]
-        self.assertIn("No syllabus, course document", sent_prompt)
-        self.assertIn("Do not invent course policies", sent_prompt)
+        self.assertIn("answer from general knowledge", sent_prompt)
+        self.assertIn("best guess instead of declining", sent_prompt)
         self.assertIn(SYLLABUS_CLAIM_QUESTION, sent_prompt)
 
 

@@ -112,8 +112,8 @@ banner on every page saying nothing submitted is saved. Evaluate submits to
 `POST /api/db/courses/{id}/evaluations/preview`, an administrator-only route
 that validates a rating exactly as the real route does and stores nothing;
 Contribute's form submits nowhere. No participant or session is created, the
-participant-only route is unchanged, and "Preview Student Experience" on the
-admin course page is only a link to that course's Compare page. A professor
+participant-only route is unchanged, and the button that opens
+it is only a link to that course's Ask and rate page. A professor
 previews their own course the way the paragraph above describes, as a real
 participant.
 
@@ -216,7 +216,8 @@ generate through the same `/api/chat` call shape with the same greedy options,
 context window (4096) and output cap (256); the base model is asked by the
 backend, the course adapter by the fine-tuned service, and a test pins the two
 option sets equal. The comparison between them is therefore a comparison of
-weights. Base keeps its own ungrounded instruction prompt and plain Fine-Tuned
+weights. Base has its own instruction prompt, which gives it no course content and
+asks for a best general-knowledge answer instead of a refusal, and plain Fine-Tuned
 the bare question, as the secondary no-retrieval pair, decoded with the same
 options. `POST /api/model-testing/pair` (administrators) answers one retrieval
 and one prompt with both models and returns the prompt and the chunks.
@@ -290,8 +291,8 @@ A successful training run registers a new version and moves `current_version` to
 it. It does **not** change what answers questions: serving it is a deliberate
 operator action. On the VM that is two steps, in this order — install and map
 the version (`scripts/install_finetuned_adapter.py`, then
-`scripts/aiswe_finetuned.sh set-mapping`), then **Activate** it in Admin →
-Models (`POST /api/db/courses/{id}/model-versions/{v}/activate`, administrators
+`scripts/aiswe_finetuned.sh set-mapping`), then press **Give to class** on the course's
+Model page (`POST /api/db/courses/{id}/model-versions/{v}/activate`, administrators
 only). Activation asks the fine-tuned service's `/health` whether it can serve
 that exact course and version, and writes nothing unless it can; only then is
 the version published and inference switches. Rollback is activating the older
@@ -333,7 +334,7 @@ Slurm trains
 the job reports its own completion      → succeeded, model version registered
                                         → model_requests: ready
 operator installs + maps it on the VM   → Ollama model, FINETUNED_OLLAMA_MODELS entry
-admin activates it (Admin → Models)     → service checked; deployment: online; inference switches
+admin activates it (the course's Model page)     → service checked; deployment: online; inference switches
 ```
 
 Properties that matter:

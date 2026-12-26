@@ -1,5 +1,4 @@
 import * as dbApi from './dbApi';
-import { pollingSubscription, type Unsubscribe } from './pollingSubscription';
 import type {
   TrainingMode,
   TrainingRun,
@@ -178,22 +177,6 @@ export function findActiveTrainingRun(runs: TrainingRun[]): TrainingRun | null {
 }
 
 /**
- * States in which a worker holds, is copying, or has copied the prepared
- * training files. The backend refuses to re-export or re-split while a run is
- * in one of these (`training_run_active`); a merely `queued` run does not
- * block preparation — it is pinned to its digest and becomes stale instead.
- */
-export const RUN_STATES_HOLDING_DATASET: readonly TrainingRun['state'][] = [
-  'claimed',
-  'submitted',
-  'training',
-];
-
-export function findRunHoldingDataset(runs: TrainingRun[]): TrainingRun | null {
-  return runs.find((run) => RUN_STATES_HOLDING_DATASET.includes(run.state)) ?? null;
-}
-
-/**
  * Runs for one course, read from PostgreSQL through FastAPI.
  *
  * One store: the browser reads `training_runs`, the backend writes it, and the
@@ -207,29 +190,6 @@ export async function fetchCourseTrainingRuns(courseId: string): Promise<Trainin
   return parseTrainingRuns(
     Object.fromEntries(response.runs.map((run) => [run.runId, run])),
   );
-}
-
-/**
- * Watches a course's runs while any of them is still outstanding.
- *
- * This is the one screen where polling earns its place: a queued run is picked
- * up by a runner on another machine, so nothing in this browser knows when the
- * state changes. Polling stops as soon as every run is terminal, which is the
- * normal resting state of the page.
- */
-export function subscribeToCourseTrainingRuns(
-  courseId: string,
-  onData: (runs: TrainingRun[]) => void,
-  onError?: (message: string) => void,
-): Unsubscribe {
-  assertValidCourseId(courseId);
-
-  return pollingSubscription<TrainingRun[]>({
-    fetcher: () => fetchCourseTrainingRuns(courseId),
-    onData,
-    onError,
-    shouldPoll: (runs) => findActiveTrainingRun(runs) !== null,
-  });
 }
 
 export class DuplicateTrainingRunError extends Error {

@@ -20,12 +20,15 @@ vi.mock('../../hooks/useSeedExamples', () => ({
     seeds,
     loading: false,
     error: null,
+    retry: vi.fn(),
     saving: false,
     addSeed: addSeedMock,
     deleteSeed: deleteSeedMock,
   }),
 }));
 
+const fetchSyllabusSections = vi.hoisted(() => vi.fn());
+vi.mock('../../lib/api', () => ({ fetchSyllabusSections, ApiError: class extends Error {} }));
 vi.mock('../../context/CourseContext', () => ({
   useCourseId: () => 'css-360-winter-2026-a7rp',
 }));
@@ -36,7 +39,7 @@ const QUESTION = 'How much of my grade comes from the final project?';
 const ANSWER = 'The final project is worth 30% of the overall course grade.';
 
 function fillAndSubmit(question = QUESTION, answer = ANSWER) {
-  fireEvent.change(screen.getByLabelText(/Your question/), {
+  fireEvent.change(screen.getByRole('textbox', { name: /Your question/ }), {
     target: { value: question },
   });
   fireEvent.change(screen.getByLabelText(/The answer you would expect/), {
@@ -49,6 +52,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   seeds = [];
   addSeedMock.mockResolvedValue(undefined);
+  deleteSeedMock.mockResolvedValue(undefined);
+  fetchSyllabusSections.mockResolvedValue(['Grading', 'Late work']);
 });
 
 afterEach(() => {
@@ -60,7 +65,7 @@ describe('ContributePage', () => {
     render(<ContributePage />);
 
     expect(screen.queryByLabelText(/name/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/Your name is not attached/i)).toBeInTheDocument();
+    expect(screen.getByText(/Your name is not saved/i)).toBeInTheDocument();
   });
 
   it('uses no research or pipeline vocabulary', () => {
@@ -76,9 +81,9 @@ describe('ContributePage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Add question/ }));
 
-    expect(await screen.findByText('Enter a question.')).toBeInTheDocument();
+    expect(await screen.findByText('Type your question.')).toBeInTheDocument();
     expect(
-      screen.getByText('Enter the answer you would expect.'),
+      screen.getByText('Type the answer you would expect.'),
     ).toBeInTheDocument();
     expect(addSeedMock).not.toHaveBeenCalled();
   });
@@ -107,6 +112,44 @@ describe('ContributePage', () => {
     expect(Object.keys(saved)).not.toContain('participantId');
   });
 
+  it('offers the parts of the syllabus on a press, and the ones that match while typing', async () => {
+    render(<ContributePage />);
+    const field = screen.getByRole('combobox', { name: /Where in the syllabus/ });
+    await waitFor(() => {
+      fireEvent.click(field);
+      expect(field).toHaveAttribute('aria-expanded', 'true');
+    });
+    const options = () => screen.getAllByRole('option').map((option) => option.textContent);
+    expect(options()).toEqual(['Grading', 'Late work']);
+
+    fireEvent.change(field, { target: { value: 'late' } });
+    expect(options()).toEqual(['Late work']);
+    fireEvent.click(screen.getByRole('option', { name: 'Late work' }));
+    expect(field).toHaveValue('Late work');
+    expect(field).toHaveAttribute('aria-expanded', 'false');
+
+    fillAndSubmit();
+    await waitFor(() => expect(addSeedMock).toHaveBeenCalled());
+    expect(addSeedMock.mock.calls[0][0].sourceSection).toBe('Late work');
+  });
+
+  it('picks a part with the keys, and takes anything else that is typed', async () => {
+    render(<ContributePage />);
+    const field = screen.getByRole('combobox', { name: /Where in the syllabus/ });
+    await waitFor(() => {
+      fireEvent.click(field);
+      expect(field).toHaveAttribute('aria-expanded', 'true');
+    });
+    fireEvent.keyDown(field, { key: 'ArrowUp' });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field).toHaveValue('Late work');
+
+    fireEvent.change(field, { target: { value: 'Page 3' } });
+    expect(field).toHaveAttribute('aria-expanded', 'false');
+    expect(field).toHaveValue('Page 3');
+    expect(addSeedMock).not.toHaveBeenCalled();
+  });
+
   it('rejects a question that has already been contributed', async () => {
     seeds = [
       {
@@ -125,7 +168,7 @@ describe('ContributePage', () => {
     fillAndSubmit();
 
     expect(
-      await screen.findByText('Someone has already added this question.'),
+      await screen.findByText('This question is already in the course.'),
     ).toBeInTheDocument();
     expect(addSeedMock).not.toHaveBeenCalled();
   });
@@ -152,7 +195,7 @@ describe('ContributePage', () => {
     expect(
       screen.queryByText('A classmate question that must stay private'),
     ).not.toBeInTheDocument();
-    expect(screen.getByText('Nothing added yet')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Your questions' })).toBeNull();
   });
 
   it('lists what this student added and confirms before removing one', async () => {
@@ -213,11 +256,9 @@ describe('ContributePage', () => {
     render(<ContributePage />);
     fillAndSubmit();
 
-    const added = (await screen.findByText('Added — thanks')).closest('[role="status"]')!;
-    const topic = screen.getByLabelText(/Topic/);
+    const added = (await screen.findByText('Thanks, your question is added.')).closest('[role="status"]')!;
     const button = screen.getByRole('button', { name: /Add question/ });
-    expect(topic.compareDocumentPosition(added)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(added.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(button.compareDocumentPosition(added)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     // Not the first field, which would scroll the message off a phone's screen.
     expect(button).toHaveFocus();
   });
@@ -227,9 +268,9 @@ describe('ContributePage', () => {
     render(<ContributePage />);
     fillAndSubmit();
 
-    expect(await screen.findByText('Not saved')).toBeInTheDocument();
-    expect(screen.queryByText('Added — thanks')).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/Your question/)).toHaveValue(QUESTION);
+    expect(await screen.findByText('Your question was not saved. Try again in a moment.')).toBeInTheDocument();
+    expect(screen.queryByText('Thanks, your question is added.')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /Your question/ })).toHaveValue(QUESTION);
   });
 
   it('shows a failed removal on that question, not on the form', async () => {
@@ -250,27 +291,27 @@ describe('ContributePage', () => {
     deleteSeedMock.mockRejectedValue(new Error('boom'));
     render(<ContributePage />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Remove/ }));
     fireEvent.click(
       within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }),
     );
 
-    const list = screen.getByRole('list', { name: 'Questions you added' });
-    expect(await within(list).findByText('Not removed')).toBeInTheDocument();
-    expect(screen.queryByText('Not saved')).not.toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Your questions' });
+    expect(await within(list).findByText('This question was not removed. Try again in a moment.')).toBeInTheDocument();
+    expect(screen.queryByText('Your question was not saved. Try again in a moment.')).not.toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
   it('takes "Added" away when the next question is refused, and goes to the error', async () => {
     render(<ContributePage />);
     fillAndSubmit();
-    await screen.findByText('Added — thanks');
+    await screen.findByText('Thanks, your question is added.');
 
-    fireEvent.change(screen.getByLabelText(/Your question/), { target: { value: 'Short' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /Your question/ }), { target: { value: 'Short' } });
     fireEvent.click(screen.getByRole('button', { name: /Add question/ }));
 
-    expect(screen.queryByText('Added — thanks')).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/Your question/)).toHaveFocus();
+    expect(screen.queryByText('Thanks, your question is added.')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /Your question/ })).toHaveFocus();
     expect(addSeedMock).toHaveBeenCalledTimes(1);
   });
 
@@ -294,15 +335,47 @@ describe('ContributePage', () => {
     );
     render(<ContributePage />);
     for (const at of [0, 1]) {
-      fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[at]);
+      fireEvent.click(screen.getAllByRole('button', { name: /^Remove/ })[at]);
       const dialog = await screen.findByRole('alertdialog');
       fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     }
     failA(new Error('boom'));
 
-    const item = (await screen.findByText('Not removed')).closest('li')!;
+    const item = (await screen.findByText('This question was not removed. Try again in a moment.')).closest('li')!;
     expect(item).toHaveTextContent('question A');
-    expect(screen.queryByText('Not saved')).not.toBeInTheDocument();
+    expect(screen.queryByText('Your question was not saved. Try again in a moment.')).not.toBeInTheDocument();
+  });
+
+  it('takes a typed part of the syllabus when the list cannot be loaded', async () => {
+    fetchSyllabusSections.mockRejectedValue(new Error('down'));
+    render(<ContributePage />);
+    fireEvent.change(screen.getByLabelText(/Where in the syllabus/), { target: { value: 'Week 3' } });
+    fillAndSubmit();
+    await waitFor(() => expect(addSeedMock).toHaveBeenCalled());
+    expect(addSeedMock.mock.calls[0]![0].sourceSection).toBe('Week 3');
+  });
+
+  it('says what the instructor decided, and lets only an undecided question go', () => {
+    const one = (id: string, reviewStatus: string): SeedExample => ({
+      id, instruction: `Question ${id}?`, response: ANSWER, category: 'General', sourceSection: 'Grading',
+      difficulty: 'Medium', directlyAnswered: true, origin: 'user', mine: true, reviewStatus,
+    });
+    seeds = [one('a', 'generated'), one('b', 'approved'), one('c', 'rejected'), one('d', 'edited')];
+    render(<ContributePage />);
+    const texts = within(screen.getByRole('list', { name: 'Your questions' })).getAllByRole('listitem').map((item) => item.textContent);
+    expect(texts[0]).toContain('Waiting for your instructor');
+    expect(texts[1]).toContain('Approved by your instructor');
+    expect(texts[2]).toContain('Not used by your instructor');
+    expect(screen.getAllByRole('button', { name: /^Remove/ })).toHaveLength(1);
+  });
+
+  it('explains why a question stays when it was decided in the meantime', async () => {
+    seeds = [{ id: 'a', instruction: QUESTION, response: ANSWER, category: 'General', sourceSection: 'Grading', difficulty: 'Medium', directlyAnswered: true, origin: 'user', mine: true }];
+    deleteSeedMock.mockRejectedValue(Object.assign(new Error('x'), { status: 409 }));
+    render(<ContributePage />);
+    fireEvent.click(screen.getByRole('button', { name: /^Remove/ }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
+    expect(await screen.findByText(/already looked at this question/)).toBeInTheDocument();
   });
 });

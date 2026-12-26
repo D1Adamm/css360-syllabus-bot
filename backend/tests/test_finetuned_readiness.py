@@ -13,9 +13,11 @@ import logging
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+import httpx
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
@@ -118,6 +120,45 @@ class CollectTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(result["mode"], ("vm", "gpu"))
 
 
+class BaseServiceTests(unittest.IsolatedAsyncioTestCase):
+    """The main Ollama: Base, RAG, and finding passages for both RAG methods."""
+
+    async def check(self, *names: str, status: int = 200, down: bool = False, mode: str = "vm") -> dict[str, Any]:
+        def answer(request: httpx.Request) -> httpx.Response:
+            if down:
+                raise httpx.ConnectError("refused", request=request)
+            return httpx.Response(status, json={"models": [{"name": name} for name in names]})
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
+        with (
+            patch("app.finetuned_readiness.httpx.AsyncClient", return_value=client),
+            patch("app.finetuned_readiness.OLLAMA_MODEL", "llama3.2:3b"),
+            patch("app.finetuned_readiness.OLLAMA_EMBEDDING_MODEL", "nomic-embed-text"),
+            patch("app.finetuned_readiness.current_mode", return_value=SimpleNamespace(kind=mode)),
+        ):
+            return await fr.check_base_service()
+
+    async def test_ok_with_both_models(self) -> None:
+        result = await self.check("llama3.2:3b", "nomic-embed-text:latest")
+        self.assertEqual(result, {"ok": True, "reachable": True, "missing": [], "failing": []})
+
+    async def test_down_or_failing(self) -> None:
+        for result in (await self.check(down=True), await self.check(status=500)):
+            self.assertFalse(result["ok"])
+            self.assertFalse(result["reachable"])
+            self.assertEqual(result["failing"], ["Base", "RAG", "Fine-Tuned + RAG"])
+
+    async def test_a_missing_model_names_only_what_it_breaks(self) -> None:
+        self.assertEqual((await self.check("llama3.2:3b"))["failing"], ["RAG", "Fine-Tuned + RAG"])
+        result = await self.check("nomic-embed-text:latest")
+        self.assertEqual(result["failing"], ["Base", "RAG"])
+        self.assertEqual(result["missing"], ["llama3.2:3b"])
+
+    async def test_the_gpu_writes_base_and_rag_itself(self) -> None:
+        self.assertTrue((await self.check("nomic-embed-text:latest", mode="gpu"))["ok"])
+        self.assertEqual((await self.check(down=True, mode="gpu"))["failing"], ["RAG", "Fine-Tuned + RAG"])
+
+
 class MonitorTests(unittest.IsolatedAsyncioTestCase):
     async def test_logs_a_warning_when_a_problem_appears_and_info_when_it_clears(self) -> None:
         pictures = [
@@ -191,6 +232,41 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(fr.readiness_check_interval(), 0.0)
 
 
+class CourseModelAnsweringTests(unittest.TestCase):
+    """What a course's own staff are told: a version, and whether it answers."""
+
+    def ask(self, courses: list[dict[str, Any]], probe: AsyncMock) -> dict[str, Any]:
+        return asyncio.run(
+            fr.course_model_answering(D, probe=probe, read_courses=lambda: courses)
+        )
+
+    def test_a_served_version_answers(self) -> None:
+        got = self.ask(
+            [course(E, version("v9", deployment="online")), course(D, version("v1", deployment="online"))],
+            AsyncMock(return_value=health(**{D: ["v1"]})),
+        )
+        self.assertEqual(got, {"courseId": D, "version": "v1", "answering": True})
+
+    def test_a_version_the_service_does_not_list_does_not(self) -> None:
+        got = self.ask(
+            [course(D, version("v2", deployment="online"))],
+            AsyncMock(return_value=health(**{D: ["v1"], E: ["v2"]})),
+        )
+        self.assertEqual(got, {"courseId": D, "version": "v2", "answering": False})
+
+    def test_an_outage_says_nothing_about_the_service(self) -> None:
+        got = self.ask(
+            [course(D, version("v1", deployment="online"))],
+            AsyncMock(side_effect=HTTPException(status_code=503, detail="http://10.0.0.1:9000 refused")),
+        )
+        self.assertEqual(got, {"courseId": D, "version": "v1", "answering": False})
+
+    def test_a_course_without_a_model_is_not_asked_about(self) -> None:
+        probe = AsyncMock()
+        self.assertEqual(self.ask([], probe), {"courseId": D, "version": None, "answering": None})
+        probe.assert_not_awaited()
+
+
 class RegistryReadTests(unittest.TestCase):
     def test_versions_are_grouped_by_course_newest_first(self) -> None:
         rows = [
@@ -226,9 +302,14 @@ class RouteTests(unittest.TestCase):
         picture = fr.assess([course(D, version("v1", deployment="online"))], health(**{D: ["v1"]}))
         app.dependency_overrides[current_principal] = admin
         self.addCleanup(lambda: app.dependency_overrides.pop(current_principal, None))
-        with patch("app.main.collect_readiness", new=AsyncMock(return_value=picture)):
+        base = {"ok": True, "reachable": True, "missing": [], "failing": []}
+        with (
+            patch("app.main.collect_readiness", new=AsyncMock(return_value=picture)),
+            patch("app.main.check_base_service", new=AsyncMock(return_value=base)),
+        ):
             response = self.client.get("/api/admin/model-readiness")
         self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["base"], base)
         self.assertTrue(response.json()["ok"])
         self.assertEqual(response.json()["courses"][0]["courseId"], D)
 

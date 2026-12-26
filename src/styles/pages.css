@@ -1,0 +1,912 @@
+/*
+ * Pieces the course pages share: a heading with a button beside it, rows that
+ * open a page, cards, and lists of boxes to tick.
+ */
+
+.page-narrow {
+  max-width: 54rem;
+}
+
+.page-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+}
+
+.page-top > h1 {
+  flex: 1 1 24rem;
+}
+
+.page-action {
+  margin: var(--space-6) 0 0;
+}
+
+.page-foot {
+  margin: var(--space-6) 0 0;
+  color: var(--c-muted);
+}
+
+.problem {
+  margin: var(--space-4) 0 0;
+  color: var(--c-alert);
+  font-weight: var(--weight-semibold);
+}
+
+.problem:empty {
+  display: none;
+}
+
+.good {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  font-weight: var(--weight-semibold);
+}
+
+/* ============================ Rows that open a page ============================ */
+
+.rows {
+  margin: var(--space-8) 0 0;
+  padding: 0;
+  overflow: hidden;
+  border: var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background-color: var(--c-surface);
+  box-shadow: var(--elev-1);
+  list-style: none;
+}
+
+.rows li + li {
+  border-top: var(--border-hairline);
+}
+
+.rows a {
+  display: flex;
+  align-items: center;
+  gap: 1.125rem;
+  min-height: 5rem;
+  padding: 0.875rem 1.25rem;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--dur-fast);
+}
+
+.rows a:hover {
+  background-color: var(--c-soft);
+}
+
+.rows a:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--radius-lg);
+}
+
+.rows a > svg {
+  flex: none;
+  transition: transform var(--dur-base) var(--ease-standard);
+}
+
+.rows a:hover > svg {
+  transform: translateX(4px);
+}
+
+.rows__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 14px;
+  background-color: var(--c-soft);
+  transition: background-color var(--dur-fast);
+}
+
+.rows a:hover .rows__mark {
+  background-color: var(--c-surface);
+}
+
+.rows__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rows__text > * {
+  display: block;
+}
+
+.rows__text b {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.rows__text span {
+  color: var(--c-muted);
+}
+
+.rows__end {
+  flex: none;
+  max-width: 45%;
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--c-highlight);
+  color: var(--c-on-highlight);
+  font-size: 0.9375rem;
+}
+
+/* ============================ Cards ============================ */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+  align-items: start;
+  gap: var(--space-5);
+  margin-top: var(--space-8);
+}
+
+.card {
+  min-width: 0;
+  padding: 1.625rem 1.75rem;
+  border: var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background-color: var(--c-surface);
+  box-shadow: var(--elev-1);
+}
+
+.card h2 {
+  margin: 0;
+  font-size: var(--text-2xl);
+  line-height: var(--leading-tight);
+}
+
+.card__lead {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-lg);
+}
+
+.card__note {
+  margin: var(--space-3) 0 0;
+  color: var(--c-muted);
+}
+
+.card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  margin-top: var(--space-5);
+}
+
+.card__actions:empty {
+  display: none;
+}
+
+.card .more {
+  margin-top: var(--space-3);
+}
+
+.card .more .card__actions {
+  margin-top: var(--space-3);
+}
+
+.plain-text {
+  max-height: 26rem;
+  margin: 0;
+  padding: var(--space-4);
+  overflow: auto;
+  border-radius: var(--radius-md);
+  background-color: var(--c-soft);
+  color: var(--c-text);
+  font: inherit;
+  white-space: pre-wrap;
+}
+
+/* ============================ Class ============================ */
+
+.checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr));
+  gap: 0.25rem var(--space-8);
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checks li {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+}
+
+.checks svg {
+  flex: none;
+}
+
+.checks li[data-state='todo'] {
+  font-weight: var(--weight-semibold);
+}
+
+.checks li[data-state='todo'] svg {
+  color: var(--c-alert);
+}
+
+.checks li[data-state='wait'],
+.checks li[data-state='unknown'] {
+  color: var(--c-muted);
+}
+
+.checks a {
+  flex: none;
+  color: inherit;
+  font-weight: var(--weight-semibold);
+}
+
+.live {
+  display: inline-block;
+  margin: var(--space-5) 0 0;
+  padding: 0.5rem 1.125rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--c-highlight);
+  color: var(--c-on-highlight);
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+.board {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-4) 0 0;
+  padding: 1.25rem 1.5rem;
+  border-radius: var(--radius-md);
+  background-color: var(--c-soft);
+}
+
+.board dt {
+  color: var(--c-muted);
+}
+
+.board dd {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.board .board__code {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 6vw, 3.25rem);
+  font-weight: var(--weight-bold);
+  line-height: 1.1;
+}
+
+.meter-line {
+  margin-top: var(--space-4);
+  color: var(--c-muted);
+}
+
+.meter-line progress {
+  display: block;
+  width: 100%;
+  height: 0.625rem;
+  margin-bottom: var(--space-2);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background-color: var(--c-soft);
+  appearance: none;
+}
+
+.meter-line progress::-webkit-progress-bar {
+  background-color: var(--c-soft);
+}
+
+.meter-line progress::-webkit-progress-value {
+  border-radius: var(--radius-pill);
+  background-color: var(--c-action);
+  transition: width var(--dur-base) var(--ease-standard);
+}
+
+.meter-line progress::-moz-progress-bar {
+  border-radius: var(--radius-pill);
+  background-color: var(--c-action);
+}
+
+/* ============================ Boxes to tick ============================ */
+
+.search--full {
+  width: 100%;
+}
+
+.ticks {
+  max-height: 26rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border-top: var(--border-hairline);
+  list-style: none;
+}
+
+.ticks li + li {
+  border-top: var(--border-hairline);
+}
+
+.tick {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.625rem 0.25rem;
+  color: var(--c-text);
+  font-size: var(--text-base);
+  cursor: pointer;
+}
+
+.tick input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0.125rem 0 0;
+  accent-color: var(--c-action);
+}
+
+.tick small {
+  display: block;
+  color: var(--c-muted);
+  font-size: 0.875rem;
+}
+
+.tick--plain {
+  display: inline-flex;
+  margin-top: var(--space-4);
+}
+
+/* ============================ People and forms ============================ */
+
+.people {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.people li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0.5rem 0;
+}
+
+.people li + li {
+  border-top: var(--border-hairline);
+}
+
+.people span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.people small {
+  display: block;
+  color: var(--c-muted);
+  font-size: 0.9375rem;
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  margin-top: var(--space-3);
+}
+
+.inline-form > select {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.form {
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-6);
+}
+
+.form__pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: var(--space-5);
+}
+
+.form .card__actions,
+.form .problem {
+  margin-top: 0;
+}
+
+/* The parts of the syllabus, under the field. */
+.form .ui-field__control:has(> .picker) {
+  position: relative;
+}
+
+/* Says that there is a list to open. A press on it lands on the field. */
+.form .ui-field__control:has(> .picker) > svg {
+  position: absolute;
+  top: 0.8125rem;
+  right: 0.875rem;
+  color: var(--c-muted);
+  pointer-events: none;
+  transform: rotate(90deg);
+  transition: transform 350ms var(--ease-standard);
+}
+
+.form .ui-field__control:has(> .picker[data-open='true']) > svg {
+  transform: rotate(-90deg);
+}
+
+.form .ui-field__control:has(> .picker) > input {
+  padding-right: 2.5rem;
+}
+
+/* Room for the list, so the page can scroll to all of it. */
+.shell-main:has(.picker[data-open='true']) {
+  padding-bottom: 19rem;
+}
+
+.picker {
+  top: calc(100% + 0.375rem);
+  right: 0;
+  left: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+  scroll-margin-block: var(--space-4);
+}
+
+.picker [role='option'] {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.picker [role='option']:is(:hover, [data-active='true']) {
+  background-color: var(--c-soft);
+}
+
+.picker [role='option'][aria-selected='true'] {
+  font-weight: var(--weight-semibold);
+}
+
+/* ============================ Results ============================ */
+
+.part-title {
+  margin: var(--space-10) 0 0;
+  font-size: var(--text-2xl);
+  line-height: var(--leading-tight);
+}
+
+/* A list that opens to all of it. Its title and Show fewer stay in reach. */
+.long {
+  margin-top: var(--space-10);
+  scroll-margin-top: var(--bar-h);
+}
+
+.long__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.long__top[data-open='true'] {
+  position: sticky;
+  top: var(--bar-h);
+  z-index: 4;
+  padding-block: var(--space-2);
+  background-color: var(--c-page);
+}
+
+.long__top--end {
+  justify-content: flex-end;
+}
+
+.long__top .part-title {
+  margin: 0;
+}
+
+.cards--charts > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.versions-pick {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: var(--space-5);
+  overflow-x: auto;
+}
+
+.bars {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bars li {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr) 2rem;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.bars__track {
+  height: 1rem;
+  border-radius: 0 4px 4px 0;
+  background-color: var(--c-soft);
+}
+
+.bars__track i {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background-color: var(--c-field);
+  transition: width var(--dur-base) var(--ease-standard);
+}
+
+.bars__track i[data-first='true'] {
+  background-color: var(--c-action);
+}
+
+.bars__count {
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.asked,
+.comments {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.asked li + li,
+.comments li + li {
+  border-top: var(--border-hairline);
+}
+
+.asked .more > summary {
+  gap: 0.75rem;
+  min-height: 4rem;
+  padding: 0.75rem 0;
+  font-size: var(--text-base);
+  font-weight: inherit;
+}
+
+.asked .more > summary > svg {
+  flex: none;
+}
+
+.asked .more > summary b {
+  display: block;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.asked .more > summary span span {
+  color: var(--c-muted);
+}
+
+.asked__answers {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-5);
+  padding: var(--space-2) 0 var(--space-6);
+}
+
+.asked__answers > div {
+  width: 100%;
+}
+
+.asked__answers .card__note {
+  margin: 0 0 var(--space-3);
+}
+
+.asked .answer__text {
+  font-size: var(--text-base);
+}
+
+.picked {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0.5rem 0 0;
+  list-style: none;
+}
+
+.asked .picked li {
+  padding: 0.25rem 0.75rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background-color: var(--c-soft);
+  font-size: var(--text-xs);
+}
+
+.asked .picked li[data-first='true'] {
+  background-color: var(--c-highlight);
+  color: var(--c-on-highlight);
+}
+
+.comments li {
+  padding: var(--space-4) 0;
+}
+
+.comments blockquote {
+  max-width: var(--measure);
+  margin: 0;
+  font-size: var(--text-lg);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Written by a student: the whole text, and what became of it under it. */
+.comments__end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-height: 2.75rem;
+  margin-top: var(--space-2);
+}
+
+.comments__end .rows__end {
+  background-color: var(--c-soft);
+  color: var(--c-text);
+}
+
+.comments b {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.comments p:not(.problem) {
+  overflow-wrap: anywhere;
+  margin: var(--space-1) 0 0;
+  color: var(--c-muted);
+}
+
+/* ============================ Arriving ============================ */
+
+/* Sign in, class code, invitation, and a page that cannot be shown. */
+.door {
+  width: 100%;
+  max-width: 27rem;
+  margin: clamp(0rem, 7vh, 5rem) auto 0;
+}
+
+.door > .ui-button {
+  margin-top: var(--space-6);
+}
+
+.door__note {
+  margin: var(--space-5) 0 0;
+  color: var(--c-muted);
+}
+
+.door__note a {
+  color: var(--c-text);
+  font-weight: var(--weight-semibold);
+}
+
+.form + .door__note {
+  margin-top: var(--space-8);
+}
+
+/* Six characters, as they are written on the board. */
+.ui-field__control .door__code {
+  padding-block: 0.875rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xl);
+  letter-spacing: 0.18em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+/* ============================ People and activity ============================ */
+
+.persons {
+  margin: var(--space-8) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-4) 0;
+}
+
+.person + .person {
+  border-top: var(--border-hairline);
+}
+
+.person__initial {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background-color: var(--c-soft);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+
+.person__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.person__text p {
+  margin: 0;
+}
+
+.person__text p + p {
+  color: var(--c-muted);
+}
+
+.person__text b {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.person[data-disabled='true'] b {
+  color: var(--c-muted);
+}
+
+.person__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.125rem 0.5rem;
+}
+
+.person__role {
+  padding: 0.125rem 0.75rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--c-soft);
+  font-size: var(--text-xs);
+}
+
+.person__courses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.person__courses a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  color: inherit;
+  font-weight: var(--weight-semibold);
+}
+
+.person__below {
+  display: grid;
+  flex-basis: 100%;
+  justify-items: start;
+  gap: var(--space-2);
+  padding-left: 3.75rem;
+}
+
+.one-time {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+.one-time p,
+.one-time .card__actions {
+  margin: 0;
+}
+
+.one-time code {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-md);
+  background-color: var(--c-soft);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.plain-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.plain-fieldset .ticks {
+  max-height: 12rem;
+  margin-top: var(--space-2);
+}
+
+.activity {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activity li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 0.75rem 0;
+}
+
+.activity li + li {
+  border-top: var(--border-hairline);
+}
+
+.activity span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.activity time {
+  flex: none;
+  color: var(--c-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 48rem) {
+  .cards,
+  .rows {
+    margin-top: var(--space-6);
+  }
+
+  .card {
+    padding: 1.25rem;
+  }
+
+  .bars li {
+    grid-template-columns: 8.25rem minmax(0, 1fr) 1.75rem;
+  }
+
+  .person__below {
+    padding-left: 0;
+  }
+
+  .rows a {
+    gap: 0.875rem;
+    padding: 0.875rem 1rem;
+  }
+
+  /* What a row waits for takes its own line under the text. */
+  .rows a:has(.rows__end) {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+
+  .rows a:has(.rows__end) .rows__text {
+    flex-basis: calc(100% - 3rem);
+  }
+
+  .rows a > .rows__end {
+    order: 1;
+    max-width: 100%;
+  }
+}

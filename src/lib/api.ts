@@ -197,6 +197,16 @@ export async function fetchCourseSyllabusText(
   );
 }
 
+/** The headings of the course's syllabus, in order. Empty when there is none. */
+export async function fetchSyllabusSections(courseId: string): Promise<string[]> {
+  const { sections } = await getJson<{ sections: string[] }>(
+    `/courses/${courseId}/syllabus/sections`,
+    'The backend could not load the sections of the syllabus.',
+    'The service could not be reached.',
+  );
+  return sections;
+}
+
 /**
  * The URL of the course's original syllabus file (course staff only). A plain
  * link: the browser opens a PDF in its own viewer, and `download` asks for a
@@ -307,14 +317,6 @@ export interface SeedExportApprovedResponse {
   };
 }
 
-export interface ApprovedExportStatusResponse {
-  courseId: string;
-  exists: boolean;
-  exportPath: string;
-  exampleCount: number;
-  sourceFile: string;
-}
-
 export interface PrepareTrainingSplitResponse {
   courseId: string;
   summary: {
@@ -343,15 +345,17 @@ export interface PrepareTrainingSplitResponse {
 export function splitSummaryDetails(summary: PrepareTrainingSplitResponse['summary'] | undefined): {
   datasetSha256?: string;
   oversizedExamples: number;
-  maxSeqLength: number | null;
+  /** The questions training would refuse as too long, by id. */
+  oversizedIds: string[];
 } {
   const digest = summary?.datasetSha256;
   const flagged = Number(summary?.lengthCheck?.flaggedCount);
-  const window = Number(summary?.lengthCheck?.maxSeqLength);
+  const ids = (summary?.lengthCheck?.flagged ?? []).map((one) => String(one?.seedId ?? ''));
   return {
     ...(typeof digest === 'string' && /^[0-9a-f]{64}$/i.test(digest) ? { datasetSha256: digest } : {}),
     oversizedExamples: Number.isInteger(flagged) && flagged > 0 ? flagged : 0,
-    maxSeqLength: Number.isInteger(window) && window > 0 ? window : null,
+    // A question can be flagged once for each form it is trained in.
+    oversizedIds: [...new Set(ids.filter(Boolean))],
   };
 }
 
@@ -390,16 +394,6 @@ export async function exportApprovedCourseSeeds(
     `/courses/${courseId}/seeds/export-approved`,
     {},
     'The backend could not export approved seeds.',
-    'The service could not be reached.',
-  );
-}
-
-export async function getApprovedExportStatus(
-  courseId: string,
-): Promise<ApprovedExportStatusResponse> {
-  return getJson<ApprovedExportStatusResponse>(
-    `/courses/${courseId}/seeds/approved-export-status`,
-    'The backend could not check the approved export status.',
     'The service could not be reached.',
   );
 }

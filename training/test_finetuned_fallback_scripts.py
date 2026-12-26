@@ -250,7 +250,7 @@ class FallbackScriptsTest(unittest.TestCase):
         result = self.start_fallback()
         self.assertIn("Fine-tuned backend READY", result.stdout)
         self.assertIn("FINETUNED_SERVICE_URL=http://127.0.0.1:9001", result.stdout)
-        self.assertIn("Admin → Models", result.stdout)
+        self.assertIn("the course's Model page", result.stdout)
         self.assertNotIn("returning to VM-local serving", result.stderr)
         self.assertNotIn("systemctl start", self.log())
         self.assertTrue(self.has("tunnel"))

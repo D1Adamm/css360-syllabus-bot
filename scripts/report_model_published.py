@@ -32,7 +32,7 @@ finished training job uses. Nothing is lost and nothing has to be remembered.
 
 Refusals are final, not outages
 -------------------------------
-The backend holds this report to the same check as Admin → Models → Activate:
+The backend holds this report to the same check as Give to class on the course's Model page:
 it asks the fine-tuned service students' questions reach whether it can serve
 this course and version, and refuses with 409 when it cannot (or 404 when the
 version is not registered). That is a decision, not a network failure, and
@@ -252,7 +252,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             "backend uses cannot serve this course and version, so inference "
             "keeps the previously published version. Install and map it on the VM "
             "(scripts/install_finetuned_adapter.py, then scripts/aiswe_finetuned.sh "
-            "set-mapping and restart), then activate it from Admin → Models or "
+            "set-mapping and restart), then activate it from the course's Model page or "
             "re-run this report. Nothing was queued for redelivery.",
             file=sys.stderr,
         )

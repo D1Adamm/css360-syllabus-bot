@@ -79,20 +79,14 @@ function renderAsk(session: Session = PROFESSOR) {
 }
 
 function ask(question = 'When are office hours?') {
-  fireEvent.change(screen.getByLabelText('What would you like to ask about this course?'), {
+  fireEvent.change(screen.getByLabelText('Your question about this course'), {
     target: { value: question },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
 }
 
-const MARKERS: Record<string, string> = { Base: 'A', RAG: 'B', 'Fine-Tuned': 'C', 'Fine-Tuned + RAG': 'D' };
-
 function card(label: string): HTMLElement {
-  const grid = screen.getByRole('region', { name: 'Responses' });
-  const heading = within(grid)
-    .getAllByRole('heading')
-    .find((element) => element.textContent?.replace(/\s+/g, '') === `${MARKERS[label]}${label}`.replace(/\s+/g, ''));
-  return heading?.closest('article') as HTMLElement;
+  return screen.getByRole('heading', { level: 2, name: label }).closest('article') as HTMLElement;
 }
 
 beforeEach(() => {
@@ -121,9 +115,7 @@ afterEach(() => {
 describe('ProfessorAskPage', () => {
   it('says the answers are not saved before anything is asked', async () => {
     renderAsk();
-    expect(await screen.findByText('Staff testing — not saved')).toBeInTheDocument();
-    expect(screen.getByText(/not added to this course's examples, student contributions or evaluation results/))
-      .toBeInTheDocument();
+    expect(await screen.findByText(/Only you see this.*not saved/)).toBeInTheDocument();
   });
 
   it('asks all four approaches for this course, with no class code, and keeps nothing', async () => {
@@ -145,15 +137,15 @@ describe('ProfessorAskPage', () => {
     expect(within(card('Base')).getByText('Answered by llama3.2:3b')).toBeInTheDocument();
 
     // Sources are shown as on the student page.
-    fireEvent.click(within(card('RAG')).getByRole('button', { name: /Where this came from/ }));
-    expect(within(card('RAG')).getByText(/Office Hours/)).toBeInTheDocument();
+    expect(within(card('RAG')).getByText('Office Hours')).toBeInTheDocument();
+    expect(within(card('RAG')).getByText('Tuesdays 2-3pm')).toBeInTheDocument();
 
-    // Nothing for the study: no rating, no contribution, no run for Evaluate to find.
+    // Nothing for the study: no rating, no contribution, no run for the student page to find.
     expect(research.createEvaluation).not.toHaveBeenCalled();
     expect(research.previewEvaluation).not.toHaveBeenCalled();
     expect(research.createSeed).not.toHaveBeenCalled();
     expect(window.sessionStorage.length).toBe(0);
-    expect(screen.queryByRole('link', { name: /Evaluate/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Submit rating/ })).toBeNull();
   });
 
   it('reports a failed condition on its own card and keeps the other answers', async () => {
@@ -191,5 +183,90 @@ describe('ProfessorAskPage', () => {
     await screen.findByText('Combined answer.');
     expect(api.generateBaseModel).toHaveBeenCalledTimes(1);
     expect(api.generateFineTunedRag).toHaveBeenCalledTimes(1);
+  });
+
+  describe('one question at a time', () => {
+    const sent = () => api.generateBaseModel.mock.calls.length;
+
+    function holdBase() {
+      let release!: () => void;
+      api.generateBaseModel.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            release = () => resolve({ answer: 'Base answer.', model: 'llama3.2:3b', responseType: 'base' });
+          }),
+      );
+      return () => release();
+    }
+
+    it('ignores every other way to ask until the four answers are in', async () => {
+      api.listCourseSeeds.mockResolvedValue({
+        courseId: COURSE,
+        count: 1,
+        seeds: [{ id: 's1', question: 'Is there a textbook?', answer: 'a', reviewStatus: 'approved' }],
+      });
+      const release = holdBase();
+      renderAsk();
+      const suggestion = await screen.findByRole('button', { name: 'Is there a textbook?' });
+      ask();
+      const box = screen.getByLabelText('Your question about this course');
+      fireEvent.change(box, { target: { value: 'Another one?' } });
+      fireEvent.submit(box.closest('form')!);
+      fireEvent.click(suggestion);
+      expect(screen.getByRole('button', { name: 'Asking…' })).toBeDisabled();
+      expect(sent()).toBe(1);
+
+      release();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Ask' })).toBeEnabled());
+      fireEvent.submit(box.closest('form')!);
+      expect(sent()).toBe(2);
+      release();
+      expect(await screen.findByRole('heading', { level: 1, name: 'Another one?' })).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Ask' })).toBeInTheDocument());
+    });
+
+    it('stays locked on the same question after leaving the page and coming back', async () => {
+      const release = holdBase();
+      const page = renderAsk();
+      ask();
+      page.unmount();
+      renderAsk();
+      expect(await screen.findByRole('heading', { level: 1, name: 'When are office hours?' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Asking…' })).toBeDisabled();
+      expect(sent()).toBe(1);
+      release();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Ask' })).toBeInTheDocument());
+      expect(window.sessionStorage.length).toBe(0);
+    });
+
+    it('carries on after a reload, asking only for what is missing', async () => {
+      window.sessionStorage.setItem(
+        `sml.staffAsking.${COURSE}`,
+        JSON.stringify({
+          owner: 'u-prof',
+          question: 'When are office hours?',
+          responses: { rag: { text: 'Kept answer.', error: null, sources: [], model: 'llama3.2:3b' } },
+        }),
+      );
+      const release = holdBase();
+      renderAsk();
+      expect(await screen.findByText('Kept answer.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Asking…' })).toBeDisabled();
+      expect(sent()).toBe(1);
+      expect(api.generateRag).not.toHaveBeenCalled();
+      release();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Ask' })).toBeInTheDocument());
+    });
+
+    it('never shows one person the question of another', async () => {
+      window.sessionStorage.setItem(
+        `sml.staffAsking.${COURSE}`,
+        JSON.stringify({ owner: 'someone-else', question: 'A private question?', responses: {} }),
+      );
+      renderAsk();
+      expect(await screen.findByRole('button', { name: 'Ask' })).toBeInTheDocument();
+      expect(screen.queryByText('A private question?')).not.toBeInTheDocument();
+      expect(sent()).toBe(0);
+    });
   });
 });

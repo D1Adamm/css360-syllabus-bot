@@ -1,4 +1,4 @@
-import { getApiBaseUrl, requestJson } from './httpClient';
+import { requestJson } from './httpClient';
 
 /**
  * Request paths are RELATIVE to `VITE_API_BASE_URL`, which carries the `/api`
@@ -27,11 +27,6 @@ export { ApiError } from './httpClient';
  * shape, and nothing here is reachable from a student or professor surface.
  */
 
-export interface BackendHealth {
-  status: string;
-  service: string;
-}
-
 /** What the shared inference service reports about itself, as a browser may read it.
  *
  * No hostname, port or service URL. `/api/fine-tuned/health` needs no
@@ -56,13 +51,6 @@ export interface FineTunedHealthCourse {
   currentVersion?: string;
 }
 
-export interface StarterGenerationStatus {
-  active: boolean;
-  courseId?: string | null;
-  operation?: string | null;
-  startedAt?: string | null;
-}
-
 function getJson<T>(path: string): Promise<T> {
   return requestJson<T>(path, {
     method: 'GET',
@@ -70,16 +58,8 @@ function getJson<T>(path: string): Promise<T> {
   });
 }
 
-export function fetchBackendHealth(): Promise<BackendHealth> {
-  return getJson<BackendHealth>('/health');
-}
-
 export function fetchFineTunedHealth(): Promise<FineTunedHealth> {
   return getJson<FineTunedHealth>('/fine-tuned/health');
-}
-
-export function fetchStarterGenerationStatus(): Promise<StarterGenerationStatus> {
-  return getJson<StarterGenerationStatus>('/starter-generation/status');
 }
 
 /*
@@ -120,6 +100,8 @@ export interface ModelReadiness {
     error?: string | null;
     errorCode?: string | null;
   };
+  /** The main model service: Base, RAG, and finding passages for both RAG methods. */
+  base: { ok: boolean; reachable: boolean; missing: string[]; failing: string[] };
   courses: ModelReadinessCourse[];
   problems: { courseId: string; problem: string; message: string }[];
   ok: boolean;
@@ -131,11 +113,6 @@ export function fetchModelReadiness(): Promise<ModelReadiness> {
     fallbackErrorMessage: 'The request failed.',
     timeoutMs: DIAGNOSTIC_TIMEOUT_MS,
   });
-}
-
-/** The configured backend origin, shown only in admin diagnostics. */
-export function getConfiguredApiBaseUrl(): string | null {
-  return getApiBaseUrl();
 }
 
 /* ---------------------------------------------------------------------------
@@ -158,15 +135,6 @@ export function getConfiguredApiBaseUrl(): string | null {
  */
 export const DIAGNOSTIC_TIMEOUT_MS = 30_000;
 
-function postJsonAdmin<T>(path: string, body: unknown, timeoutMs?: number): Promise<T> {
-  return requestJson<T>(path, {
-    method: 'POST',
-    json: body,
-    fallbackErrorMessage: 'The request failed.',
-    ...(timeoutMs ? { timeoutMs } : {}),
-  });
-}
-
 export interface CourseChunk {
   chunkId: string;
   sectionTitle: string;
@@ -188,75 +156,4 @@ export function fetchCourseChunks(courseId: string): Promise<CourseChunksRespons
     fallbackErrorMessage: 'The request failed.',
     timeoutMs: DIAGNOSTIC_TIMEOUT_MS,
   });
-}
-
-export interface FactInventoryResponse {
-  courseId: string;
-  model: string;
-  factCount: number;
-  droppedCount?: number;
-  duplicatesRemoved?: number;
-  fallbackUsed?: boolean;
-  cached?: boolean;
-  countsByScope?: Record<string, number>;
-  countsByKind?: Record<string, number>;
-}
-
-/** The backend's 202 body while an inventory is being extracted. */
-export interface FactInventoryBuildingResponse {
-  courseId: string;
-  status: 'building';
-  startedAt?: string | null;
-}
-
-export type FactInventoryProbeResult =
-  | { status: 'ready'; inventory: FactInventoryResponse }
-  | { status: 'building'; startedAt: string | null };
-
-function isBuilding(
-  body: FactInventoryResponse | FactInventoryBuildingResponse,
-): body is FactInventoryBuildingResponse {
-  return (body as FactInventoryBuildingResponse).status === 'building';
-}
-
-/**
- * Extraction-only. The backend docstring is explicit that this does NOT
- * generate seeds; it builds or reuses the inspectable fact inventory.
- *
- * Asked with `wait: false`, so the backend answers at once: the cached
- * inventory when it has one, otherwise `building` after starting (or joining)
- * the extraction in the background. A rebuild is every batch of the syllabus
- * through the local model on the CPU, and the page used to hold the request
- * open for the whole of it — which is how "Building…" came to mean "until
- * somebody reloads". Call again to collect the result; a failed build comes
- * back as an `ApiError` on the poll after it fails, and the next call starts
- * a fresh one.
- */
-export async function requestFactInventory(
-  courseId: string,
-): Promise<FactInventoryProbeResult> {
-  const body = await postJsonAdmin<FactInventoryResponse | FactInventoryBuildingResponse>(
-    `/courses/${courseId}/facts/inventory`,
-    { wait: false },
-    DIAGNOSTIC_TIMEOUT_MS,
-  );
-  if (isBuilding(body)) {
-    return { status: 'building', startedAt: body.startedAt ?? null };
-  }
-  return { status: 'ready', inventory: body };
-}
-
-export interface SeedQualityCheckResponse {
-  courseId: string;
-  report: Record<string, unknown>;
-}
-
-export function runSeedQualityCheck(
-  courseId: string,
-): Promise<SeedQualityCheckResponse> {
-  return postJsonAdmin<SeedQualityCheckResponse>(
-    `/courses/${courseId}/seeds/quality-check`,
-    {},
-    DIAGNOSTIC_TIMEOUT_MS,
-  );
 }

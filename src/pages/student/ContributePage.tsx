@@ -1,223 +1,182 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ContributeForm } from '../../components/contribute/ContributeForm';
 import { Button } from '../../components/ui/Button';
-import { Callout } from '../../components/ui/Callout';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import { EmptyState } from '../../components/ui/EmptyState';
-import { FormOutcome } from '../../components/ui/FormOutcome';
-import { PageHeader } from '../../components/ui/PageHeader';
-import { SectionHeader } from '../../components/ui/SectionHeader';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { Icon } from '../../components/ui/Icon';
 import { useAdminPreview } from '../../context/AdminPreviewContext';
+import { useCourseId } from '../../context/CourseContext';
 import { useSeedExamples } from '../../hooks/useSeedExamples';
+import { fetchSyllabusSections } from '../../lib/api';
 import { toUserMessage } from '../../lib/errorMessages';
 import type { SeedExample } from '../../types';
 
-/**
- * Where students add example questions for their course.
- *
- * "Seed" never appears — it is our word for the record, not a thing a student
- * needs to know. Contributions are anonymous: no name is asked for and none is
- * stored.
- */
+/** What became of a question, in a student's words. Only one nobody has looked at can be taken back. */
+function decisionOn(question: SeedExample): { text: string; open: boolean } {
+  switch (question.reviewStatus ?? question.status) {
+    case 'approved':
+      return { text: 'Approved by your instructor', open: false };
+    case 'rejected':
+      return { text: 'Not used by your instructor', open: false };
+    case 'edited':
+      return { text: 'Your instructor is working on it', open: false };
+    default:
+      return { text: 'Waiting for your instructor', open: true };
+  }
+}
+
+/** Where students add questions for their course. No name is asked for and none is saved. */
 export function ContributePage() {
-  const {
-    seeds,
-    loading,
-    error,
-    saving,
-    addSeed,
-    deleteSeed,
-  } = useSeedExamples();
-  // An administrator's preview: the form works as a student's does and the
-  // submission goes nowhere, so the shell's "nothing is saved" banner stays
-  // true on this page too. See AdminPreviewContext.
+  const courseId = useCourseId();
+  const { seeds, loading, error, retry, saving, addSeed, deleteSeed } = useSeedExamples();
+  // Somebody only looking at the student pages: the form works, and nothing is sent.
   const preview = useAdminPreview();
 
-  const [addedThisVisit, setAddedThisVisit] = useState<SeedExample[]>([]);
+  const [sections, setSections] = useState<string[]>([]);
+  const [added, setAdded] = useState<SeedExample[]>([]);
   const [justAdded, setJustAdded] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<SeedExample | null>(null);
-  // Kept here, not read from the hook: it reports one error for adding and for
-  // every removal, and two of those can be under way at once.
+  const [removing, setRemoving] = useState<SeedExample | null>(null);
+  // Kept apart for each question: two removals can be under way at once.
   const [addError, setAddError] = useState<unknown>(null);
-  const [notRemoved, setNotRemoved] = useState<readonly string[]>([]);
+  const [notRemoved, setNotRemoved] = useState<Record<string, string>>({});
 
-  // Only student-written examples appear here. AI-generated ones live in the
-  // instructor's review queue.
-  const contributions = useMemo(
-    () => seeds.filter((seed) => seed.origin === 'user'),
-    [seeds],
-  );
+  useEffect(() => {
+    let left = false;
+    setSections([]);
+    // Only suggestions: without them the field is typed in.
+    fetchSyllabusSections(courseId).then((list) => !left && setSections(list), () => undefined);
+    return () => {
+      left = true;
+    };
+  }, [courseId]);
 
-  /*
-   * What this student added.
-   *
-   * The backend marks the examples this anonymous participant contributed as
-   * `mine` and sends no other student's unreviewed contribution at all, so the
-   * list is theirs across reloads and days — not a per-tab memory. Examples
-   * added on this visit are shown at once rather than after the next fetch.
-   */
+  // The backend marks what this student added. What was added just now is not in that list yet.
   const mine = useMemo(() => {
-    const listed = contributions.filter((seed) => seed.mine);
-    const listedIds = new Set(listed.map((seed) => seed.id));
-    const fresh = addedThisVisit.filter((seed) => !listedIds.has(seed.id));
-    return [...fresh, ...listed];
-  }, [contributions, addedThisVisit]);
-
-  // Older records may be missing a section; skip those rather than offering
-  // an empty suggestion.
-  const sections = useMemo(() => {
-    const unique = new Set<string>();
-    for (const seed of seeds) {
-      const section = seed.sourceSection?.trim();
-      if (section && section !== 'Not specified') {
-        unique.add(section);
-      }
-    }
-    return [...unique].sort((left, right) => left.localeCompare(right));
-  }, [seeds]);
+    const listed = seeds.filter((seed) => seed.mine);
+    const ids = new Set(listed.map((seed) => seed.id));
+    return [...added.filter((seed) => !ids.has(seed.id)), ...listed];
+  }, [seeds, added]);
 
   const clearOutcome = useCallback(() => {
     setJustAdded(false);
     setAddError(null);
   }, []);
 
-  const handleSubmit = useCallback(
-    async (example: SeedExample) => {
-      clearOutcome();
-      if (preview) {
-        setJustAdded(true);
-        return;
-      }
+  async function add(question: SeedExample) {
+    clearOutcome();
+    if (!preview) {
       try {
-        await addSeed(example);
-      } catch (caughtError) {
-        setAddError(caughtError);
-        throw caughtError;
+        await addSeed(question);
+      } catch (caught) {
+        setAddError(caught);
+        throw caught;
       }
-      setAddedThisVisit((current) => [{ ...example, mine: true }, ...current]);
-      setJustAdded(true);
-    },
-    [addSeed, clearOutcome, preview],
-  );
+      setAdded((current) => [{ ...question, mine: true }, ...current]);
+    }
+    setJustAdded(true);
+  }
 
-  const confirmDelete = useCallback(async () => {
-    if (!pendingDelete) {
+  async function remove() {
+    if (!removing) {
       return;
     }
-    const { id } = pendingDelete;
-    setNotRemoved((current) => current.filter((other) => other !== id));
-    setPendingDelete(null);
+    const { id } = removing;
+    setNotRemoved(({ [id]: _, ...rest }) => rest);
+    setRemoving(null);
     try {
       await deleteSeed(id);
-    } catch {
-      setNotRemoved((current) => [...current, id]);
-      return;
+      setAdded((current) => current.filter((seed) => seed.id !== id));
+    } catch (caught) {
+      const decided = (caught as { status?: number }).status === 409;
+      setNotRemoved((current) => ({
+        ...current,
+        [id]: decided
+          ? 'Your instructor has already looked at this question, so it stays.'
+          : 'This question was not removed. Try again in a moment.',
+      }));
     }
-    setAddedThisVisit((current) => current.filter((seed) => seed.id !== id));
-  }, [deleteSeed, pendingDelete]);
+  }
 
-  const addOutcome =
+  const outcome =
     addError !== null ? (
-      <Callout tone="danger" title="Not saved">
-        {toUserMessage(addError, {
-          audience: 'student',
-          context: 'example-save',
-        }).message}
-      </Callout>
-    ) : !justAdded ? null : preview ? (
-      <Callout tone="warning" title="Preview mode — contributions are not saved">
-        A student&apos;s question would go to the instructor for review here.
-        Nothing was submitted.
-      </Callout>
-    ) : (
-      <Callout tone="success" title="Added — thanks">
-        Your question was added. Your instructor may review or edit it before
-        it is used. Your name is not attached to it.
-      </Callout>
-    );
+      <p className="problem" role="alert">
+        {toUserMessage(addError, { audience: 'student', context: 'example-save' }).message}
+      </p>
+    ) : justAdded ? (
+      <p className="good" role="status">
+        <Icon name="success" size={20} />
+        {preview ? 'This is where a student is thanked. Nothing was saved.' : 'Thanks, your question is added.'}
+      </p>
+    ) : null;
 
   return (
-    <div className="ui-stack ui-stack--section">
-      <PageHeader
-        title="Contribute a Question"
-        description="Add a question and the answer you would expect. Your instructor reviews contributions before they are used to improve the course assistant. Your name is not attached to anything you add."
-      />
-
-      {error && (
-        <Callout tone="danger" title="Couldn't load your questions">
-          {toUserMessage(new Error(error), {
-            audience: 'student',
-            context: 'examples-load',
-          }).message}
-        </Callout>
-      )}
+    <div className="page-narrow">
+      <h1 className="ui-page-header__title">Add a question you had to look up</h1>
+      <p className="lead">Your instructor checks it before it is used. Your name is not saved with it.</p>
 
       <ContributeForm
-        existing={contributions}
+        existing={[...added, ...seeds]}
         sections={sections}
         isSaving={saving}
-        status={addOutcome}
-        onSubmit={handleSubmit}
+        status={outcome}
+        onSubmit={add}
         onRefused={clearOutcome}
       />
 
-      <section className="ui-stack">
-        <SectionHeader
-          title="Your questions"
-          description="What you have added in this course. Everyone's contributions go to your instructor for review."
-          divider
-        />
-
-        {loading ? (
-          <p className="ui-text-muted" role="status" aria-live="polite">
-            Loading…
-          </p>
-        ) : mine.length === 0 ? (
-          <EmptyState
-            illustration="contribute"
-            title="Nothing added yet"
-            description="A good question is something you genuinely had to look up in the syllabus."
+      {error ? (
+        <div className="part-title">
+          <ErrorState
+            title="Your questions could not be loaded"
+            message="They are still saved, and you can add another one."
+            onRetry={retry}
           />
-        ) : (
-          <ul className="contribution-list" aria-label="Questions you added">
-            {mine.map((seed) => (
-              <li key={seed.id} className="contribution">
-                <p className="contribution__question">{seed.instruction}</p>
-                <p className="contribution__answer">{seed.response}</p>
-                <div className="contribution__footer">
-                  {seed.sourceSection && seed.sourceSection !== 'Not specified' && (
-                    <span className="contribution__section">{seed.sourceSection}</span>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    iconLeft="delete"
-                    onClick={() => setPendingDelete(seed)}
-                  >
-                    Remove
-                  </Button>
-                </div>
-                {notRemoved.includes(seed.id) && (
-                  <FormOutcome busy={false}>
-                    <Callout tone="danger" title="Not removed">
-                      This question is still in the course. Try again in a moment.
-                    </Callout>
-                  </FormOutcome>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+        </div>
+      ) : (
+        !loading &&
+        mine.length > 0 && (
+          <>
+            <h2 className="part-title">Your questions</h2>
+            <ul className="comments" aria-label="Your questions">
+              {mine.map((question) => {
+                const decision = decisionOn(question);
+                return (
+                  <li key={question.id}>
+                    <b>{question.instruction}</b>
+                    <p>{question.response}</p>
+                    <div className="comments__end">
+                      <span className="rows__end">{decision.text}</span>
+                      {decision.open && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setRemoving(question)}
+                          aria-label={`Remove: ${question.instruction}`}
+                        >
+                          Remove
+                        </Button>
+                      )}
+                    </div>
+                    {notRemoved[question.id] && (
+                      <p className="problem" role="alert">
+                        {notRemoved[question.id]}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )
+      )}
 
       <ConfirmDialog
-        open={pendingDelete !== null}
+        open={removing !== null}
         tone="danger"
         title="Remove this question?"
-        description="It will be deleted from this course. This cannot be undone."
+        description="It is deleted from the course. This cannot be undone."
         confirmLabel="Remove"
-        onConfirm={() => void confirmDelete()}
-        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => void remove()}
+        onCancel={() => setRemoving(null)}
       />
     </div>
   );

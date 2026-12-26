@@ -216,7 +216,7 @@ as its "Next" step. For classroom GPU mode, ignore that line and run
 **The version** is the same in both modes. Fine-Tuned and Fine-Tuned + RAG
 always answer from the course's **activated** version: the highest version
 that is `deployment = online` and `status = ready` in PostgreSQL. A version is
-activated in Admin → Models. `start` and `stop` read that version from the
+activated on the course's Model page. `start` and `stop` read that version from the
 backend; `--version vN` overrides it for that run only.
 
 **On the VM**, `~/.config/aiswe/finetuned.env` maps each course version to an

@@ -36,7 +36,7 @@ Checks:
   - FINETUNED_SERVICE_URL in backend/.env names localhost:$LOCAL_PORT
 
 The backend's own /api/fine-tuned/health needs an administrator session and
-is not probed here; Admin → Models shows it.
+is not probed here; the course's Model page shows it.
 
 Exits nonzero if Fine-Tuned is unavailable.
 EOF
@@ -116,14 +116,14 @@ fi
 # Whether the backend uses that port is in the file it loads. Its own
 # /api/fine-tuned/health has needed an administrator session since bca5428
 # (2026-09-04); probing it bare got 401 and made this script call a healthy
-# service unavailable until 2026-10-31. Admin → Models shows that route.
+# service unavailable until 2026-10-31. The course's Model page shows that route.
 if [[ -f "${ENV_FILE}" ]] && grep -qE "^FINETUNED_SERVICE_URL=${FINETUNED_LOCAL_URL}/?$" "${ENV_FILE}"; then
   echo "backend/.env: FINETUNED_SERVICE_URL=${FINETUNED_LOCAL_URL}"
 else
   echo "backend/.env: FINETUNED_SERVICE_URL is not ${FINETUNED_LOCAL_URL} (${ENV_FILE})"
   FT_OK=0
 fi
-echo "Backend route ${BACKEND_URL}/api/fine-tuned/health: needs an administrator session, not probed here (see Admin → Models)"
+echo "Backend route ${BACKEND_URL}/api/fine-tuned/health: needs an administrator session, not probed here (see the course's Model page)"
 
 if [[ "${FT_OK}" -eq 1 ]]; then
   echo "Overall: Fine-Tuned / Fine-Tuned + RAG available"

@@ -217,6 +217,13 @@ class RunTests(ImporterTestCase):
         self.assertRegex(self.output(), r"inserted:\s+3")
         self.assertRegex(self.output(), r"approved course seeds:\s+0")
 
+    def test_questions_keep_the_order_of_the_file(self) -> None:
+        many = [{"question": f"Question about topic {n}?", "answer": "Yes."} for n in range(40)]
+        self.run_import(many)
+        oldest_first = sorted(self.stored(), key=lambda seed: seed["createdAt"])
+        self.assertEqual([seed["question"] for seed in oldest_first], [seed["question"] for seed in many])
+        self.assertEqual(len({seed["createdAt"] for seed in oldest_first}), 40)
+
     def test_approved_imports_are_approved_with_a_review_record(self) -> None:
         self.assertEqual(self.run_import(approved=True), 0)
         for seed in self.stored():

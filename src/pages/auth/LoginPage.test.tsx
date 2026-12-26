@@ -86,6 +86,16 @@ describe('LoginPage', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/login');
   });
 
+  it('says how long to wait after too many attempts', async () => {
+    loginMock.mockRejectedValue(new ApiError('Too many attempts.', 429, undefined, 300));
+    renderLogin();
+    fireEvent.change(screen.getByLabelText(/Email address/), { target: { value: 'x@uw.edu' } });
+    fireEvent.change(screen.getByLabelText(/Password/), { target: { value: 'wrong' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try again in about 5 minutes.');
+    expect(screen.getByLabelText(/Email address/)).toHaveValue('x@uw.edu');
+  });
+
   it('sends someone already signed in to their home', async () => {
     renderLogin(PROFESSOR);
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/professor/courses'));

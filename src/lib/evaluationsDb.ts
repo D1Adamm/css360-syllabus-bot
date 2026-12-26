@@ -2,7 +2,6 @@ import type { EvaluationRecord } from '../types';
 import { isEvaluationRecord } from '../utils/evaluationUtils';
 import { assertValidCourseId } from './courseId';
 import * as dbApi from './dbApi';
-import { pollingSubscription, type Unsubscribe } from './pollingSubscription';
 
 /**
  * Evaluations, now read and written through FastAPI against PostgreSQL.
@@ -21,20 +20,6 @@ export function parseEvaluationList(evaluations: unknown[]): EvaluationRecord[] 
 export async function fetchEvaluations(courseId: string): Promise<EvaluationRecord[]> {
   assertValidCourseId(courseId);
   return parseEvaluationList((await dbApi.listEvaluations(courseId)).evaluations);
-}
-
-export function subscribeToEvaluations(
-  courseId: string,
-  onData: (evaluations: EvaluationRecord[]) => void,
-  onError?: (message: string) => void,
-): Unsubscribe {
-  assertValidCourseId(courseId);
-
-  return pollingSubscription<EvaluationRecord[]>({
-    fetcher: () => fetchEvaluations(courseId),
-    onData,
-    onError,
-  });
 }
 
 export async function createEvaluation(
@@ -65,12 +50,4 @@ export async function previewEvaluation(
     createdAt: evaluation.createdAt ?? new Date().toISOString(),
   });
   return response.evaluation;
-}
-
-export async function deleteEvaluation(
-  courseId: string,
-  evaluationId: string,
-): Promise<void> {
-  assertValidCourseId(courseId);
-  await dbApi.deleteEvaluation(courseId, evaluationId);
 }

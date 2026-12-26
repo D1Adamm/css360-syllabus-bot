@@ -25,6 +25,8 @@ export interface UseClassroomPreparationResult {
   retry: () => void;
   start: () => void;
   stop: () => void;
+  /** Make the selection exactly these questions, then start preparing them. */
+  prepare: (seedIds: string[]) => void;
   /** Make the course's selection exactly these questions. */
   saveSelection: (seedIds: string[]) => void;
 }
@@ -196,6 +198,14 @@ export function useClassroomPreparation(courseId: string | null): UseClassroomPr
 
   const start = useCallback(() => act(startPreparation), [act]);
   const stop = useCallback(() => act(stopPreparation), [act]);
+  const prepare = useCallback(
+    (seedIds: string[]) =>
+      act(async (id) => {
+        await savePreparationSelection(id, seedIds);
+        return startPreparation(id);
+      }),
+    [act],
+  );
 
   const sendSelection = useCallback(
     (seedIds: string[]) => {
@@ -273,5 +283,5 @@ export function useClassroomPreparation(courseId: string | null): UseClassroomPr
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
 
-  return { state, busy, saving, actionError, retry, start, stop, saveSelection };
+  return { state, busy, saving, actionError, retry, start, stop, prepare, saveSelection };
 }

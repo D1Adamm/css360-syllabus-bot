@@ -15,6 +15,15 @@
  * prose that genuinely needs element defaults opts in via `.ui-prose`.
  */
 
+html {
+  background-color: var(--c-page);
+}
+
+body {
+  margin: 0;
+  overflow-x: clip;
+}
+
 *,
 *::before,
 *::after {
@@ -28,9 +37,8 @@
   font-size: var(--text-base);
   font-weight: var(--weight-regular);
   line-height: var(--leading-normal);
-  color: var(--ink-900);
-  background-color: var(--canvas);
-  font-feature-settings: 'cv05' 1; /* Inter: single-storey l */
+  color: var(--c-text);
+  background-color: var(--c-page);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -38,43 +46,19 @@
 /* Focus is the one place we do override globally: a visible, brand-coloured
    ring everywhere is an accessibility improvement, not a layout risk. */
 .ui-root :focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 3px solid var(--c-focus);
   outline-offset: 2px;
-  border-radius: var(--radius-sm);
 }
 
-/* ---- Opt-in prose defaults ---- */
-
-.ui-prose {
-  max-width: var(--measure);
+.ui-root ::placeholder {
+  color: var(--c-muted);
+  opacity: 1;
 }
 
-.ui-prose h2,
-.ui-prose h3 {
-  margin: var(--space-6) 0 var(--space-2);
-  line-height: var(--leading-tight);
-  letter-spacing: var(--tracking-tight);
-}
-
-.ui-prose h2 {
-  font-size: var(--text-xl);
-}
-
-.ui-prose h3 {
-  font-size: var(--text-lg);
-}
-
-.ui-prose p {
-  margin: 0 0 var(--space-4);
-  line-height: var(--leading-relaxed);
-}
-
-.ui-prose > :first-child {
-  margin-top: 0;
-}
-
-.ui-prose > :last-child {
-  margin-bottom: 0;
+/* The words of the syllabus an answer rests on. */
+mark {
+  background-color: var(--c-mark);
+  color: var(--c-text);
 }
 
 /* ---- Shared helpers ---- */
@@ -97,10 +81,10 @@
   top: -3rem;
   z-index: 200;
   padding: var(--space-2) var(--space-4);
-  background-color: var(--surface);
-  border: 1px solid var(--purple-700);
+  background-color: var(--c-surface);
+  border: 1px solid var(--c-action);
   border-radius: var(--radius-md);
-  color: var(--purple-800);
+  color: var(--c-action);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   text-decoration: none;
