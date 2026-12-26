@@ -27,6 +27,7 @@ export function SyllabusSettings({
 }) {
   const pickRef = useRef<HTMLInputElement>(null);
   const [stored, setStored] = useState<boolean | null>(null);
+  const [checked, setChecked] = useState(false);
   const [version, setVersion] = useState(0);
   const [file, setFile] = useState<File | null>(null);
   const [asking, setAsking] = useState(false);
@@ -36,7 +37,12 @@ export function SyllabusSettings({
 
   useEffect(() => {
     let gone = false;
-    void hasCourseSyllabusFile(courseId).then((available) => !gone && setStored(available));
+    void hasCourseSyllabusFile(courseId).then((available) => {
+      if (!gone) {
+        setStored(available);
+        setChecked(true);
+      }
+    });
     return () => {
       gone = true;
     };
@@ -86,7 +92,7 @@ export function SyllabusSettings({
               ? 'The original file was not kept for this course. The text below is what the answers use.'
               : 'Every answer that reads the syllabus uses this file.'}
           </p>
-          <div className="card__actions">
+          <div className="card__actions" data-loading={checked ? undefined : true}>
             {stored && url && (
               <a className="ui-button ui-button--secondary ui-button--md" href={url} target="_blank" rel="noopener noreferrer">
                 <Icon name="syllabus" size={16} />
@@ -148,7 +154,7 @@ export function SyllabusSettings({
       <ConfirmDialog
         open={asking}
         title={`Replace the syllabus with ${file?.name ?? 'this file'}?`}
-        description="Students get answers from the new one as soon as it has been read. Answers prepared before class have to be prepared again."
+        description="Students get answers from the new one as soon as it has been read. Answers cached before class have to be cached again."
         confirmLabel="Replace syllabus"
         onCancel={() => {
           setAsking(false);

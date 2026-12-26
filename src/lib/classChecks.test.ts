@@ -23,7 +23,7 @@ describe('classChecks', () => {
     const all = check();
     expect(Object.values(all).map((one) => one.state)).toEqual(['done', 'done', 'done', 'done']);
     expect(all.code!.text).toContain('ABC123');
-    expect(all.answers!.text).toBe('2 questions answer at once');
+    expect(all.answers!.text).toBe('The answers to 2 questions are cached');
     expect(all.model!.text).toContain('Version 2');
   });
 
@@ -36,7 +36,7 @@ describe('classChecks', () => {
     expect(check({ syllabus: 'processing' }).syllabus!.state).toBe('wait');
     expect(check({ syllabus: 'index_failed' }).syllabus).toMatchObject({ state: 'todo', action: 'Upload syllabus' });
     expect(check({ code: '' }).code!.state).toBe('todo');
-    expect(check({ preparation: eightyOfOneTwenty() }).answers).toMatchObject({ state: 'todo', text: '20 of 30 chosen questions answer at once' });
+    expect(check({ preparation: eightyOfOneTwenty() }).answers).toMatchObject({ state: 'todo', text: 'The answers to 20 of 30 chosen questions are cached' });
     expect(check({ preparation: eightyOfOneTwenty({ running: true }) }).answers).toMatchObject({ state: 'wait' });
     expect(check({ preparation: preparation({ enabled: false }) }).answers!.state).toBe('wait');
   });

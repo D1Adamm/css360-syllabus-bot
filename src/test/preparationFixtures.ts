@@ -20,6 +20,7 @@ export function question(
   overrides: Partial<PreparationQuestion> = {},
 ): PreparationQuestion {
   const selected = overrides.selected ?? false;
+  const answers = 'answers' in overrides ? overrides.answers : selected ? { ...ALL_READY } : null;
   return {
     seedId,
     question: text,
@@ -31,8 +32,9 @@ export function question(
     selected,
     eligible: true,
     ineligibleReason: null,
-    answers: selected ? { ...ALL_READY } : null,
+    cached: !!answers && Object.values(answers).every((state) => state === 'ready' || state === 'not_expected'),
     ...overrides,
+    answers: answers ?? null,
   };
 }
 
@@ -63,7 +65,7 @@ export function preparation(overrides: Partial<PreparationStatus> = {}): Prepara
       fineTuned: { label: 'Fine-Tuned', expected: true, available: true, reason: null },
       fineTunedRag: { label: 'Fine-Tuned + RAG', expected: true, available: true, reason: null },
     },
-    message: '2 questions selected. No answers are prepared yet.',
+    message: '2 questions selected. No answers are cached yet.',
     notices: [],
     lastRun: null,
     questions: [
@@ -104,7 +106,7 @@ export function eightyOfOneTwenty(overrides: Partial<PreparationStatus> = {}): P
       fullyPreparedQuestions: 20,
       preparableAnswers: 40,
     },
-    message: '20 of 30 questions fully ready. Students can already use every prepared answer.',
+    message: '20 of 30 questions fully ready. Students can already use every cached answer.',
     ...overrides,
   });
 }

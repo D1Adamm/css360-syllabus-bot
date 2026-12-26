@@ -38,6 +38,8 @@ export interface PreparationQuestion {
   ineligibleReason: string | null;
   /** One state per approach; null when the question is not being prepared. */
   answers: Record<ApproachKey, AnswerState> | null;
+  /** All its answers are saved and up to date. Students get them only while it is `selected`. */
+  cached: boolean;
 }
 
 export interface PreparationCounts {
@@ -118,7 +120,7 @@ export function startPreparation(courseId: string): Promise<PreparationStatus> {
     'POST',
     path(courseId, '/start'),
     undefined,
-    'Preparation could not be started.',
+    'Caching could not be started.',
     UNREACHABLE,
   );
 }
@@ -128,7 +130,7 @@ export function stopPreparation(courseId: string): Promise<PreparationStatus> {
     'POST',
     path(courseId, '/stop'),
     undefined,
-    'Preparation could not be stopped.',
+    'Caching could not be stopped.',
     UNREACHABLE,
   );
 }
@@ -144,12 +146,12 @@ export const SUGGESTED_QUESTIONS = 50;
 const forClass = (question: PreparationQuestion) =>
   question.eligible && question.reviewStatus === 'approved' && question.source !== 'authored';
 
-/** The newest approved questions that are not chosen yet, up to what still fits. */
+/** The newest approved questions that are neither chosen nor cached yet, up to what still fits. */
 export function suggestedQuestions({ questions }: PreparationStatus): PreparationQuestion[] {
   const chosen = questions.filter((question) => question.selected).length;
   // The server lists them newest first.
   return questions
-    .filter((question) => !question.selected && forClass(question))
+    .filter((question) => !question.selected && !question.cached && forClass(question))
     .slice(0, Math.max(0, SUGGESTED_QUESTIONS - chosen));
 }
 
@@ -163,6 +165,11 @@ export function choosableQuestions({ questions }: PreparationStatus, search = ''
   );
 }
 
+/** What to say when no cached answer is in use: nothing was written, or it was all put aside. */
+export function nothingCached({ questions }: PreparationStatus): string {
+  return questions.some((question) => question.cached) ? 'No cached answers are in use' : 'No answers are cached yet';
+}
+
 /** Where one chosen question stands, in a few words. */
 export function answersLine(question: PreparationQuestion): string {
   if (!question.eligible) {
@@ -171,9 +178,9 @@ export function answersLine(question: PreparationQuestion): string {
   const states = Object.values(question.answers ?? {}).filter((state) => state !== 'not_expected');
   const ready = states.filter((state) => state === 'ready').length;
   if (states.length === 0 || ready === 0) {
-    return 'Not prepared yet';
+    return 'Not cached yet';
   }
-  return ready === states.length ? 'Ready' : `${ready} of ${states.length} answers ready`;
+  return ready === states.length ? 'Cached' : `${ready} of ${states.length} answers cached`;
 }
 
 /** The mark on the version students get, for one course's staff. */

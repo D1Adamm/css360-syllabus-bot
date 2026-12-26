@@ -4,7 +4,7 @@ import { countExamples } from './exampleCounts';
 import { versionNumber } from './courseTraining';
 import { professorCoursePath } from './roleRoutes';
 import { getStarterGeneration } from './starterSeedGeneration';
-import type { PreparationStatus } from './classroomPreparation';
+import { nothingCached, type PreparationStatus } from './classroomPreparation';
 import type { SyllabusStatus } from '../types';
 
 /** What a course needs next, in one sentence and one button. */
@@ -55,9 +55,9 @@ export function courseNextStep(facts: CourseHomeFacts): NextStep {
   }
   if (preparation?.enabled && !preparation.running && preparation.counts.readyAnswers === 0 && preparation.questions.length > 0) {
     return {
-      heading: 'No answers are ready before class yet',
-      detail: 'Prepared questions answer right away, so nobody waits in class.',
-      action: 'Prepare answers',
+      heading: nothingCached(preparation),
+      detail: 'Cached answers show right away, so nobody waits in class.',
+      action: 'Cache answers',
       to: professorCoursePath(courseId, 'invite'),
     };
   }

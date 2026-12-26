@@ -32,7 +32,7 @@ export function CourseOverviewPage() {
 
   if ([course, training, classroom, code].some((one) => one.status === 'loading')) {
     return (
-      <p className="ui-text-muted" role="status">
+      <p className="ui-text-muted" role="status" data-loading>
         Opening the course…
       </p>
     );
@@ -72,7 +72,7 @@ export function CourseOverviewPage() {
       : [
           code.active || code.joined > 0 ? `${plural(code.joined, 'student')} joined` : 'No class code yet',
           preparation && preparation.counts.selectedQuestions > 0
-            ? `${plural(preparation.counts.fullyPreparedQuestions, 'question')} prepared`
+            ? `${plural(preparation.counts.fullyPreparedQuestions, 'question')} cached`
             : null,
         ]
           .filter(Boolean)

@@ -425,6 +425,21 @@ class CountsTests(PreparationTestCase):
         self.assertEqual(len(self.pipes.finished) - done, 6)
         self.assertEqual(len(self.cache.stored(COURSE)), 18)
 
+    async def test_saved_answers_are_reported_also_when_the_question_is_not_selected(self) -> None:
+        self.cache.set_selection(COURSE, ["s1", "s2"])
+        await prep.start(COURSE)
+        await self.finish()
+        self.cache.set_selection(COURSE, ["s1"])
+
+        async def cached() -> dict[str, tuple[bool, bool]]:
+            status = await prep.course_status(COURSE)
+            return {q["seedId"]: (q["selected"], q["cached"]) for q in status["questions"]}
+
+        self.assertEqual(await cached(), {"s1": (True, True), "s2": (False, True), "s3": (False, False)})
+        # Choosing it again needs no new answer.
+        self.cache.set_selection(COURSE, ["s1", "s2"])
+        self.assertEqual((await prep.course_status(COURSE))["startBlockedReason"], "nothing_to_prepare")
+
     async def test_nothing_selected_is_not_started(self) -> None:
         self.cache.set_selection(COURSE, [])
         status = await prep.course_status(COURSE)
@@ -458,7 +473,7 @@ class EligibilityTests(PreparationTestCase):
         self.assertEqual((listed[rejected]["eligible"], listed[rejected]["ineligibleReason"]), (False, "rejected"))
         self.assertIsNone(listed[rejected]["answers"])
         self.assertEqual(status["counts"]["selectedQuestions"], 2)
-        self.assertTrue(any("can no longer be prepared" in notice for notice in status["notices"]))
+        self.assertTrue(any("can no longer be cached" in notice for notice in status["notices"]))
 
         await prep.start(COURSE)
         await self.finish()

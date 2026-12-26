@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { ApproachState, ApproachStates } from '../../context/comparisonRunner';
 import type { ModelKey } from '../../types';
 import { APPROACHES, type ApproachCopy } from '../compare/approaches';
@@ -91,7 +91,7 @@ function Answer({ approach, state, shown, children }: AnswerProps) {
 
       {state.status === 'loading' && (
         <div className="answer__waiting">
-          {/* "Loading", not "Writing": a prepared answer is not being written. */}
+          {/* "Loading", not "Writing": a cached answer is not being written. */}
           <span className="ui-visually-hidden">Loading this answer</span>
           <i />
           <i />
@@ -118,6 +118,7 @@ function AnswerSource({
   state: Extract<ApproachState, { status: 'success' }>;
 }) {
   const passages = state.passages ?? state.sources.map((label) => ({ label, text: '' }));
+  const group = useId();
   const readsSyllabus = approach.key === 'rag' || approach.key === 'fineTunedRag';
   return (
     <details className="more">
@@ -126,12 +127,18 @@ function AnswerSource({
         Where this came from
       </summary>
       <div className="more__body">
-        {passages.map((passage, index) => (
-          <p key={index}>
-            <b>{passage.label}</b>
-            {passage.text && <span className="answer__passage">{passage.text}</span>}
-          </p>
-        ))}
+        {passages.length > 0 && (
+          <>
+            <p>It read {passages.length === 1 ? 'this part' : 'these parts'} of the syllabus:</p>
+            <ul className="passages">
+              {passages.map((passage, index) => (
+                <li key={index}>
+                  <Passage {...passage} group={group} />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         {passages.length === 0 && (
           <p>
             {readsSyllabus
@@ -144,6 +151,27 @@ function AnswerSource({
         {/* Only staff testing asks for this. */}
         {state.model && <p>Answered by {state.model}</p>}
       </div>
+    </details>
+  );
+}
+
+/** One part of the syllabus: its heading, and the text on request, one part at a time. */
+function Passage({ label, text, group }: { label: string; text: string; group: string }) {
+  // The text often starts by repeating its heading.
+  const body = (text.startsWith(label) ? text.slice(label.length) : text).trim();
+  if (!body) {
+    return <b>{label}</b>;
+  }
+  return (
+    <details name={group}>
+      <summary>
+        <Icon name="next" size={14} />
+        {label}
+      </summary>
+      {/* It can scroll, so the keyboard has to reach it. */}
+      <p className="answer__passage" role="region" aria-label={label} tabIndex={0}>
+        {body}
+      </p>
     </details>
   );
 }

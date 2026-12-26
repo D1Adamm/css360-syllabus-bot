@@ -1,4 +1,4 @@
-import type { ModelCheck, PreparationStatus } from './classroomPreparation';
+import { nothingCached, type ModelCheck, type PreparationStatus } from './classroomPreparation';
 import { versionNumber } from './courseTraining';
 import { professorCoursePath } from './roleRoutes';
 import type { SyllabusStatus } from '../types';
@@ -59,31 +59,31 @@ export function classChecks({
 
   const answersCheck = (): ClassCheck => {
     if (!preparation) {
-      return unknown('answers', 'The prepared answers');
+      return unknown('answers', 'The cached answers');
     }
     const { counts } = preparation;
     if (preparation.running) {
       return {
         id: 'answers',
         state: 'wait',
-        text: `Answers are being prepared, ${counts.readyAnswers} of ${counts.expectedAnswers} ready`,
+        text: `Answers are being cached, ${counts.readyAnswers} of ${counts.expectedAnswers} done`,
       };
     }
     if (!preparation.enabled) {
-      return { id: 'answers', state: 'wait', text: 'Preparing answers is switched off on this server' };
+      return { id: 'answers', state: 'wait', text: 'Caching is switched off on this server' };
     }
     const { fullyPreparedQuestions: ready, selectedQuestions: chosen } = counts;
     if (chosen > 0 && ready >= chosen) {
       return {
         id: 'answers',
         state: 'done',
-        text: `${ready === 1 ? '1 question answers' : `${ready} questions answer`} at once`,
+        text: `The answers to ${ready === 1 ? '1 question' : `${ready} questions`} are cached`,
       };
     }
     return {
       id: 'answers',
       state: 'todo',
-      text: ready > 0 ? `${ready} of ${chosen} chosen questions answer at once` : 'No answers are prepared yet',
+      text: ready > 0 ? `The answers to ${ready} of ${chosen} chosen questions are cached` : nothingCached(preparation),
     };
   };
 

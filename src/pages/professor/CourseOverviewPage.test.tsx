@@ -57,7 +57,7 @@ describe('CourseOverviewPage', () => {
     for (const [label, line, page] of [
       ['Questions', '1 approved, 1 waiting', 'examples'],
       ['Model', 'No model yet', 'model'],
-      ['Class', '3 students joined, 20 questions prepared', 'invite'],
+      ['Class', '3 students joined, 20 questions cached', 'invite'],
       ['Results', '1 rating from students', 'results'],
       ['Syllabus', 'The answers come from s.pdf', 'syllabus'],
     ] as const) {

@@ -121,7 +121,7 @@ export function ProfessorCoursesPage() {
       )}
 
       {state.status === 'loading' && (
-        <p className="lead" role="status">
+        <p className="lead" role="status" data-loading>
           Loading your courses…
         </p>
       )}

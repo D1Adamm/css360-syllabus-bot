@@ -94,7 +94,7 @@ export function PeoplePage() {
         onRetry={() => void load()}
       />
     ) : (
-      <p className="ui-text-muted" role="status">
+      <p className="ui-text-muted" role="status" data-loading>
         Loading people…
       </p>
     );
@@ -105,7 +105,8 @@ export function PeoplePage() {
   const ended = invitations.filter(({ status }) => status !== 'active');
 
   return (
-    <div className="page-narrow">
+    // The names of the courses come on their own, and make their links wider.
+    <div className="page-narrow" data-loading={coursesState.status === 'loading' ? true : undefined}>
       <div className="page-top">
         <h1 className="ui-page-header__title">
           {enabled === 1 ? 'Only you can sign in' : `${enabled} people can sign in`}

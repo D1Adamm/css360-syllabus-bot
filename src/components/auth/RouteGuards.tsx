@@ -70,7 +70,7 @@ function Gate({
 
   if (state.status === 'loading' || recheck) {
     return (
-      <p className="ui-text-muted" role="status" aria-live="polite">
+      <p className="ui-text-muted" role="status" aria-live="polite" data-loading>
         Checking your session…
       </p>
     );

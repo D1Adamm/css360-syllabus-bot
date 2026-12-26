@@ -132,7 +132,7 @@ class PreparationRouteTests(unittest.TestCase):
         self.assertEqual(
             set(question),
             {"seedId", "question", "origin", "source", "sourceLabel", "reviewStatus", "category",
-             "selected", "eligible", "ineligibleReason", "answers"},
+             "selected", "eligible", "ineligibleReason", "answers", "cached"},
         )
         # A question, its source and its readiness; never a training answer.
         self.assertNotIn("response", question)

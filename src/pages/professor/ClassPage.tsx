@@ -37,7 +37,7 @@ export function ClassPage() {
   const name = formatCourseCode(metadata?.name) || 'This course';
 
   return (
-    <div>
+    <div data-loading={settled ? undefined : true}>
       <h1 className="ui-page-header__title">
         {!settled
           ? 'Class'

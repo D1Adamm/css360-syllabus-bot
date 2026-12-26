@@ -22,7 +22,7 @@ export function SettingsPage() {
 
   if (!metadata) {
     return state.status === 'loading' ? (
-      <p className="ui-text-muted" role="status">
+      <p className="ui-text-muted" role="status" data-loading>
         Loading the settings…
       </p>
     ) : (
