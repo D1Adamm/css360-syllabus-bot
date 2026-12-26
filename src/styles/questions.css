@@ -20,11 +20,24 @@
   margin-right: auto;
 }
 
+/* The search box gives way first, so a count going from 9 to 10 does not push the tools to a second line. */
 .toolbar__tools {
   display: flex;
-  flex: 0 1 auto;
+  flex: 1 1 24rem;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--space-2);
+}
+
+@media (min-width: 1181px) {
+  .toolbar__tools {
+    flex-wrap: nowrap;
+  }
+
+  .toolbar__tools .search {
+    width: 6rem;
+    max-width: 10rem;
+  }
 }
 
 .search {

@@ -126,6 +126,12 @@ describe('CreateCoursePage', () => {
     cleanup();
   });
 
+  it('says at once that a file is of the wrong kind', () => {
+    renderCreateCoursePage();
+    selectSyllabusFile('syllabus.docx', 'application/octet-stream');
+    expect(screen.getByRole('alert')).toHaveTextContent(/Only .pdf and .txt/);
+  });
+
   it('requires name, title, term, and syllabus file before saving', async () => {
     renderCreateCoursePage();
 

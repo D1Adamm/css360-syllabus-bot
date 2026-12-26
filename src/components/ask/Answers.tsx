@@ -13,8 +13,15 @@ export interface AnswersProps {
   finished?: boolean;
 }
 
-function settled(state: ApproachState): boolean {
-  return state.status === 'success' || state.status === 'error';
+/** How many answers are in, and how many never came. */
+function progress(ready: number, failed: number, total: number): string {
+  if (ready === total) {
+    return `All ${total} ready`;
+  }
+  if (failed === 0 || ready + failed < total) {
+    return `${ready} of ${total} ready`;
+  }
+  return ready === 0 ? 'No answer came through' : `${ready} of ${total} ready, ${failed} did not work`;
 }
 
 /**
@@ -25,7 +32,9 @@ function settled(state: ApproachState): boolean {
  */
 export function Answers({ states, below, finished }: AnswersProps) {
   const [shown, setShown] = useState<ModelKey>('base');
-  const ready = APPROACHES.filter((approach) => settled(states[approach.key])).length;
+  const count = (status: ApproachState['status']) =>
+    APPROACHES.filter((approach) => states[approach.key].status === status).length;
+  const ready = count('success');
   const total = APPROACHES.length;
 
   return (
@@ -37,7 +46,7 @@ export function Answers({ states, below, finished }: AnswersProps) {
               <span key={approach.key} data-on={index < ready} />
             ))}
           </span>
-          <p role="status">{ready === total ? `All ${total} ready` : `${ready} of ${total} ready`}</p>
+          <p role="status">{progress(ready, count('error'), total)}</p>
         </div>
       )}
 

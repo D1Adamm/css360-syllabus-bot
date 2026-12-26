@@ -51,7 +51,7 @@ function rememberMenuClosed(closed: boolean) {
  * phone it starts closed, behind the one button in the bar at the top.
  */
 export function AppShell() {
-  const { pathname } = useLocation();
+  const { pathname, key } = useLocation();
   const navigate = useNavigate();
   const { state, session, signOut } = useSession();
   const phone = useIsPhone();
@@ -91,9 +91,10 @@ export function AppShell() {
     }
   }, [open]);
 
+  // The key changes with every press of a link, also of the one for the page that is open.
   useEffect(() => {
     setPanelOpen(false);
-  }, [pathname]);
+  }, [key]);
 
   useEffect(() => {
     if (!phone || !panelOpen) {

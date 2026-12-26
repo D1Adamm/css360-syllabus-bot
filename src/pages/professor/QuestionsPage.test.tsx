@@ -137,6 +137,23 @@ describe('QuestionsPage', () => {
       expect(statuses()).toEqual([['s6', 'rejected'], ['s6', 'edited']]);
     });
 
+    it('does not take the second half of a double click on Undo for a new decision', async () => {
+      await show();
+      press('Reject question 6');
+      await within(row(6)).findByText('Rejected');
+      const later = Date.now() + 5000;
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+      press('Undo question 6');
+      const reject = await screen.findByRole('button', { name: 'Reject question 6' });
+      await waitFor(() => expect(reject).toBeEnabled());
+      fireEvent.click(reject);
+      expect(mocks.review).toHaveBeenCalledTimes(2);
+      clock.mockReturnValue(later + 5000);
+      fireEvent.click(reject);
+      clock.mockRestore();
+      expect(mocks.review).toHaveBeenCalledTimes(3);
+    });
+
     it('says on the row that a save failed, and leaves the question waiting', async () => {
       await show();
       mocks.review.mockRejectedValueOnce(new Error('down'));
@@ -220,6 +237,12 @@ describe('QuestionsPage', () => {
       expect(screen.getByText('Question 4 is under Approved.')).toBeInTheDocument();
       press('Show it');
       expect(shown()).toEqual(['4']);
+    });
+
+    it('leads there when it was looked for by its words too', async () => {
+      await show();
+      search(String(SEEDS[3]!.question ?? SEEDS[3]!.instruction));
+      expect(screen.getByText('Question 4 is under Approved.')).toBeInTheDocument();
     });
 
     it('filters by category and clears', async () => {

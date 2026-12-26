@@ -196,7 +196,12 @@ export function CreateCoursePage() {
 
         <SyllabusDropzone
           file={values.syllabusFile}
-          onSelect={(file) => updateField('syllabusFile', file)}
+          onSelect={(file) => {
+            updateField('syllabusFile', file);
+            if (file) {
+              setErrors((current) => ({ ...current, syllabusFile: validateSyllabusFile(file) }));
+            }
+          }}
           disabled={saving}
           error={errors.syllabusFile}
         />

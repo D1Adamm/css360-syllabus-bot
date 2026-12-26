@@ -17,7 +17,6 @@ import { toUserMessage } from '../../lib/errorMessages';
 import { findDuplicateExampleIds } from '../../lib/exampleDuplicates';
 import {
   matchesSearch,
-  numbersIn,
   QUESTION_TABS,
   questionsAsText,
   tabOf,
@@ -31,7 +30,7 @@ import { downloadFile } from '../../utils/exportData';
 
 /** How long after the list moves a press is taken to be a leftover one. */
 const SETTLE_MS = 1000;
-/** Approve or Reject turns into Undo where it stands; the second half of a double click is not an undo. */
+/** Approve or Reject turns into Undo where it stands, and back. The second half of a double click is neither. */
 const UNDO_GUARD_MS = 600;
 /** The list is read again this often while the page is open, faster while questions are being written. */
 const REFRESH_MS = 60_000;
@@ -156,6 +155,7 @@ export function QuestionsPage() {
   }, [refresh, writing]);
 
   const decidedAt = useRef(new Map<string, number>());
+  const undoneAt = useRef(new Map<string, number>());
 
   const remember = useCallback((item: CourseQuestion) => {
     decidedAt.current.set(item.id, Date.now());
@@ -172,7 +172,11 @@ export function QuestionsPage() {
   const decide = useCallback(
     async (id: string, decision: Decision): Promise<boolean> => {
       const item = byId.get(id);
-      if (!item || Date.now() < settledAt.current) {
+      if (
+        !item ||
+        Date.now() < settledAt.current ||
+        Date.now() - (undoneAt.current.get(id) ?? 0) < UNDO_GUARD_MS
+      ) {
         return false;
       }
       setSaid('');
@@ -196,6 +200,7 @@ export function QuestionsPage() {
       }
       setUnsaved((current) => without(current, [id]));
       if (await undo(id, before)) {
+        undoneAt.current.set(id, Date.now());
         setDecided((current) => without(current, [id]));
       } else {
         setUnsaved((current) => new Map(current).set(id, ''));
@@ -542,6 +547,7 @@ export function QuestionsPage() {
                 all={all}
                 tab={tab}
                 search={search}
+                category={category}
                 filtered={search.trim() !== '' || category !== ''}
                 onOpenTab={openTab}
                 onClear={() => {
@@ -682,6 +688,7 @@ function NothingShown({
   all,
   tab,
   search,
+  category,
   filtered,
   onOpenTab,
   onClear,
@@ -689,6 +696,7 @@ function NothingShown({
   all: CourseQuestion[];
   tab: QuestionTab;
   search: string;
+  category: string;
   filtered: boolean;
   onOpenTab: (tab: QuestionTab) => void;
   onClear: () => void;
@@ -700,9 +708,10 @@ function NothingShown({
       </p>
     );
   }
-  // Looked up by number, but it is under another tab: say which.
-  const numbers = numbersIn(search);
-  const elsewhere = numbers ? all.filter((item) => numbers.has(item.number)) : [];
+  // Looked for, but it is under another tab: say which.
+  const elsewhere = search.trim()
+    ? all.filter((item) => matchesSearch(item, search) && (!category || item.category === category))
+    : [];
   const other = elsewhere[0]?.tab;
   return (
     <div className="list-empty">
@@ -710,7 +719,7 @@ function NothingShown({
         {other
           ? elsewhere.length === 1
             ? `Question ${elsewhere[0]!.number} is under ${QUESTION_TABS.find(({ id }) => id === other)!.label}.`
-            : 'Those questions are under other tabs.'
+            : `${elsewhere.length} questions are under other tabs.`
           : 'Nothing matches.'}
       </p>
       {other ? (

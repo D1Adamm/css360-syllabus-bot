@@ -542,6 +542,7 @@ describe('AskAndRatePage manual comparison runs', () => {
       ).toBeInTheDocument();
       expect(screen.queryByText('RAG unavailable')).not.toBeInTheDocument();
     });
+    expect(await screen.findByText('3 of 4 ready, 1 did not work')).toBeInTheDocument();
   });
 
   it('keeps Fine-Tuned calls functional alongside sequential Base then RAG', async () => {
