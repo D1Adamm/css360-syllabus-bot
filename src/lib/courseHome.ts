@@ -55,9 +55,9 @@ export function courseNextStep(facts: CourseHomeFacts): NextStep {
   }
   if (preparation?.enabled && !preparation.running && preparation.counts.readyAnswers === 0 && preparation.questions.length > 0) {
     return {
-      heading: 'No answers are ready before class yet',
-      detail: 'Prepared questions answer right away, so nobody waits in class.',
-      action: 'Prepare answers',
+      heading: 'No answers are cached yet',
+      detail: 'Cached answers show right away, so nobody waits in class.',
+      action: 'Cache answers',
       to: professorCoursePath(courseId, 'invite'),
     };
   }

@@ -52,7 +52,7 @@ export function CourseTeachers({ courseId }: { courseId: string }) {
     <section className="card" aria-labelledby="teachers-title">
       <h2 id="teachers-title">Who teaches this course</h2>
       {users === 'loading' && (
-        <p className="card__lead" role="status">
+        <p className="card__lead" role="status" data-loading>
           Loading…
         </p>
       )}

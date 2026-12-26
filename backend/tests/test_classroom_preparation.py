@@ -458,7 +458,7 @@ class EligibilityTests(PreparationTestCase):
         self.assertEqual((listed[rejected]["eligible"], listed[rejected]["ineligibleReason"]), (False, "rejected"))
         self.assertIsNone(listed[rejected]["answers"])
         self.assertEqual(status["counts"]["selectedQuestions"], 2)
-        self.assertTrue(any("can no longer be prepared" in notice for notice in status["notices"]))
+        self.assertTrue(any("can no longer be cached" in notice for notice in status["notices"]))
 
         await prep.start(COURSE)
         await self.finish()

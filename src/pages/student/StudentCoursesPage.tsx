@@ -20,7 +20,7 @@ export function StudentCoursesPage() {
       <h1 className="ui-page-header__title">{none ? 'Join your first course' : 'Which course?'}</h1>
       {none && <p className="lead">Your instructor has a class code for you.</p>}
       {state.status === 'loading' && (
-        <p className="lead" role="status">
+        <p className="lead" role="status" data-loading>
           Loading your courses…
         </p>
       )}

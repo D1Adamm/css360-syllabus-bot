@@ -148,7 +148,7 @@ export function SyllabusSettings({
       <ConfirmDialog
         open={asking}
         title={`Replace the syllabus with ${file?.name ?? 'this file'}?`}
-        description="Students get answers from the new one as soon as it has been read. Answers prepared before class have to be prepared again."
+        description="Students get answers from the new one as soon as it has been read. Answers cached before class have to be cached again."
         confirmLabel="Replace syllabus"
         onCancel={() => {
           setAsking(false);

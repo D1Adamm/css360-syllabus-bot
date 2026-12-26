@@ -85,10 +85,10 @@ describe('which questions to offer', () => {
   it('says where a chosen question stands', () => {
     const answers = (rag: 'ready' | 'missing', fineTuned: 'ready' | 'not_expected') =>
       question('q', 'Q', { selected: true, answers: { base: 'ready', rag, fineTuned, fineTunedRag: fineTuned } });
-    expect(answersLine(answers('ready', 'ready'))).toBe('Ready');
-    expect(answersLine(answers('missing', 'ready'))).toBe('3 of 4 answers ready');
+    expect(answersLine(answers('ready', 'ready'))).toBe('Cached');
+    expect(answersLine(answers('missing', 'ready'))).toBe('3 of 4 answers cached');
     // A course without a model has two answers, and those can be complete.
-    expect(answersLine(answers('ready', 'not_expected'))).toBe('Ready');
+    expect(answersLine(answers('ready', 'not_expected'))).toBe('Cached');
     expect(answersLine(question('q', 'Q', { selected: true, eligible: false }))).toMatch(/skipped/);
   });
 });

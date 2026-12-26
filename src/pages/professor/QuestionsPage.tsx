@@ -505,7 +505,7 @@ export function QuestionsPage() {
       </div>
 
       {loading ? (
-        <p className="list-line" role="status">
+        <p className="list-line" role="status" data-loading>
           Loading the questions…
         </p>
       ) : (

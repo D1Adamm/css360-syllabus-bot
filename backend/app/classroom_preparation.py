@@ -389,7 +389,7 @@ def _reap() -> None:
 
 
 FORCED_STOP_MESSAGE = (
-    "Preparation was stopped while an answer was still being generated, so that one "
+    "Caching was stopped while an answer was still being generated, so that one "
     "answer was not saved. Your completed answers are saved."
 )
 
@@ -452,16 +452,16 @@ def _classify_failure(exc: BaseException) -> tuple[str, str]:
     """`(scope, plain message)`: scope is fineTuned, base, question or other."""
     code = getattr(exc, "code", None)
     if code in FINETUNED_FAILURE_CODES:
-        return "fineTuned", "The course's fine-tuned model did not respond, so those answers could not be prepared."
+        return "fineTuned", "The course's fine-tuned model did not respond, so those answers could not be cached."
     if code == SYLLABUS_NOT_INDEXED:
-        return "question", "No matching syllabus text was found for a question, so its RAG answers could not be prepared."
+        return "question", "No matching syllabus text was found for a question, so its RAG answers could not be cached."
     if code in BASE_FAILURE_CODES:
         return "base", "The base model did not respond."
     if is_busy_exception(exc):
-        return "other", "The server was too busy to prepare an answer."
+        return "other", "The server was too busy to cache an answer."
     if isinstance(exc, HTTPException):
         return "other", "An answer could not be generated."
-    return "other", "An unexpected problem stopped an answer from being prepared."
+    return "other", "An unexpected problem stopped an answer from being cached."
 
 
 def _next_item(plan: Plan, run: Run) -> tuple[dict[str, Any], str] | None:
@@ -490,8 +490,8 @@ def _unavailable_message(conditions: list[str]) -> str:
     named = labels[0] if len(labels) == 1 else ", ".join(labels[:-1]) + " and " + labels[-1]
     verb = "was" if len(labels) == 1 else "were"
     return (
-        f"Preparation paused because {named} {verb} unavailable, so those answers could not be "
-        "prepared. Your completed answers are saved. Prepare again later to finish."
+        f"Caching paused because {named} {verb} unavailable, so those answers could not be "
+        "cached. Your completed answers are saved. Cache them again later to finish."
     )
 
 
@@ -576,7 +576,7 @@ async def _work(run: Run) -> None:
             if current_mode().is_gpu:
                 await _finish(
                     run, "stopped", "gpu_mode",
-                    "The site switched to the GPU server, so preparation stopped. Your completed answers are saved.",
+                    "The site switched to the GPU server, so caching stopped. Your completed answers are saved.",
                 )
                 return
 
@@ -634,7 +634,7 @@ async def _work(run: Run) -> None:
                 run.failed += 1
                 run.last_problem = (
                     "An answer was generated but not saved, because the syllabus, a model "
-                    "or the selection changed while it was being prepared."
+                    "or the selection changed while it was being cached."
                 )
                 consecutive_failures += 1
             else:
@@ -647,13 +647,13 @@ async def _work(run: Run) -> None:
                 await _finish(run, "failed", "repeated_failures", run.last_problem)
                 return
     except asyncio.CancelledError:
-        _finish_sync(run, "stopped", "cancelled", "Preparation was interrupted. Your completed answers are saved.")
+        _finish_sync(run, "stopped", "cancelled", "Caching was interrupted. Your completed answers are saved.")
         raise
     except Exception:  # noqa: BLE001 - a run must always end in a recorded state
         logger.exception("classroom preparation: run for %s failed", run.course_id)
         await _finish(
             run, "failed", "internal_error",
-            "Preparation stopped because of an unexpected problem. Your completed answers are saved.",
+            "Caching stopped because of an unexpected problem. Your completed answers are saved.",
         )
 
 
@@ -679,23 +679,23 @@ async def start(course_id: str, *, started_by: str | None = None) -> Run:
     if current_mode().is_gpu:
         raise PreparationRefused(
             "gpu_mode",
-            "The site is using the GPU server right now. Answers are prepared only in normal (VM) mode.",
+            "The site is using the GPU server right now. Answers are cached only in normal (VM) mode.",
         )
     if _active is not None:
         raise PreparationRefused(
             "another_course",
-            "Another course's answers are being prepared right now. Only one course is prepared at a time.",
+            "Another course's answers are being cached right now. Only one course is cached at a time.",
         )
     plan = await build_plan(course_id)
     if not plan.questions:
-        raise PreparationRefused("nothing_selected", "Select at least one question to prepare.")
+        raise PreparationRefused("nothing_selected", "Select at least one question to cache.")
     # A second request may have started a run while this one was reading.
     if _active is not None:
         if _active.course_id == course_id:
             return _active
         raise PreparationRefused(
             "another_course",
-            "Another course's answers are being prepared right now. Only one course is prepared at a time.",
+            "Another course's answers are being cached right now. Only one course is cached at a time.",
         )
     run = Run(course_id=course_id, started_by=started_by, started_at=datetime.now(timezone.utc))
     run.begun = asyncio.get_running_loop().create_future()
@@ -752,12 +752,12 @@ async def shutdown() -> None:
 # --------------------------------------------------------------------------- #
 
 CONDITION_NOTICES = {
-    REASON_NO_COURSE_MODEL: "This course has no active fine-tuned model, so only Base and RAG answers are prepared.",
-    REASON_NO_INDEX: "This course's syllabus is not indexed yet, so RAG answers cannot be prepared.",
-    REASON_FINETUNED_SERVICE: "The course's fine-tuned model is unavailable right now, so those answers cannot be prepared.",
-    REASON_FINETUNED_MODEL: "The course's fine-tuned model is unavailable right now, so those answers cannot be prepared.",
-    REASON_BASE_MODEL: "The base model is unavailable right now, so Base and RAG answers cannot be prepared.",
-    REASON_EMBEDDING_MODEL: "Syllabus search is unavailable right now, so RAG answers cannot be prepared.",
+    REASON_NO_COURSE_MODEL: "This course has no active fine-tuned model, so only Base and RAG answers are cached.",
+    REASON_NO_INDEX: "This course's syllabus is not indexed yet, so RAG answers cannot be cached.",
+    REASON_FINETUNED_SERVICE: "The course's fine-tuned model is unavailable right now, so those answers cannot be cached.",
+    REASON_FINETUNED_MODEL: "The course's fine-tuned model is unavailable right now, so those answers cannot be cached.",
+    REASON_BASE_MODEL: "The base model is unavailable right now, so Base and RAG answers cannot be cached.",
+    REASON_EMBEDDING_MODEL: "Syllabus search is unavailable right now, so RAG answers cannot be cached.",
 }
 
 
@@ -788,32 +788,32 @@ def _headline(state: str, counts: dict[str, int], run: Run | None, plan: Plan, i
     selected, full = counts["selectedQuestions"], counts["fullyPreparedQuestions"]
     if state == "preparing":
         if run is not None and run.waiting == "quiet":
-            return "Waiting for students to finish. Preparation continues on its own when the site is quiet."
+            return "Waiting for students to finish. Caching continues on its own when the site is quiet."
         if run is not None and run.waiting == "starter":
-            return "Waiting for example generation to finish. Preparation continues on its own afterwards."
+            return "Waiting for example generation to finish. Caching continues on its own afterwards."
         if run is not None and run.current is not None:
-            return f"Preparing classroom answers. Currently generating {CONDITION_LABELS[run.current['condition']]}."
-        return "Preparing classroom answers."
+            return f"Caching classroom answers. Currently generating {CONDITION_LABELS[run.current['condition']]}."
+        return "Caching classroom answers."
     if state == "stopping":
         return "Stopping after the current answer. Your completed answers are saved."
     if state == "ready":
         return f"All {_plural(selected, 'question')} are ready for class." if selected != 1 else "The selected question is ready for class."
     if state == "stopped":
         if interrupted:
-            return "Preparation was interrupted when the server restarted. Your completed answers are saved and students can use them."
+            return "Caching was interrupted when the server restarted. Your completed answers are saved and students can use them."
         last_message = (plan.last_run or {}).get("message")
-        return last_message or "Preparation stopped. Your completed answers are saved and students can use them now."
+        return last_message or "Caching stopped. Your completed answers are saved and students can use them now."
     if state == "failed":
-        problem = (plan.last_run or {}).get("message") or "An answer could not be prepared."
-        return f"Preparation stopped because of a problem. {problem} Your completed answers are saved."
+        problem = (plan.last_run or {}).get("message") or "An answer could not be cached."
+        return f"Caching stopped because of a problem. {problem} Your completed answers are saved."
     if state == "partially_ready":
         return (
             f"{full} of {_plural(selected, 'question')} fully ready. "
-            "Students can already use every prepared answer."
+            "Students can already use every cached answer."
         )
     if selected == 0:
-        return "Choose the questions you want ready for class, then prepare their answers."
-    return f"{_plural(selected, 'question')} selected. No answers are prepared yet."
+        return "Choose the questions you want ready for class, then cache their answers."
+    return f"{_plural(selected, 'question')} selected. No answers are cached yet."
 
 
 async def course_status(course_id: str) -> dict[str, Any]:
@@ -853,11 +853,11 @@ async def course_status(course_id: str) -> dict[str, Any]:
 
     notices: list[str] = []
     if not enabled:
-        notices.append("Classroom answers are switched off on this server, so prepared answers are not used yet.")
+        notices.append("Classroom answers are switched off on this server, so cached answers are not used yet.")
     if on_gpu:
-        notices.append("The site is using the GPU server right now. Answers are prepared and used only in normal (VM) mode.")
+        notices.append("The site is using the GPU server right now. Answers are cached and used only in normal (VM) mode.")
     if other_course_running:
-        notices.append("Another course's answers are being prepared right now. Only one course is prepared at a time.")
+        notices.append("Another course's answers are being cached right now. Only one course is cached at a time.")
     for reason in dict.fromkeys(plan.conditions[c].reason for c in CONDITIONS):
         if reason in CONDITION_NOTICES and CONDITION_NOTICES[reason] not in notices:
             notices.append(CONDITION_NOTICES[reason])
@@ -868,12 +868,12 @@ async def course_status(course_id: str) -> dict[str, Any]:
     if counts["outdatedAnswers"] > 0:
         notices.append(
             f"{_plural(counts['outdatedAnswers'], 'answer')} out of date because the syllabus or a model changed. "
-            "Prepare the remaining answers to refresh them."
+            "Cache the remaining answers to refresh them."
         )
     ineligible = sum(1 for item in plan.listing if item["selected"] and not item["eligible"])
     if ineligible:
         notices.append(
-            f"{_plural(ineligible, 'selected question')} can no longer be prepared (rejected, or a student's "
+            f"{_plural(ineligible, 'selected question')} can no longer be cached (rejected, or a student's "
             "question that is not approved) and will be skipped."
         )
     if state == "partially_ready" and plan.last_run and plan.last_run.get("message"):

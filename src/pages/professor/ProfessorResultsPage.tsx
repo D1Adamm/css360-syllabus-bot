@@ -44,7 +44,7 @@ export function ProfessorResultsPage() {
 
   if (state.status === 'loading') {
     return (
-      <p className="ui-text-muted" role="status">
+      <p className="ui-text-muted" role="status" data-loading>
         Loading results…
       </p>
     );

@@ -269,9 +269,60 @@
   }
 }
 
-.answer__passage {
+/* The parts of the syllabus an answer read: headings, one open at a time. */
+.passages {
+  margin: 0.375rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.more__body .passages + p {
+  margin-top: 0.75rem;
+}
+
+.passages li {
+  border-top: 1px solid var(--c-line);
+}
+
+.passages li > b {
   display: block;
-  white-space: pre-wrap;
+  padding: 0.625rem 0;
+  font-weight: var(--weight-medium);
+}
+
+/* A long part scrolls in its own space, so the page stays short. */
+.passages .answer__passage {
+  max-height: 11.5rem;
+  overflow-y: auto;
+  margin: 0 0 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--c-soft);
+  color: var(--c-text);
+  scrollbar-width: thin;
+  white-space: pre-line;
+}
+
+.more .passages details summary {
+  align-items: baseline;
+  min-height: 0;
+  padding: 0.625rem 0;
+  color: var(--c-text);
+  font-weight: var(--weight-medium);
+  line-height: 1.35;
+}
+
+.more .passages summary svg {
+  flex: none;
+  transform: translateY(1px);
+}
+
+.more .passages details:not([open]) > summary svg {
+  transform: translateY(1px);
+}
+
+.more .passages details[open] > summary svg {
+  transform: rotate(90deg);
 }
 
 /* "Where this came from", "Older versions", "Details". */

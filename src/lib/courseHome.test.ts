@@ -51,10 +51,10 @@ describe('courseNextStep', () => {
     expect(next({ ...trained, admin: true }).to).toBe('/professor/course/demo/model');
   });
 
-  it('names the class code and prepared answers, but only when it knows they are missing', () => {
+  it('names the class code and cached answers, but only when it knows they are missing', () => {
     expect(next({ hasCode: false }).action).toBe('Create a class code');
     expect(next({ hasCode: null }).heading).toBe('DEMO 1 is ready for class');
-    expect(next({ preparation: preparation() }).action).toBe('Prepare answers');
+    expect(next({ preparation: preparation() }).action).toBe('Cache answers');
     expect(next({ preparation: null }).heading).toBe('DEMO 1 is ready for class');
     expect(next({ preparation: preparation({ enabled: false }) }).heading).toBe('DEMO 1 is ready for class');
   });

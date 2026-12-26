@@ -118,7 +118,7 @@ export function startPreparation(courseId: string): Promise<PreparationStatus> {
     'POST',
     path(courseId, '/start'),
     undefined,
-    'Preparation could not be started.',
+    'Caching could not be started.',
     UNREACHABLE,
   );
 }
@@ -128,7 +128,7 @@ export function stopPreparation(courseId: string): Promise<PreparationStatus> {
     'POST',
     path(courseId, '/stop'),
     undefined,
-    'Preparation could not be stopped.',
+    'Caching could not be stopped.',
     UNREACHABLE,
   );
 }
@@ -171,9 +171,9 @@ export function answersLine(question: PreparationQuestion): string {
   const states = Object.values(question.answers ?? {}).filter((state) => state !== 'not_expected');
   const ready = states.filter((state) => state === 'ready').length;
   if (states.length === 0 || ready === 0) {
-    return 'Not prepared yet';
+    return 'Not cached yet';
   }
-  return ready === states.length ? 'Ready' : `${ready} of ${states.length} answers ready`;
+  return ready === states.length ? 'Cached' : `${ready} of ${states.length} answers cached`;
 }
 
 /** The mark on the version students get, for one course's staff. */

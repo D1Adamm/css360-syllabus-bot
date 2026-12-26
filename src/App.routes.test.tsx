@@ -420,13 +420,13 @@ describe('route guards', () => {
   it('gives administrators and professors the same Class page, from the old addresses too', async () => {
     const professor = renderAt(`/professor/course/${COURSE}/prepare`, 'professor');
     await expectLocation(professor, `/professor/course/${COURSE}/invite`);
-    expect(await professor.findByRole('heading', { name: 'Answers ready before class' })).toBeInTheDocument();
+    expect(await professor.findByRole('heading', { name: 'Cache answers before class' })).toBeInTheDocument();
     expect(professor.queryByText(/as student/i)).toBeNull();
     cleanup();
 
     const admin = renderAt(`/admin/courses/${OTHER}/prepare`, 'admin');
     await expectLocation(admin, `/professor/course/${OTHER}/invite`);
-    expect(await admin.findByRole('heading', { name: 'Answers ready before class' })).toBeInTheDocument();
+    expect(await admin.findByRole('heading', { name: 'Cache answers before class' })).toBeInTheDocument();
     expect(admin.queryByText(/as student/i)).toBeNull();
     cleanup();
 

@@ -22,7 +22,7 @@ export function ToDoPage() {
 
   if (state.status === 'loading') {
     return (
-      <p className="ui-text-muted" role="status">
+      <p className="ui-text-muted" role="status" data-loading>
         Checking every course…
       </p>
     );

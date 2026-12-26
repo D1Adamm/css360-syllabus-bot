@@ -34,11 +34,11 @@ answers on the course's **Class** page.
    only once an instructor has approved it. Rejected questions are not listed.
    Nothing is selected until someone ticks it, and a selection is saved as it
    is made.
-2. **Prepare answers.** One button. The server asks each of the four
-   approaches for its real answer to each selected question, one generation at
-   a time, and stores every answer as soon as it exists.
+2. **Cache answers.** One button, **Cache N questions**. The server asks each
+   of the four approaches for its real answer to each selected question, one
+   generation at a time, and stores every answer as soon as it exists.
 3. **Stop** at any time. Everything prepared so far is kept and students can
-   use it at once. **Prepare remaining answers** carries on later and
+   use it at once. **Cache the rest** carries on later and
    generates only what is missing or out of date.
 
 Selecting a question is separate from everything else about it:

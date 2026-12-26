@@ -138,7 +138,10 @@ describe('ProfessorAskPage', () => {
 
     // Sources are shown as on the student page.
     expect(within(card('RAG')).getByText('Office Hours')).toBeInTheDocument();
-    expect(within(card('RAG')).getByText('Tuesdays 2-3pm')).toBeInTheDocument();
+    // The part's text stays folded away until somebody presses its name.
+    const passage = within(card('RAG')).getByText('Tuesdays 2-3pm');
+    expect(passage).not.toBeVisible();
+    expect(passage.closest('details')).not.toHaveAttribute('open');
 
     // Nothing for the study: no rating, no contribution, no run for the student page to find.
     expect(research.createEvaluation).not.toHaveBeenCalled();

@@ -13,12 +13,16 @@ import { Icon } from '../ui/Icon';
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
 
-/** Getting the four answers to chosen questions ready, so they come at once in class. */
+/** Caching the four answers to chosen questions, so nobody waits for them in class. */
 export function PrepareAnswers({ courseId, classroom }: { courseId: string; classroom: UseClassroomPreparationResult }) {
   const { state, retry } = classroom;
   return (
     <section className="card" aria-labelledby="prepare-title">
-      <h2 id="prepare-title">Answers ready before class</h2>
+      <h2 id="prepare-title">Cache answers before class</h2>
+      <p className="card__lead">
+        Caching means the answers are written now and saved. When a student asks one of these questions, the saved
+        answers show right away, so nobody waits.
+      </p>
       {state.status === 'loading' && (
         <p className="card__lead" role="status">
           Checking the answers…
@@ -26,8 +30,8 @@ export function PrepareAnswers({ courseId, classroom }: { courseId: string; clas
       )}
       {state.status === 'unavailable' && (
         <ErrorState
-          title="The answers could not be checked"
-          message="Answers that were already prepared still work."
+          title="The cached answers could not be checked"
+          message="Answers that were already cached still work."
           onRetry={retry}
         />
       )}
@@ -69,7 +73,7 @@ function Prepare({
   if (!running && ticked.size === 0 && !chosenByHand) {
     return (
       <>
-        <p className="card__lead">Approve some questions first. Then their answers can be prepared here.</p>
+        <p className="card__lead">Approve some questions first. Then their answers can be cached here.</p>
         <div className="card__actions">
           <LinkButton to={professorCoursePath(courseId, 'examples')}>Open Questions</LinkButton>
         </div>
@@ -83,12 +87,12 @@ function Prepare({
       ? 'Waiting while students are asking. It carries on by itself.'
       : 'You can close the page. It carries on by itself.'
     : suggesting
-      ? `The ${ticked.size === 1 ? 'newest approved question is' : `${ticked.size} newest approved questions are`} chosen for you. Their answers then come at once, so nobody waits in class.`
+      ? `The ${ticked.size === 1 ? 'newest approved question is' : `${ticked.size} newest approved questions are`} chosen for you.`
       : chosen.length === 0
         ? 'No questions are chosen.'
         : left <= 0
-          ? `${plural(counts.selectedQuestions, 'question')} will answer at once in class.`
-          : `${counts.fullyPreparedQuestions} of ${plural(counts.selectedQuestions, 'question')} will answer at once in class.`;
+          ? `The answers to ${plural(counts.selectedQuestions, 'question')} are cached.`
+          : `The answers to ${counts.fullyPreparedQuestions} of ${plural(counts.selectedQuestions, 'question')} are cached.`;
 
   return (
     <>
@@ -98,9 +102,9 @@ function Prepare({
 
       {(running || (counts.readyAnswers > 0 && left > 0)) && (
         <div className="meter-line">
-          <progress value={counts.readyAnswers} max={counts.expectedAnswers || 1} aria-label="Answers ready" />
+          <progress value={counts.readyAnswers} max={counts.expectedAnswers || 1} aria-label="Answers cached" />
           <span>
-            {counts.readyAnswers} of {counts.expectedAnswers} answers ready
+            {counts.readyAnswers} of {counts.expectedAnswers} answers cached
           </span>
         </div>
       )}
@@ -120,17 +124,17 @@ function Prepare({
                 disabled={!status.enabled}
                 onClick={() => prepare([...ticked])}
               >
-                Prepare {plural(ticked.size, 'question')}
+                Cache {plural(ticked.size, 'question')}
               </Button>
             )}
             {!suggesting && status.canStart && (
               <Button variant="primary" loading={busy && !saving} loadingLabel="Starting…" disabled={saving} onClick={start}>
-                {counts.readyAnswers > 0 ? 'Prepare the rest' : `Prepare ${plural(chosen.length, 'question')}`}
+                {counts.readyAnswers > 0 ? 'Cache the rest' : `Cache ${plural(chosen.length, 'question')}`}
               </Button>
             )}
             {!suggesting && chosen.length > 0 && suggested.length > 0 && !chosenByHand && (
               <Button disabled={busy} onClick={() => prepare([...ticked, ...suggested.map((question) => question.seedId)])}>
-                Add {suggested.length === 1 ? 'the newest approved question' : `the ${suggested.length} newest approved questions`}
+                Cache {suggested.length === 1 ? 'the newest approved question' : `the ${suggested.length} newest approved questions`} too
               </Button>
             )}
           </>

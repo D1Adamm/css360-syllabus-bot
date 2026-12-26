@@ -58,7 +58,7 @@ export function ActivityPage() {
         onRetry={() => void load()}
       />
     ) : (
-      <p className="ui-text-muted" role="status">
+      <p className="ui-text-muted" role="status" data-loading>
         Loading activity…
       </p>
     );

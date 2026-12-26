@@ -94,7 +94,7 @@ export function PeoplePage() {
         onRetry={() => void load()}
       />
     ) : (
-      <p className="ui-text-muted" role="status">
+      <p className="ui-text-muted" role="status" data-loading>
         Loading people…
       </p>
     );

@@ -92,7 +92,7 @@ export function AskBox({
       </form>
 
       {/* Holds the row's height, so the page does not jump when they arrive. */}
-      {suggestionsLoading && <div className="suggestions suggestions--loading" aria-hidden="true" />}
+      {suggestionsLoading && <div className="suggestions suggestions--loading" aria-hidden="true" data-loading />}
 
       {!suggestionsLoading && others.length > 0 && (
         <ul className="suggestions" aria-label="Suggested questions">

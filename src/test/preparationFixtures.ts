@@ -63,7 +63,7 @@ export function preparation(overrides: Partial<PreparationStatus> = {}): Prepara
       fineTuned: { label: 'Fine-Tuned', expected: true, available: true, reason: null },
       fineTunedRag: { label: 'Fine-Tuned + RAG', expected: true, available: true, reason: null },
     },
-    message: '2 questions selected. No answers are prepared yet.',
+    message: '2 questions selected. No answers are cached yet.',
     notices: [],
     lastRun: null,
     questions: [
@@ -104,7 +104,7 @@ export function eightyOfOneTwenty(overrides: Partial<PreparationStatus> = {}): P
       fullyPreparedQuestions: 20,
       preparableAnswers: 40,
     },
-    message: '20 of 30 questions fully ready. Students can already use every prepared answer.',
+    message: '20 of 30 questions fully ready. Students can already use every cached answer.',
     ...overrides,
   });
 }

@@ -103,7 +103,7 @@ export function ModelPage() {
 
   if (state.status === 'loading') {
     return (
-      <p className="ui-text-muted" role="status">
+      <p className="ui-text-muted" role="status" data-loading>
         Loading the course model…
       </p>
     );

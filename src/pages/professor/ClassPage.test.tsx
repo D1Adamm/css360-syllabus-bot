@@ -66,7 +66,7 @@ describe('ClassPage: is the class ready', () => {
   it('says what is left to do', async () => {
     show();
     expect(await screen.findByRole('heading', { level: 1, name: 'One thing to do before class' })).toBeInTheDocument();
-    expect(within(screen.getByRole('list', { name: 'Ready for class' })).getByText('20 of 30 chosen questions answer at once')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Ready for class' })).getByText('The answers to 20 of 30 chosen questions are cached')).toBeInTheDocument();
   });
 
   it('does not call a course ready when something could not be read', async () => {
@@ -136,10 +136,10 @@ describe('ClassPage: how students join', () => {
 });
 
 describe('ClassPage: answers before class', () => {
-  it('chooses the newest fifty and saves them only when Prepare is pressed', async () => {
+  it('chooses the newest fifty and saves them only when the button is pressed', async () => {
     server.status = preparation({ questions: approved(60), counts: NONE, canStart: false, startBlockedReason: 'nothing_selected' });
     show();
-    const button = await screen.findByRole('button', { name: 'Prepare 50 questions' });
+    const button = await screen.findByRole('button', { name: 'Cache 50 questions' });
     expect(sent()).toEqual([]);
     fireEvent.click(button);
     await waitFor(() => expect(sent()).toHaveLength(2));
@@ -163,20 +163,20 @@ describe('ClassPage: answers before class', () => {
     await waitFor(() => expect(sent()[0]?.[2]).toEqual({ seedIds: ['q0', 'x'] }));
   });
 
-  it('offers only Stop while answers are being prepared', async () => {
+  it('offers only Stop while answers are being cached', async () => {
     server.status = eightyOfOneTwenty({ state: 'preparing', running: true, canStart: false });
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'Stop' }));
-    expect(screen.queryByRole('button', { name: /^Prepare/ })).toBeNull();
-    expect(screen.getByText('80 of 120 answers ready')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Cache/ })).toBeNull();
+    expect(screen.getByText('80 of 120 answers cached')).toBeInTheDocument();
     await waitFor(() => expect(sent()).toEqual([['POST', '/courses/demo/classroom-preparation/stop', undefined]]));
   });
 
   it('shows the server’s own sentence when a start is refused', async () => {
-    http.sendJson.mockRejectedValue(new ApiError('Another course is being prepared.', 409));
+    http.sendJson.mockRejectedValue(new ApiError('Another course is being cached.', 409));
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Prepare the rest' }));
-    expect(await screen.findByText('Another course is being prepared.')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cache the rest' }));
+    expect(await screen.findByText('Another course is being cached.')).toBeInTheDocument();
   });
 
   it('sends a course with nothing approved to its questions', async () => {

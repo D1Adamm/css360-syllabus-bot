@@ -19,6 +19,7 @@ import { AccountMenu } from './AccountMenu';
 import { CourseIdentity } from './CourseIdentity';
 import { courseNavItems, topNavItems } from './navigation';
 import { NavList } from './NavList';
+import { PageSwap } from './PageSwap';
 import { ThemeSwitch } from './ThemeSwitch';
 import './shell.css';
 
@@ -193,12 +194,12 @@ export function AppShell() {
               <NavList items={top} />
             </nav>
             {course.length > 0 && (
-              <>
+              <div className="menu-group">
                 <CourseIdentity {...identity} />
                 <nav aria-label="This course">
                   <NavList items={course} />
                 </nav>
-              </>
+              </div>
             )}
           </div>
           <ThemeSwitch />
@@ -234,7 +235,9 @@ export function AppShell() {
           </div>
         )}
         <main id="main-content" className="shell-main" tabIndex={-1}>
-          <Outlet />
+          <PageSwap path={pathname}>
+            <Outlet />
+          </PageSwap>
         </main>
       </div>
     </div>
