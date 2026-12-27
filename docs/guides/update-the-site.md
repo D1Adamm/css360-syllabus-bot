@@ -18,6 +18,17 @@ ssh <your UW NetID>@aiswe.uwb.edu
 cd ~/css360-syllabus-bot
 ```
 
+Then paste this once. It lets the database commands below read the password from
+`backend/.env`. Never write `"$DATABASE_URL"` or the password into a command:
+other people signed in to the server can see the text of a running command.
+
+```bash
+withdb() ( set -a; source backend/.env; set +a; r=${DATABASE_URL#*://}; l=${r%%@*}; p=${l#*:}; export PGPASSWORD="$(printf '%b' "${p//\%/\\x}")"; "$@" -d "${DATABASE_URL%%://*}://${l%%:*}@${r#*@}" )
+```
+
+If a later command says `withdb: command not found`, you have signed in again
+since. Paste it again.
+
 ## 1. Look before you touch
 
 ```bash
@@ -33,7 +44,7 @@ This copies the website, the database, the settings and the current version
 into a private folder, and remembers where that folder is.
 
 ```bash
-B=~/backups/deploy-$(date +%Y%m%d-%H%M%S) && mkdir -p "$B" && chmod 700 "$B" && echo "$B" > ~/backups/latest-deploy && git rev-parse HEAD > "$B/previous-commit.txt" && cp -p backend/.env "$B/backend.env" && cp -a /usr/share/nginx/html "$B/html" && (set -a && source backend/.env && set +a && pg_dump "$DATABASE_URL" -Fc -f "$B/database.dump") && pg_restore -l "$B/database.dump" | grep -c 'TABLE DATA'
+B=~/backups/deploy-$(date +%Y%m%d-%H%M%S) && mkdir -p "$B" && chmod 700 "$B" && echo "$B" > ~/backups/latest-deploy && git rev-parse HEAD > "$B/previous-commit.txt" && cp -p backend/.env "$B/backend.env" && cp -a /usr/share/nginx/html "$B/html" && withdb pg_dump -Fc -f "$B/database.dump" && pg_restore -l "$B/database.dump" | grep -c 'TABLE DATA'
 ```
 
 It ends with a number, the count of tables saved, which should be 19 or more.
@@ -77,7 +88,7 @@ The tests cannot touch the real database.
 **Database.** Run this once for each new migration file, in number order:
 
 ```bash
-(set -a && source backend/.env && set +a && psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/db/migrations/<file name>.sql)
+withdb psql -v ON_ERROR_STOP=1 -f backend/db/migrations/<file name>.sql
 ```
 
 Migrations only add things, and running one twice does no harm. The old code
@@ -149,6 +160,11 @@ Then fix the problem on a new branch and merge it. To put the server back on
 newer database, and restoring would erase every rating, question and account
 saved since the backup. The database copy is only for when the data itself is
 damaged.
+
+**Going back leaves `backend/.env` alone, and that is right.** If you ever need
+an old setting, copy that one line out of the saved `backend.env`, not the whole
+file. The database password was changed on 2026-12-27, so the `DATABASE_URL` line
+in any copy saved before then no longer works.
 
 A course's model does not change when you go back. To return to an earlier
 model, see [Go back to an earlier model](train-a-model.md#go-back-to-an-earlier-model).
