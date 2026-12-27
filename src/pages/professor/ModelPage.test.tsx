@@ -14,6 +14,9 @@ const mocks = vi.hoisted(() => ({
   train: vi.fn(),
   give: vi.fn(),
   ask: vi.fn(),
+  check: vi.fn(),
+  startCheck: vi.fn(),
+  saveQuestions: vi.fn(),
 }));
 
 vi.mock('../../context/CourseContext', () => ({ useCourseId: () => 'demo-robotics' }));
@@ -37,6 +40,12 @@ vi.mock('../../lib/trainingRunDb', async (original) => ({
 }));
 vi.mock('../../lib/courseTraining', async (original) => ({ ...(await original<object>()), trainCourse: mocks.train }));
 
+vi.mock('../../lib/answerCheck', () => ({
+  fetchAnswerCheck: mocks.check,
+  startAnswerCheck: mocks.startCheck,
+  saveCheckQuestions: mocks.saveQuestions,
+}));
+
 import { TooLongToTrainError } from '../../lib/prepareTrainingData';
 import { ModelPage } from './ModelPage';
 
@@ -59,6 +68,18 @@ const questions = (old: number, fresh = 0) => ({
     id: `s${index + 1}`, question: `Q${index + 1}`, answer: 'A', reviewStatus: 'approved',
     reviewedAt: index < old ? '2026-12-01T00:00:00Z' : '2026-12-24T00:00:00Z',
   })).reverse(),
+});
+
+const checked = (over = {}) => ({
+  state: 'ready', waiting: false, problem: null, current: 'v2', new: 'v3', ready: 4, total: 4, maxQuestions: 5,
+  questions: ['Is there extra credit?', 'Q1'].map((question) => ({
+    question,
+    answers: {
+      fineTuned: { current: `old ${question}`, new: `new ${question}` },
+      fineTunedRag: { current: `old with syllabus ${question}`, new: null },
+    },
+  })),
+  ...over,
 });
 
 async function open() {
@@ -146,6 +167,64 @@ describe('an administrator', () => {
     expect(next()).toHaveTextContent('The last training did not finish.');
     expect(next()).not.toHaveTextContent('CUDA');
     expect(screen.getByText('CUDA out of memory').closest('details')).toHaveTextContent('4411');
+  });
+});
+
+describe('checking the answers before giving a version to the class', () => {
+  beforeEach(() => {
+    mocks.model.mockResolvedValue(models(version('v2', 'online'), version('v3', 'offline')));
+    mocks.health.mockResolvedValue({ status: 'ok', courses: [{ courseId: 'demo-robotics', versions: ['v2', 'v3'] }] });
+    mocks.check.mockResolvedValue(checked());
+    mocks.startCheck.mockResolvedValue(checked());
+  });
+
+  it('shows both versions, and says which question is an easy test', async () => {
+    await open();
+    expect(await screen.findByText('old Is there extra credit?')).toBeVisible();
+    expect(screen.getByText('new Is there extra credit?')).toBeVisible();
+    expect(screen.getAllByText(/one of the approved questions/)).toHaveLength(1);
+    press('Fine-Tuned + RAG');
+    expect(screen.getByText('old with syllabus Q1')).toBeVisible();
+    expect(screen.getAllByText('No answer')).toHaveLength(2);
+    expect(mocks.startCheck).not.toHaveBeenCalled();
+  });
+
+  it('asks by itself, and nobody has to wait for it', async () => {
+    mocks.check.mockResolvedValue(checked({ state: 'idle', ready: 0 }));
+    mocks.startCheck.mockResolvedValue(checked({ state: 'running', waiting: true, ready: 1 }));
+    await open();
+    expect(await screen.findByText('1 of 4 answers are ready. Waiting until the class is quiet, because students go first.')).toBeVisible();
+    expect(mocks.startCheck).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Give to class' })).toBeEnabled();
+  });
+
+  it('saves other questions, and keeps what was typed when that fails', async () => {
+    await open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Change the questions' }));
+    fireEvent.change(screen.getByLabelText('Question 2'), { target: { value: ' Can I skip standup? ' } });
+    mocks.saveQuestions.mockRejectedValueOnce(new Error('offline'));
+    press('Save and ask them');
+    expect(await screen.findByText(/could not be saved/)).toBeVisible();
+    mocks.saveQuestions.mockResolvedValue(checked());
+    press('Save and ask them');
+    expect(await screen.findByRole('button', { name: 'Change the questions' })).toBeVisible();
+    expect(mocks.saveQuestions).toHaveBeenLastCalledWith('demo-robotics', ['Is there extra credit?', 'Can I skip standup?']);
+  });
+
+  it('never stands in the way when it does not work', async () => {
+    mocks.check.mockRejectedValueOnce(new Error('offline'));
+    await open();
+    expect(await screen.findByText(/You can still give this version to the class/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Give to class' })).toBeEnabled();
+    press('Try again');
+    expect(await screen.findByText('new Q1')).toBeVisible();
+  });
+
+  it('is not there before the class server has the version', async () => {
+    mocks.health.mockResolvedValue({ status: 'ok', courses: [{ courseId: 'demo-robotics', versions: ['v2'] }] });
+    await open();
+    expect(screen.getByText('Check the answers')).toBeVisible();
+    expect(mocks.check).not.toHaveBeenCalled();
   });
 });
 

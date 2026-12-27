@@ -91,9 +91,16 @@ Then check:
 No line should say FAIL, and the new version should be in the list. The class is
 still using the old model.
 
-## 5. Try it, then give it to the class
+## 5. Check the answers, then give it to the class
 
-Press **Give to class** on the Model page and confirm. The site first asks the
+The Model page now asks the new version and the one in class the same few
+questions, and shows the answers side by side. The class sees none of it. It
+takes a few minutes, because students' questions always go first, and it cannot run while GPU mode is
+on. **Change the questions** edits the list, which is kept for the course's next versions too.
+Pick questions that are not among the approved ones: the model has seen those.
+
+When you like the answers, press **Give to class** and confirm. The button works
+even if the check did not finish. The site first asks the
 server whether it can really run that version, and refuses if it can't, so
 nothing breaks if you missed a step.
 

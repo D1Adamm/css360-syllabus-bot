@@ -33,8 +33,9 @@ from app.course_model_resolution import (
     resolve_current_course_model,
 )
 from app.course_rag import generate_course_rag_answer
-from app import answer_cache, classroom_autoprepare, classroom_preparation
+from app import answer_cache, answer_check, classroom_autoprepare, classroom_preparation
 from app.admin_routes import router as admin_router
+from app.answer_check_routes import router as answer_check_router
 from app.classroom_preparation_routes import router as classroom_preparation_router
 from app.classroom_preparation_routes import student_router as instant_questions_router
 from app.seed_import_routes import router as seed_import_router
@@ -207,6 +208,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             except (asyncio.CancelledError, Exception):  # noqa: BLE001 - shutdown must not fail
                 pass
         await classroom_preparation.shutdown()
+        await answer_check.shutdown()
         # Session activity noted by the last requests; bounded, never blocks shutdown for long.
         await run_in_threadpool(session_touch.flush, 2.0)
         if monitor is not None:
@@ -280,6 +282,10 @@ app.include_router(student_invite_router)
 app.include_router(classroom_preparation_router)
 app.include_router(instant_questions_router)
 app.include_router(seed_import_router)
+
+# A new model version's answers beside the class's, for the Model page.
+# Administrators only. See app/answer_check.py.
+app.include_router(answer_check_router)
 
 # The CSS 360 controlled benchmark: a bearer-token research route that answers
 # one question with the base model and the fixed experiment adapters through

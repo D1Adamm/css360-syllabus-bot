@@ -89,6 +89,10 @@ CLASSIFICATION: dict[tuple[str, str], str] = {
     # students lists the approved questions whose answers are all prepared.
     ("GET", f"{_C}/classroom-preparation"): REQUIRE_COURSE_STAFF,
     ("GET", f"{_C}/instant-questions"): REQUIRE_COURSE_ACCESS,
+    # A new version's answers beside the class's, before it is given to them.
+    ("GET", f"{_C}/answer-check"): REQUIRE_ADMIN,
+    ("PUT", f"{_C}/answer-check/questions"): REQUIRE_ADMIN,
+    ("POST", f"{_C}/answer-check/start"): REQUIRE_ADMIN,
     # Staff upload a JSON file of question/answer pairs (manual_seed_import).
     ("POST", f"{_C}/seeds/import"): REQUIRE_COURSE_STAFF,
     ("PUT", f"{_C}/classroom-preparation/questions"): REQUIRE_COURSE_STAFF,

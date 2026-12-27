@@ -510,8 +510,11 @@ def _unavailable_message(conditions: list[str]) -> str:
     )
 
 
-async def _wait_until_quiet(run: Run) -> bool:
-    """Hold off while students are using the site. False if a stop was requested."""
+async def wait_until_quiet(run: Any) -> bool:
+    """Hold off while students are using the site. False if a stop was requested.
+
+    `run` is a `Run` here or in `answer_check`: `stopping` is read, `waiting` set.
+    """
     while True:
         if run.stopping:
             return False
@@ -611,7 +614,7 @@ async def _work(run: Run) -> None:
                 else:
                     await _finish(run, "completed", None, run.last_problem)
                 return
-            if not await _wait_until_quiet(run):
+            if not await wait_until_quiet(run):
                 continue
 
             question, condition = item

@@ -53,6 +53,7 @@ things and can be run twice; `tests/test_schema_files.py` checks both.
 | `002_auth_identity.sql` | `users`, `course_memberships`, `invitations`, `invitation_course_grants`, `participants`, `auth_sessions`, `admin_actions`; nullable `participant_id` on `evaluations` and `seed_examples`; `created_by` on `courses`. No existing row changes value |
 | `003_evaluation_provenance_and_dataset_pinning.sql` | Nullable `responses` JSONB on `evaluations` (the four answers a rating was made against, with model, version and engine), an index on `evaluations (course_id, participant_id, run_id)` for the one-rating-per-run check, and nullable `dataset_sha256` on `training_runs` (the prepared files a queued run is pinned to). No existing row changes value; older rows simply carry NULL |
 | `004_classroom_answer_cache.sql` | Three new tables for classroom preparation ([classroom-preparation.md](../docs/classroom-preparation.md)): `classroom_questions` (which course questions staff selected), `answer_cache` (one stored answer per course, approach, question and configuration) and `classroom_preparation` (how a course's last preparation run ended). No existing table or row changes. Applied to production 2026-12-25 |
+| `005_check_questions.sql` | Nullable `check_questions` JSONB on `courses`: the questions a new model version is checked with on the Model page. No existing row changes value; NULL means the starting questions |
 
 A schema change needs both: a new numbered migration, and the same change in
 `schema.sql`.

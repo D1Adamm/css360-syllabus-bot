@@ -319,3 +319,27 @@ def upsert_starter_seed_generation(
         )
 
     return get_starter_seed_generation(conn, safe_course_id)
+
+
+def get_check_questions(conn: Any, course_id: str) -> list[str]:
+    """The questions a new version is checked with; empty when never changed."""
+    safe_course_id = assert_valid_course_id(course_id)
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "SELECT check_questions FROM courses WHERE course_id = %s", (safe_course_id,)
+        )
+        row = cursor.fetchone()
+    return [str(question) for question in (row or {}).get("check_questions") or []]
+
+
+def set_check_questions(conn: Any, course_id: str, questions: list[str]) -> bool:
+    """Replace the course's list. False when the course does not exist."""
+    from psycopg.types.json import Json
+
+    safe_course_id = assert_valid_course_id(course_id)
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "UPDATE courses SET check_questions = %s WHERE course_id = %s RETURNING course_id",
+            (Json(questions), safe_course_id),
+        )
+        return cursor.fetchone() is not None

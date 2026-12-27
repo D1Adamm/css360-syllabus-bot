@@ -705,3 +705,9 @@ CREATE TABLE IF NOT EXISTS classroom_preparation (
     CONSTRAINT classroom_preparation_state_known
         CHECK (state IN ('running', 'stopping', 'completed', 'stopped', 'failed'))
 );
+
+
+-- The questions a new model version is checked with. Mirrors
+-- backend/db/migrations/005_check_questions.sql. NULL means the starting list.
+
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS check_questions JSONB;
