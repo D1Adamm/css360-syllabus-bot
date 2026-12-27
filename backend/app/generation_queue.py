@@ -171,6 +171,16 @@ def configured_max_concurrency() -> int:
     return _positive_int_env("GENERATION_MAX_CONCURRENCY", DEFAULT_MAX_CONCURRENCY)
 
 
+def configured_same_server_concurrency() -> int:
+    """Answers one model server writes side by side (default 1: one at a time).
+
+    Raise it only to what both Ollama servers' `OLLAMA_NUM_PARALLEL` and the
+    fine-tuned service's `FINETUNED_MAX_CONCURRENCY` allow; see
+    docs/classroom-capacity.md for what it gains and what it costs in memory.
+    """
+    return _positive_int_env("GENERATION_SAME_SERVER_CONCURRENCY", 1)
+
+
 def configured_max_waiting() -> int:
     return _positive_int_env("GENERATION_MAX_WAITING", DEFAULT_MAX_WAITING)
 
@@ -364,6 +374,12 @@ class _Waiter:
     key: tuple[int, float, int]
     future: asyncio.Future = field(compare=False)
     priority: Priority = field(compare=False, default="interactive")
+    label: str = field(compare=False, default="")
+
+
+#: Which model server answers each approach. Answers from one server can be
+#: written side by side by that server; two servers would fight over the CPU.
+_SERVER = {"base": "base", "rag": "base", "fineTuned": "fineTuned", "fineTunedRag": "fineTuned"}
 
 
 class GenerationQueue:
@@ -373,13 +389,22 @@ class GenerationQueue:
         max_concurrency: int,
         max_waiting: int,
         queue_timeout: float,
+        same_server: int = 1,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.max_concurrency = max(1, int(max_concurrency))
+        #: Up to this many answers at once, as long as one server writes them all.
+        self.same_server = max(1, int(same_server))
         self.max_waiting = max(1, int(max_waiting))
         self.queue_timeout = float(queue_timeout)
         self._clock = clock
         self._active = 0
+        #: The answers being written together: their server, when the first
+        #: started, and how many have started.
+        self._group_server: str | None = None
+        self._group_started = 0.0
+        self._group_size = 0
+        self._group_interactive = True
         self._waiters: list[_Waiter] = []
         self._sequence = itertools.count()
         #: comparison id -> [when it first asked, when it last asked]
@@ -412,6 +437,7 @@ class GenerationQueue:
     def snapshot(self) -> dict[str, Any]:
         return {
             "maxConcurrency": self.max_concurrency,
+            "sameServerConcurrency": self.same_server,
             "maxWaiting": self.max_waiting,
             "queueTimeoutSeconds": self.queue_timeout,
             "active": self._active,
@@ -519,6 +545,8 @@ class GenerationQueue:
         now = self._clock()
         comparison_id = _comparison_id.get()
         group = self._group_time(comparison_id, now)
+        if self._may_join(label, "interactive", group):
+            return
         self._check_capacity(label, comparison_id=comparison_id, group=group, now=now)
 
     def _check_capacity(
@@ -557,14 +585,57 @@ class GenerationQueue:
 
     # -- hand-off ------------------------------------------------------------
 
+    def _start(self, label: str, priority: Priority) -> None:
+        if self._active == 0:
+            self._group_server = _SERVER.get(label) if priority == "interactive" else None
+            self._group_started = self._clock()
+            self._group_size = 0
+            self._group_interactive = priority == "interactive"
+        elif _SERVER.get(label) != self._group_server:
+            self._group_server = None
+        self._active += 1
+        self._group_size += 1
+
+    def _may_join(self, label: str, priority: Priority, began: float) -> bool:
+        """Whether this answer can be written beside the ones being written now.
+
+        Same server only, and never more than a group's worth past somebody
+        who began earlier and needs the other server, so that one kind of
+        answer cannot hold the CPU for a whole class.
+        """
+        if (
+            self.same_server <= 1
+            or priority != "interactive"
+            or self._group_server is None
+            or _SERVER.get(label) != self._group_server
+            or self._active >= self.same_server
+        ):
+            return False
+        return self._group_size < self.same_server or not any(
+            w.key[1] < began and _SERVER.get(w.label) != self._group_server for w in self._waiters
+        )
+
+    def _next(self) -> _Waiter | None:
+        for waiter in self._waiters:
+            if self._active < self.max_concurrency or self._may_join(
+                waiter.label, waiter.priority, waiter.key[1]
+            ):
+                return waiter
+        return None
+
+    def _fill(self) -> None:
+        self._waiters = [w for w in self._waiters if not w.future.done()]
+        while (waiter := self._next()) is not None:
+            self._waiters.remove(waiter)
+            self._start(waiter.label, waiter.priority)
+            waiter.future.set_result(None)
+
     def _release(self) -> None:
-        while self._waiters:
-            waiter = self._waiters.pop(0)
-            if not waiter.future.done():
-                # The slot passes straight to the next waiter; `_active` is unchanged.
-                waiter.future.set_result(None)
-                return
         self._active -= 1
+        if self._active == 0 and self._group_interactive and self._group_size > 0:
+            # Per answer, however many were written together.
+            self._record_service((self._clock() - self._group_started) / self._group_size)
+        self._fill()
 
     def _remove(self, waiter: _Waiter) -> None:
         try:
@@ -612,8 +683,10 @@ class GenerationQueue:
         # later requests (RAG after Base) keep the place it began with.
         group = self._group_time(comparison_id, now) if priority == "interactive" else now
 
-        if self._active < self.max_concurrency and not self._waiters:
-            self._active += 1
+        if (self._active < self.max_concurrency and not self._waiters) or (
+            self._next() is None and self._may_join(label, priority, group)
+        ):
+            self._start(label, priority)
         else:
             waited = True
             rank = 0 if priority == "interactive" else 1
@@ -621,6 +694,7 @@ class GenerationQueue:
                 key=(rank, group, next(self._sequence)),
                 future=asyncio.get_running_loop().create_future(),
                 priority=priority,
+                label=label,
             )
             index = bisect.bisect(self._waiters, waiter)
             ahead = sum(1 for w in self._waiters[:index] if w.priority == "interactive")
@@ -668,7 +742,6 @@ class GenerationQueue:
         self.counters["started"] += 1
         if comparison_id is not None:
             self._in_line.pop(comparison_id, None)
-        started = self._clock()
         if priority == "interactive":
             self._interactive_active += 1
         try:
@@ -680,7 +753,6 @@ class GenerationQueue:
             if priority == "interactive":
                 self._interactive_active -= 1
                 self.note_interactive_activity()
-                self._record_service(self._clock() - started)
             self.counters["completed"] += 1
             self._release()
 
@@ -717,6 +789,7 @@ def get_generation_queue() -> GenerationQueue:
             max_concurrency=configured_max_concurrency(),
             max_waiting=configured_max_waiting(),
             queue_timeout=configured_queue_timeout(),
+            same_server=configured_same_server_concurrency(),
         )
     return _queue
 

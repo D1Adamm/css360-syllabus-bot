@@ -48,6 +48,74 @@ async def _hold(queue: GenerationQueue, label: str, order: list[str], release: a
         await release.wait()
 
 
+class SameServerTests(unittest.IsolatedAsyncioTestCase):
+    """Several answers at once, when one model server writes them all."""
+
+    async def asyncSetUp(self) -> None:
+        self.now = 1000.0
+        self.queue = _queue(clock=lambda: self.now, same_server=2, max_waiting=100, queue_timeout=150.0)
+        self.order: list[str] = []
+        self.done: dict[str, asyncio.Event] = {}
+        self.tasks: list[asyncio.Task] = []
+
+    async def asyncTearDown(self) -> None:
+        for event in self.done.values():
+            event.set()
+        await asyncio.gather(*self.tasks)
+        self.assertEqual(self.queue.active, 0)
+
+    async def _ask(self, comparison: str, label: str, priority: str = "interactive") -> None:
+        name = f"{comparison}:{label}"
+        self.done[name] = asyncio.Event()
+
+        async def request() -> None:
+            gq.bind_request(_Request(comparison))
+            async with self.queue.slot(label, priority=priority):
+                self.order.append(name)
+                await self.done[name].wait()
+
+        self.now += 0.01
+        self.tasks.append(asyncio.create_task(request()))
+        await asyncio.sleep(0.001)
+
+    async def _finish(self, name: str) -> None:
+        self.done[name].set()
+        await asyncio.sleep(0.001)
+
+    async def test_two_answers_from_one_server_run_together_and_the_other_server_waits(self) -> None:
+        for comparison in "ab":
+            for label in ("base", "fineTuned", "fineTunedRag"):
+                await self._ask(comparison, label)
+        self.assertEqual(self.order, ["a:base", "b:base"])
+        await self._finish("a:base")
+        self.assertEqual(len(self.order), 2)  # b:base is still being written
+        await self._finish("b:base")
+        self.assertEqual(self.order[2:], ["a:fineTuned", "a:fineTunedRag"])
+
+    async def test_one_kind_of_answer_cannot_hold_the_cpu(self) -> None:
+        await self._ask("a", "base")
+        await self._ask("a", "fineTuned")
+        for comparison in "bcd":
+            await self._ask(comparison, "base")
+        await self._finish("a:base")
+        self.assertEqual(self.order, ["a:base", "b:base"])  # not c, although there is room
+        await self._finish("b:base")
+        self.assertEqual(self.order[2], "a:fineTuned")
+
+    async def test_background_work_and_unknown_kinds_run_alone(self) -> None:
+        await self._ask("a", "starter", "background")
+        await self._ask("b", "base")
+        self.assertEqual(self.order, ["a:starter"])
+
+    async def test_the_estimate_is_per_answer(self) -> None:
+        await self._ask("a", "base")
+        await self._ask("b", "base")
+        self.now += 20
+        await self._finish("a:base")
+        await self._finish("b:base")
+        self.assertAlmostEqual(self.queue.snapshot()["serviceSecondsEstimate"], 10, delta=0.1)
+
+
 class LineTests(unittest.IsolatedAsyncioTestCase):
     """A page that asks again is told its place, and keeps it."""
 
