@@ -1,5 +1,9 @@
 # Testing classroom preparation on the VM, beside production
 
+> **Don't copy the database commands from this record.** `"$DATABASE_URL"` in a
+> command shows the database password to anyone signed in to the server. Use
+> `withdb` from [Update the site](../guides/update-the-site.md) instead.
+
 A second, isolated instance of the application on the VM, built from the
 feature checkout `~/css360-cache-test` (branch `feat/compare-answer-cache`):
 

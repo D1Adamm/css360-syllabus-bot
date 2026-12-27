@@ -46,10 +46,12 @@ python3 -m venv backend/.venv && backend/.venv/bin/pip install -r backend/requir
 
 ## 2. Make the database
 
-Create a PostgreSQL database and a user for it, then build the tables:
+Create a PostgreSQL database and a user for it, then build the tables. It asks
+for the password; don't put the password in the command, where other people on
+the server could see it:
 
 ```bash
-psql "postgresql://<user>:<password>@localhost:5432/<database>" -v ON_ERROR_STOP=1 -f backend/db/schema.sql
+psql -h localhost -U <user> -d <database> -v ON_ERROR_STOP=1 -f backend/db/schema.sql
 ```
 
 A new database needs only this file. The ones in `backend/db/migrations/` are for

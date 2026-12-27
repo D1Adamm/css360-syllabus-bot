@@ -1,5 +1,9 @@
 # Answer cache, Phase 0: what to check and measure on the VM
 
+> **Don't copy the database commands from this record.** `"$DATABASE_URL"` in a
+> command shows the database password to anyone signed in to the server. Use
+> `withdb` from [Update the site](../guides/update-the-site.md) instead.
+
 Phase 0 of `feat/compare-answer-cache` changes nothing in the application. It
 establishes the facts the cache design depends on. Nothing here restarts a
 service, deploys code, or writes to the database.

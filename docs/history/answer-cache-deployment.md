@@ -1,5 +1,9 @@
 # Putting cached answers into production, 2026-12-25
 
+> **Don't copy the database commands from this record.** `"$DATABASE_URL"` in a
+> command shows the database password to anyone signed in to the server. Use
+> `withdb` from [Update the site](../guides/update-the-site.md) instead.
+
 A record of one deployment, kept as it was written. For today's steps, see
 [Update the site](../guides/update-the-site.md).
 
