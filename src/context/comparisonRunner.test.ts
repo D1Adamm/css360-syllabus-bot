@@ -315,6 +315,24 @@ describe('runFourConditions waiting in line', () => {
     expect(responses.base.error).toEqual(expect.any(String));
   });
 
+  it('keeps its place through a moment without a connection, but not for ever', async () => {
+    const offline = new ApiError('unreachable');
+    api.generateBaseModel
+      .mockReset()
+      .mockRejectedValueOnce(notYet(1))
+      .mockRejectedValueOnce(offline)
+      .mockResolvedValue({ answer: 'base' });
+    const run = runFourConditions('css-360', 'Q?', { onSettled: vi.fn() });
+    await vi.runAllTimersAsync();
+    expect((await run).base).toMatchObject({ text: 'base', error: null });
+
+    api.generateBaseModel.mockReset().mockRejectedValueOnce(notYet(1)).mockRejectedValue(offline);
+    const lost = runFourConditions('css-360', 'Q?', { onSettled: vi.fn() });
+    await vi.runAllTimersAsync();
+    expect((await lost).base.error).toEqual(expect.any(String));
+    expect(api.generateBaseModel).toHaveBeenCalledTimes(7);
+  });
+
   it('stops asking and reports nothing once given up', async () => {
     api.generateBaseModel.mockReset().mockRejectedValue(notYet(5));
     const giveUp = new AbortController();

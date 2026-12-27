@@ -93,6 +93,8 @@ export const CACHED_REVEAL_MS: Record<ModelKey, number> = {
 
 /** After this long in line something is wrong, and the student is told so. */
 export const MAX_IN_LINE_MS = 40 * 60 * 1000;
+/** Lost connections in a row, while in line, before the student is told. */
+const LOST_CONNECTIONS = 5;
 /** When "not yet" came without saying when to ask again. */
 const ASK_AGAIN_SECONDS = 10;
 
@@ -113,11 +115,14 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
 /**
  * Send a request until it is this comparison's turn. Any failure other than
  * "not yet" is thrown at once, and so is "not yet" after `MAX_IN_LINE_MS`.
+ * Somebody already in line does not lose the place to a moment without Wi-Fi.
  */
 async function whenItsTurn<T>(
   request: () => Promise<T>,
   { askedAt, signal, onLine }: { askedAt: number; signal?: AbortSignal; onLine?: (line: PlaceInLine) => void },
 ): Promise<T> {
+  let inLine = false;
+  let lost = 0;
   for (;;) {
     try {
       return await request();
@@ -125,13 +130,19 @@ async function whenItsTurn<T>(
       if (
         signal?.aborted ||
         !(error instanceof ApiError) ||
-        error.code !== GENERATION_BUSY_CODE ||
-        !error.line ||
         Date.now() - askedAt > MAX_IN_LINE_MS
       ) {
         throw error;
       }
-      onLine?.(error.line);
+      if (error.code === GENERATION_BUSY_CODE && error.line) {
+        inLine = true;
+        lost = 0;
+        onLine?.(error.line);
+      } else if (inLine && error.status === undefined && lost < LOST_CONNECTIONS) {
+        lost += 1;
+      } else {
+        throw error;
+      }
       // Up to a fifth longer, at random, so a class does not ask in step.
       const seconds = (error.retryAfterSeconds ?? ASK_AGAIN_SECONDS) * (1 + Math.random() / 5);
       await delay(seconds * 1000, signal);
