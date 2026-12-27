@@ -23,30 +23,59 @@ course. **Never run both at once**: they claim the same `127.0.0.1:9001`.
 
 ### 1) Once per adapter: build the Ollama model
 
-Training writes a PEFT adapter directory. Ollama loads a LoRA adapter from
-GGUF, so convert it once (llama.cpp's `convert_lora_to_gguf.py`, against the
-same base model) and build a model from it. `scripts/install_finetuned_adapter.py`
-does all of this for one course and version — validation, conversion, a
-versioned tag, verification, and the mapping entry to add — and has a
-`--dry-run`; what follows is what it runs:
+The steps for a normal new version are in
+[Train a model](../../docs/guides/train-a-model.md#4-install-it), and the
+course's Model page fills the commands in. This is what they do.
 
-```text
-# Modelfile
-FROM llama3.2:3b
-ADAPTER css360-v2-lora.gguf
-```
+The registry in PostgreSQL decides which version a course serves. The VM has
+to hold an Ollama model for exactly that version, built from the adapter the
+version's `artifact_ref` names. One command validates the adapter, converts it
+to GGUF, builds the versioned Ollama model, verifies the tag exists, and prints
+the mapping entry. It never registers, publishes or promotes anything.
+
+The base model must come from the VM's local Hugging Face snapshot. With only
+`--base-model-id` (the default) the installer hands that id to llama.cpp's
+converter, which then tries to reach Hugging Face — even when the model is
+fully cached — and the conversion fails on the VM. Pass the snapshot directory
+with `--base-model-path` instead; the installer does not search the cache for
+you, because picking a snapshot (several revisions, a partial download, a
+non-default `HF_HOME`) is a decision an operator should see:
 
 ```bash
-ollama create css360-ft-v2 -f Modelfile
-ollama list          # css360-ft-v2:latest
+BASE_SNAPSHOT=~/.cache/huggingface/hub/models--meta-llama--Llama-3.2-3B-Instruct/snapshots/$(cat ~/.cache/huggingface/hub/models--meta-llama--Llama-3.2-3B-Instruct/refs/main)
+```
+```bash
+ls "$BASE_SNAPSHOT"/config.json
+```
+```bash
+backend/.venv/bin/python scripts/install_finetuned_adapter.py --course <courseId> --version <vN> --tag <tag> --adapter <adapter-dir> --base-model-path "$BASE_SNAPSHOT" --smoke --dry-run
 ```
 
-No `PARAMETER` lines are needed: the service sends the decoding settings with
-every request, and request options override the Modelfile.
+**`--tag`** is the Ollama model name, and Ollama names are shared by every
+course. For a legacy course id (`css-360-winter-2026-a7rp`) it defaults to
+`css360-ft-<vN>`. A newer id (`css360d-fall-2026-q0ne`) has no derivable short
+name and must pass one — production uses `css360d-v1` and `css360e-v1`. Choose
+a tag unique to the course and version: `--replace` rebuilds whatever model
+already has that name, whichever course it serves.
 
-`css<number>-ft-v<N>` is a convention, not something the service enforces. One
-Ollama model per course *and* version, so a promotion is a new model rather
-than a silent overwrite of the one being served.
+Drop `--dry-run` to run it. Conversion uses llama.cpp's
+`convert_lora_to_gguf.py` from the checkout at `~/model_artifacts/llama.cpp`
+(or `--llama-cpp-dir`) under that checkout's own `.venv/bin/python`, which holds
+`gguf`, `torch`, `transformers` and `safetensors`. The installer runs that
+interpreter by its venv path rather than the system Python it links to, so the
+venv's packages are used; `--converter-python` overrides it. The dry run prints
+the conversion command, and its first word should be that `.venv/bin/python`.
+If the VM cannot convert, convert on Tillicum and pass the result with
+`--gguf <file>`; the GGUF and the Ollama model always end up on the VM. An
+existing GGUF or tag for the same course and version is refused without
+`--replace`. Artifacts land under `~/model_artifacts/<courseId>/<vN>/` with an
+`install-record.json` (hashes, converter flags, Ollama digest).
+
+What it builds is a two-line Modelfile, `FROM llama3.2:3b` and
+`ADAPTER <file>.gguf`. No `PARAMETER` lines are needed: the service sends the
+decoding settings with every request, and request options override the
+Modelfile. Each course *and* version gets its own Ollama model, so a new version
+never silently overwrites the one being served.
 
 ### 2) Map courses to models
 
@@ -68,19 +97,31 @@ Nothing is mapped by default. With an empty mapping `/health` reports no
 courses and every `/generate` is a 409. A malformed entry stops the service at
 startup rather than silently dropping a course.
 
+`set-mapping` edits `~/.config/aiswe/finetuned.env`, validates the whole
+mapping with the service's own parser, refuses to re-point a version that is
+already mapped to a different model unless `--replace` is given, and warns if
+Ollama does not have the tag yet. `--dry-run` prints the result without
+writing. The unit reads the file only at start, so `restart` applies it; the
+unit's preflight refuses to start on a malformed mapping.
+
 ### 3) Run it as the `aiswe-finetuned` user unit
 
-The tracked unit is `aiswe-finetuned.service` beside this file; the helper
-renders it for the checkout, keeps the mapping in a restricted environment
-file, and refuses to start while the Tillicum tunnel owns the port. The whole
-procedure — install, mapping, verify, fallback, reboot — is in
-[docs/deployment.md](../../docs/deployment.md#fine-tuned-inference-on-the-vm).
+The tracked unit is `aiswe-finetuned.service` beside this file. One helper does
+everything, and never stops a process it did not start:
 
 ```bash
-./scripts/aiswe_finetuned.sh install      # unit + ~/.config/aiswe/finetuned.env + FINETUNED_SERVICE_URL
-./scripts/aiswe_finetuned.sh set-mapping css-360-winter-2026-a7rp v2 css360-ft-v2
-./scripts/aiswe_finetuned.sh start        # check | status | restart | stop | logs
+./scripts/aiswe_finetuned.sh install      # also: check, start, stop, restart, status, logs, set-mapping
 ```
+
+`install` renders `training/inference_service/aiswe-finetuned.service` with
+this checkout's path, writes it to `~/.config/systemd/user/`, creates the
+environment file from `scripts/finetuned.env.example` if it does not exist
+(mode 600, empty mapping, `OLLAMA_BASE_URL=http://127.0.0.1:11435` for the
+second Ollama), sets `FINETUNED_SERVICE_URL=http://127.0.0.1:9001`
+in `backend/.env` if it is not already that, and enables the unit. It does
+not start it. The unit starts at boot, waits for Ollama, and restarts on
+failure, as long as lingering is on for the account
+(`loginctl enable-linger $USER`).
 
 By hand, from the repository root on the VM with the backend's virtualenv
 (it already has everything this service imports; no torch, Transformers, PEFT
@@ -160,6 +201,25 @@ that user turn, exactly as it did to Tillicum.
 
 Answers are comparable, not bit-identical: the two stacks quantise the base
 differently (4-bit NF4 there, the Q4 GGUF Ollama ships here).
+
+### Measuring it
+
+A small latency probe, for the classroom question rather than for load:
+
+```bash
+AISWE_VERIFY_PASSWORD='<admin password>' backend/.venv/bin/python scripts/finetuned_latency_probe.py --admin-email <admin email> --out latency.json
+```
+
+For load (many students at once, all four conditions), use
+`scripts/classroom_load_test.py` instead; see
+[classroom-capacity.md](../../docs/classroom-capacity.md), which also covers the second
+Ollama server the course models are served from.
+
+Defaults: both courses, both fine-tuned modes, one first request per cell,
+then two requests each at concurrency 1 and 2. Concurrency 4 needs
+`--allow-concurrency-4` and is the ceiling. The VM's Ollama is one shared CPU
+process and the service serialises generations, so concurrency measures
+queueing; the second student waits for the first.
 
 ### Tests
 

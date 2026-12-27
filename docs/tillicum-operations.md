@@ -1,6 +1,8 @@
 # Tillicum operations
 
-The whole cluster-side workflow, in the order an operator meets it.
+The details behind training on Tillicum and the emergency fallback. To train a
+model, follow [Train a model](guides/train-a-model.md); come here when you need
+to know why something works the way it does, or what happens when it fails.
 
 Two facts shape everything here. Tillicum is reached by an interactive login
 with UW two-factor, and nothing in this repository automates, stores, or works
@@ -15,7 +17,7 @@ What Tillicum is for now: **queued QLoRA training**, a **legacy publication
 report** (activation on the course's Model page is the normal way to choose which
 version a course serves), and an **emergency inference fallback**. Answering a student's question does not touch it — fine-tuned
 inference runs on the UWB VM
-([deployment.md](deployment.md#fine-tuned-inference-on-the-vm)). Moving training
+([the service README](../training/inference_service/README.md)). Moving training
 off Tillicum as well is future work
 ([remaining-work.md](remaining-work.md#6-fine-tuned-inference-without-tillicum)).
 
@@ -105,13 +107,13 @@ the recovery tool for registering an artifact by hand.
 > (`start_finetuned_service.sh`) but its own switch and tunnel
 > (`scripts/classroom_gpu_mode.sh`, `127.0.0.1:9101`), with automatic failback
 > to the VM. See [classroom-gpu-mode.md](classroom-gpu-mode.md) and the
-> [runbook](classroom-gpu-runbook.md). The `start_finetuned_tunnel.sh` step
+> [class-day steps](guides/get-ready-for-class.md#for-a-big-class-use-a-graphics-card-for-the-day). The `start_finetuned_tunnel.sh` step
 > below is for the fine-tuned-only emergency fallback, not for classroom GPU mode.
 
 **This is not the normal path.** Fine-Tuned and Fine-Tuned + RAG are served on
 the UWB VM by the `aiswe-finetuned` user unit through the VM's own Ollama, with
 no Tillicum allocation, tunnel, Duo prompt or open terminal; see
-[deployment.md](deployment.md#fine-tuned-inference-on-the-vm). The GPU service
+[the service README](../training/inference_service/README.md). The GPU service
 below is kept for emergencies — the VM's Ollama is broken, or an adapter has
 not been converted yet — and it claims the same `127.0.0.1:9001`, so the local
 unit must be stopped first and started again afterwards.
@@ -171,6 +173,41 @@ Status and stop:
 ./scripts/stop_finetuned_tunnel.sh       # closes the tunnel, restores aiswe-finetuned and checks its courses
 ```
 
+### What the scripts do for you
+
+`--stop-local` stops `aiswe-finetuned` through `aiswe_finetuned.sh stop
+--for-fallback`, which records the stop and the course/version pairs the
+service could serve (`~/.local/state/css360-syllabus-bot/ft-fallback-local.env`).
+If the tunnel start then fails (Duo cancelled, the node never healthy, the
+backend restart failing), it closes the tunnel it opened and restores the unit
+before exiting. `stop_finetuned_tunnel.sh` closes the tunnel and runs
+`aiswe_finetuned.sh restore`: start the unit, then require every recorded pair
+to be servable again, or every mapped pair when there is no record. The record
+is removed only then, so a failed restore can be re-run (`aiswe_finetuned.sh
+restore`). It also restores a unit that is enabled but stopped with no record
+(the older manual `aiswe_finetuned.sh stop`); `--keep-local-stopped` opts out.
+
+Neither script needs an administrator session. `start_finetuned_tunnel.sh`
+ends by checking what it can without one: the backend answers `/api/health`,
+`backend/.env` names the tunnel as `FINETUNED_SERVICE_URL`, and the tunnel
+still answers `/health`. The backend's own `/api/fine-tuned/health` has
+required an administrator session since the authorization work (2026-09-04);
+until 2026-10-31 both scripts still probed it bare, so a correct fallback
+start failed at its last step and undid itself, and `status` reported a
+healthy service as unavailable. The authenticated end-to-end check is
+the course's Model page, which calls that route.
+
+The two never compete for the port: `start_finetuned_tunnel.sh` refuses while
+`aiswe-finetuned` is active unless given `--stop-local`, `aiswe_finetuned.sh
+start` (and the unit's own preflight) refuses while the tunnel owns it, and
+`stop_finetuned_tunnel.sh` starts nothing while a tunnel it could not close
+still holds it. `./scripts/aiswe_finetuned.sh status` and `classroom_gpu_mode.sh
+status` warn when the unit is stopped and no tunnel holds the port. The unit
+stays enabled through a fallback, so a reboot returns the VM to local serving.
+
+Classroom GPU mode is not this fallback and never stops `aiswe-finetuned`: it
+tunnels on `:9101`, and the VM service stays up as the failback target.
+
 ### Why the fallback needs a person, and the normal path does not
 
 The tunnel is opened **from** the UWB VM **to** Tillicum, and opening it
@@ -194,15 +231,24 @@ the GPU fallback's serving tree:
 <SERVING_ROOT>/<courseId>/current.json         which version is current
 ```
 
-**Normally, activate instead.** Choosing which version students get is done
-on the VM side: install and map it, then press **Give to class** on the course's Model page,
-which checks the fine-tuned service first (see
-[deployment.md](deployment.md#making-a-new-version-the-one-students-get)).
+**Normally, activate instead.** Installing and mapping a version makes it *servable*; the backend still sends
+the course's *active* (published) version. Install and map first, restart,
+then press **Give to class** for that version on the course's **Model** page and confirm.
+Activation asks the fine-tuned service's `/health` first and refuses (nothing
+written) unless it lists that exact course and version, so the wrong order
+fails safely. Rollback is the same button on the earlier version, which must
+still be mapped. Each activation is recorded in the audit trail.
+
+A course with no activated version has no fine-tuned answers: there is no
+fallback to the newest registered version. A course's first trained version
+therefore serves nothing until it is installed, mapped and activated.
+
 Publishing from here is the legacy path. Its report is checked against the
 fine-tuned service exactly as activation is, so install and map the version on
 the VM first: a version the VM does not map is refused, nothing is written, the
 previously published version keeps serving, and `promote_qlora_adapter.sh`
-exits 3 saying so.
+exits 3 saying so. Classroom GPU mode still needs it, because the copy it makes
+is what the GPU service loads.
 
 Publishing an adapter for a course:
 
@@ -473,33 +519,16 @@ lost; a run stays queued.
 
 ---
 
-## Deploying a change
+## Updating the cluster checkout
 
-Deployment of the application and the cluster checkout is documented separately:
-**[deployment.md](deployment.md)**. The Tillicum half in brief:
+The steps are in [Update the site](guides/update-the-site.md#update-tillicum).
+Pull Tillicum the same day as the backend: an older worker treats the backend's
+newer 409 refusals as outages and keeps a refused publication report pending
+until it is updated. The first time, also create the serving folder:
 
-```bash
-cd /gpfs/projects/simswe/$USER/css360-syllabus-bot && (pgrep -af run_training_queue || echo "no worker running") && git fetch origin && git log --oneline HEAD..origin/main
-```
-```bash
-git pull --ff-only origin main && git rev-parse --short HEAD
-```
 ```bash
 mkdir -p /gpfs/projects/simswe/$USER/training_outputs/serving
 ```
-```bash
-chmod 600 .env.local
-```
-```bash
-./training/run_training_queue.sh --once --dry-run
-```
-
-Pull Tillicum the same day as the backend: an older worker treats the
-backend's newer 409 refusals as outages and keeps a refused publication report
-pending until it is updated. When `pytest` is available on the login node,
-`python3 -m pytest training -q` proves the worker scripts under the cluster's
-Python; the dry run above claims, writes and sends nothing and proves the
-worker still talks to the upgraded backend.
 
 ### Compute-node connectivity: observed working, fallback still required
 
@@ -509,7 +538,7 @@ A real training job finished on a compute node and reported its own completion
 straight to `aiswe.uwb.edu` — the run went `succeeded`, the model request went
 `ready`, and a new version registered, with **no file left in
 `training/state/pending/`**. Direct callbacks work. (Details:
-[verification-history.md](verification-history.md).)
+[verification-history.md](history/verification-history.md).)
 
 That is one observation on one node, not a property of the cluster. Nodes,
 routing and firewall policy differ and change, and the backend can be down for
@@ -537,7 +566,7 @@ time means a failure could be in either, and the two have completely different
 causes.
 
 Concrete evidence from the production run that first exercised all of this is in
-[verification-history.md](verification-history.md).
+[verification-history.md](history/verification-history.md).
 
 ### Stage A — serve a model the course already has
 
@@ -546,7 +575,7 @@ against it without spending another GPU allocation. Serving is on the UWB VM,
 and so is the activation.
 
 On the UWB VM, install and map the version (see
-[deployment.md](deployment.md#installing-a-completed-adapter)), then:
+[Train a model](guides/train-a-model.md#4-install-it)), then:
 
 ```bash
 ./scripts/aiswe_finetuned.sh restart && ./scripts/aiswe_finetuned.sh check

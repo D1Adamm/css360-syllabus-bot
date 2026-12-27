@@ -1,150 +1,62 @@
-# Per-course QLoRA training (Tillicum)
+# Training
 
-Fine-tunes **LoRA adapters only** on top of `meta-llama/Llama-3.2-3B-Instruct`,
-using the **approved** examples of one course, exported to
-`data/exports/<courseId>/`.
+This folder trains one small add-on model (a LoRA adapter) per course, on top of
+`meta-llama/Llama-3.2-3B-Instruct`, from the course's **approved** questions. It
+runs on Tillicum. Answering students does not: that is
+[inference_service/](inference_service/README.md), on the class server.
 
-Training is per course throughout. Every job, output directory, adapter, and
-registered version is keyed by `courseId`; nothing here is specific to any one
-course.
+**To train a model, follow [Train a model](../docs/guides/train-a-model.md).**
+This page is the reference behind it: the settings, the data format, and the ways
+to run a step by hand.
 
-This is the **canonical** training workflow, and Tillicum is where it runs
-today — not where it is meant to stay: moving training off Tillicum is future
-work ([remaining-work.md](../docs/remaining-work.md#6-fine-tuned-inference-without-tillicum)).
-Inference is separate and already runs on the UWB VM (see
-[docs/deployment.md](../docs/deployment.md#fine-tuned-inference-on-the-vm)
-and `training/inference_service/README.md`). The full operational reference is
-[docs/tillicum-operations.md](../docs/tillicum-operations.md).
+| To | Run |
+| --- | --- |
+| Train what the site has queued (the normal way) | `./training/run_training_queue.sh --once` |
+| Look at the queue without starting anything | `./training/run_training_queue.sh --once --dry-run` |
+| See jobs that are waiting or running | `./training/status_qlora_training.sh` |
+| Delete old training files (lists them first) | `./training/cleanup_training_outputs.sh` |
 
-Exports are **gitignored**, and no longer need to be synced by hand: the queue
-worker downloads a run's prepared dataset from the backend over the credential
-it already holds. `scripts/sync_training_data_to_tillicum.sh` is kept as a
-debugging tool and is not part of the normal path.
-
-## The short version
-
-```bash
-# Tillicum, after SSH + Duo
-./training/run_training_queue.sh --once
-```
-
-That claims one queued run, fetches its dataset, submits it, and records the
-submission. The Slurm job reports its own completion, and a successful full run
-registers its model version automatically.
+What the queue command does step by step, and what happens when a connection
+drops, is in
+[Tillicum operations](../docs/tillicum-operations.md#training-the-normal-flow).
 
 ---
 
-## Canonical workflow
+## Running a step by hand
 
-### A) Machine with backend / PostgreSQL access (local or UWB VM)
+Only for testing a change to the training code. The site does not know about a
+run started this way.
 
-```bash
-cd backend
-.venv/bin/python scripts/prepare_qlora_dataset.py css-360-winter-2026-a7rp
-```
-
-The sync step that used to follow is gone. An administrator can do the same
-thing from the course's Model page (**Start training** prepares
-the data and queues the run), and the worker fetches the result itself.
-
-`prepare_qlora_dataset.py` calls the existing approved-export + train/validation
-split logic (it does not reimplement them). The split now also records SHA-256
-checksums of `train.jsonl` and `validation.jsonl` into `manifest.json`, which is
-what the cluster verifies each transferred file against.
-
-Required files after prepare:
-
-- `data/exports/<courseId>/train.jsonl`
-- `data/exports/<courseId>/validation.jsonl`
-- `data/exports/<courseId>/manifest.json`
-
-### B) Tillicum — train
+On a machine that can reach the database, prepare the course's data. This writes
+`train.jsonl`, `validation.jsonl` and `manifest.json` (with checksums) to
+`data/exports/<courseId>/`, which Git ignores:
 
 ```bash
-cd /gpfs/projects/simswe/$USER/css360-syllabus-bot
-git pull
-
-./training/start_qlora_training.sh --course css-360-winter-2026-a7rp --smoke
-./training/status_qlora_training.sh
-
-# Only after smoke looks good — explicit second command:
-./training/start_qlora_training.sh --course css-360-winter-2026-a7rp --full
+cd backend && .venv/bin/python scripts/prepare_qlora_dataset.py <courseId>
 ```
 
-Smoke and full are **never** chained automatically.
+On Tillicum, with that folder in place, do a short test run and look at it before
+the full one. Neither starts the other:
 
-Automation writes versioned outputs under:
+```bash
+./training/start_qlora_training.sh --course <courseId> --smoke
+```
+```bash
+./training/start_qlora_training.sh --course <courseId> --full
+```
+
+Each run gets its own folder and never overwrites an adapter in use:
 
 ```text
 /gpfs/projects/simswe/$USER/training_outputs/qlora-runs/<courseId>/<runId>-{smoke|full}/
 ```
 
-including `adapter/`. This does **not** overwrite any published adapter.
-
-### B2) Tillicum — the training queue
-
-**This is the normal path.** An administrator queues a run from the web
-application instead of trying to launch one through a backend. The run is a row
-in the PostgreSQL `training_runs` table, keyed `(course_id, run_id)`, and it
-waits there. Nothing about it reaches the cluster until someone runs the queue
-**in a normal interactive session** — the usual login and two-factor prompt.
-Nothing here bypasses that.
-
-The cluster reaches the queue through the backend's `/api/training-queue`
-endpoints over outbound HTTPS, authenticated with `TRAINING_WORKER_TOKEN`. It
-never holds a database connection.
-
-```bash
-cd /gpfs/projects/simswe/$USER/css360-syllabus-bot
-./training/run_training_queue.sh --once --dry-run   # read only
-./training/run_training_queue.sh --once             # claims one run
-```
-
-What it does:
-
-- delivers any completion reports earlier jobs could not send
-- re-reports any submission the backend never acknowledged, rather than
-  submitting a second job for work already running
-- finds the oldest queued (or expired-lease) run and claims exactly one, with a
-  time-limited lease, using a conditional write so two runners can never hold
-  the same run
-- **downloads that run's prepared dataset from the backend**, unless the local
-  copy already matches it byte for byte
-- validates the course id, the checksums, and the counts using the same helpers
-  `start_qlora_training.sh` uses
-- submits through `start_qlora_training.sh`, and records the submission locally
-  before reporting it
-
-- **reports the result when the job ends** — the Slurm job itself calls back with
-  the outcome, and a successful full run registers its model version
-  automatically
-
-It never calls `sbatch` itself and never publishes an adapter. `--dry-run` claims
-nothing, writes nothing, and downloads nothing.
-
-It needs `TRAINING_API_BASE_URL` and `TRAINING_WORKER_TOKEN` in the environment
-or `.env.local`, and outbound HTTPS. Nothing else — in particular it needs no
-database credentials and opens no database connection.
-
-The queue lives in PostgreSQL on the UWB VM, in `training_runs`, and this worker
-reaches it through the backend's `/api/training-queue` endpoints. A claim is one
-POST; the backend selects a single eligible row `FOR UPDATE SKIP LOCKED` and
-stamps the lease in the same transaction, so two runners cannot take the same
-run. The transaction ends there — training happens long after it has committed,
-which is why the claim carries an expiry: a runner that dies mid-job releases
-nothing, and the lease expiring is what lets the work be picked up again.
-
-```bash
-export TRAINING_API_BASE_URL=https://aiswe.uwb.edu
-export TRAINING_WORKER_TOKEN=…   # same value as the backend's
-```
-
-### C) Explicit publication (legacy; activation is the normal path)
+### Publishing from Tillicum (classroom GPU mode, and the older way)
 
 Registering a model and serving it are separate decisions. A finished run
 registers a version automatically with `status = ready` and
 `deployment = offline`. The normal way to make it the version students get is
-to install and map it on the VM (section D) and press **Give to class** on the course's
+to install and map it on the VM and press **Give to class** on the course's
 Model page, which checks the VM first. Publishing from Tillicum is the legacy
 alternative: it copies the adapter into the GPU fallback's serving tree and
 reports the version as the one the course serves (`deployment = online`). That
@@ -173,39 +85,6 @@ every other course was being served with.
 
 Publication does **not** start or restart anything; the next fine-tuned
 request simply asks for the newly published version.
-
-### D) Serving (separate, and on the VM)
-
-Production inference runs on the UWB VM, not on Tillicum: convert the adapter
-and build its Ollama model with `scripts/install_finetuned_adapter.py`, map it
-with `scripts/aiswe_finetuned.sh set-mapping`, restart the `aiswe-finetuned`
-unit. On the VM pass `--base-model-path` (the local Hugging Face snapshot) and,
-for course ids outside the legacy `css-360-…` form, `--tag`. See
-[docs/deployment.md](../docs/deployment.md#installing-a-completed-adapter).
-
-The Tillicum GPU service is the emergency fallback only:
-
-```bash
-./training/start_finetuned_service.sh
-./training/status_finetuned_service.sh
-./training/stop_finetuned_service.sh
-# on aiswe.uwb.edu (stops aiswe-finetuned for the fallback; stop_finetuned_tunnel.sh restores it):
-./scripts/start_finetuned_tunnel.sh --from-backend --stop-local
-```
-
-See `training/inference_service/README.md` and
-[docs/tillicum-operations.md](../docs/tillicum-operations.md).
-
-### E) Reclaiming disk (dry run first)
-
-```bash
-./training/cleanup_training_outputs.sh            # prints a plan, deletes nothing
-./training/cleanup_training_outputs.sh --apply
-```
-
-Only checkpoints of completed full runs and whole smoke runs are ever proposed.
-Published adapters, registered artifacts, and runs still owing a report to the
-application are never touched.
 
 ---
 
@@ -279,13 +158,12 @@ artifact so far, the `css360-cpu-v3-test:latest` model mapped on the VM as
 CSS 360 `v3` (a test adapter for a course that is not in class), and no
 complete cycle from a CPU run through registration to an activated version
 serving students has been recorded in
-[docs/verification-history.md](../docs/verification-history.md). The VM also
+[docs/history/verification-history.md](../docs/history/verification-history.md). The VM also
 holds an untracked local script, `train_cpu_qlora_experiment.py`, in this
 directory, from the 2026-09-08 experiment described in
 [docs/css360-model-evolution.md](../docs/css360-model-evolution.md); it is not
 in the repository and a `git pull` never touches it. The long-term goal of
 making VM training independently usable is tracked in
-[docs/workflows.md](../docs/workflows.md#4-vm-cpu-training-experimental) and
 [docs/remaining-work.md](../docs/remaining-work.md#6-fine-tuned-inference-without-tillicum).
 
 The same recipe can run on the VM's own CPU. It is the same trainer, the same

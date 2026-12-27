@@ -6,45 +6,18 @@ the model registry, and the training queue the Tillicum cluster claims work from
 PostgreSQL is the system of record. The browser never reaches it directly, and
 neither does the cluster.
 
-For the whole-system picture see [../docs/architecture.md](../docs/architecture.md);
-for setting up a fresh clone see the [root README](../README.md).
+For the whole picture, see [Architecture](../docs/architecture.md).
 
----
-
-## Setup
-
-```bash
-python3 -m venv .venv
-```
-```bash
-.venv/bin/pip install -r requirements.txt
-```
-```bash
-ollama pull llama3.2:3b && ollama pull nomic-embed-text
-```
-
-Create the database and apply the schema:
-
-```bash
-createdb syllabus_bot
-```
-```bash
-psql syllabus_bot -v ON_ERROR_STOP=1 -f db/schema.sql
-```
-
-`db/schema.sql` is idempotent and creates the current schema in full, including
-everything `db/migrations/` adds. Migrations exist to upgrade a database that
-already has data; a fresh one does not need them.
+To set it up on your computer, follow the
+[root README](../README.md#run-it-on-your-computer). To put it on a server, see
+[Set up a server](../docs/guides/set-up-a-server.md).
 
 ---
 
 ## Configuration
 
-```bash
-cp .env.example .env
-```
-
-Loaded automatically on startup by `app/config.py`.
+Read from `backend/.env` at startup by `app/config.py`. `.env.example` explains
+every setting; these are the main ones.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
@@ -59,26 +32,36 @@ Loaded automatically on startup by `app/config.py`.
 | `APP_ENV` | no | `production` on the VM. `test` disables env-file loading entirely; `development` also serves `/docs` |
 | `APP_PUBLIC_ORIGIN` | recommended | The site origin, for the bootstrap script's printed link and as a CSRF origin |
 | `AUTH_COOKIE_SECURE`, `AUTH_*` lifetimes | no | Session cookie and invitation settings; safe defaults, documented in `.env.example` |
+| `ANSWER_CACHE_ENABLED`, `CLASSROOM_*` | no | Answers cached before class; see [classroom-preparation.md](../docs/classroom-preparation.md#settings) |
+| `GENERATION_MAX_CONCURRENCY`, `GENERATION_MAX_WAITING`, `GENERATION_QUEUE_TIMEOUT_SECONDS` | no | The line of waiting questions. Defaults `1`, `160`, `150`. The timeout plus 120 s has to stay under Nginx's `proxy_read_timeout 300` |
+| `FINETUNED_READINESS_CHECK_SECONDS` | no | How often the backend checks that every course's model can really be served, and logs a WARNING when one can't. Default `300`; `0` turns it off |
 
 Never set `TEST_DATABASE_URL` on a deployed host. It is the only DSN a test
 process may connect to.
 
 ---
 
-## Run
+## Database changes
 
-```bash
-.venv/bin/uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
-```
-```bash
-curl -s http://127.0.0.1:8001/api/health
-```
+`db/schema.sql` builds a new database in full and is safe to run again.
+`db/migrations/` upgrades one that already has data. Every migration only adds
+things and can be run twice; `tests/test_schema_files.py` checks both.
+
+| Migration | Adds |
+| --- | --- |
+| `001_training_provenance_and_serving.sql` | Training provenance columns and `serving_sessions` |
+| `002_auth_identity.sql` | `users`, `course_memberships`, `invitations`, `invitation_course_grants`, `participants`, `auth_sessions`, `admin_actions`; nullable `participant_id` on `evaluations` and `seed_examples`; `created_by` on `courses`. No existing row changes value |
+| `003_evaluation_provenance_and_dataset_pinning.sql` | Nullable `responses` JSONB on `evaluations` (the four answers a rating was made against, with model, version and engine), an index on `evaluations (course_id, participant_id, run_id)` for the one-rating-per-run check, and nullable `dataset_sha256` on `training_runs` (the prepared files a queued run is pinned to). No existing row changes value; older rows simply carry NULL |
+| `004_classroom_answer_cache.sql` | Three new tables for classroom preparation ([classroom-preparation.md](../docs/classroom-preparation.md)): `classroom_questions` (which course questions staff selected), `answer_cache` (one stored answer per course, approach, question and configuration) and `classroom_preparation` (how a course's last preparation run ended). No existing table or row changes. Applied to production 2026-12-25 |
+
+A schema change needs both: a new numbered migration, and the same change in
+`schema.sql`.
 
 ---
 
 ## API groups
 
-78 unique paths as of 2026-12-25, every one under `/api`, because Nginx forwards only
+Every route is under `/api`, because Nginx forwards only
 `location /api/`.
 
 | Group | Prefix | Purpose |
