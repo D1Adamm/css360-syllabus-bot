@@ -202,8 +202,10 @@
 }
 
 .older {
+  display: grid;
+  gap: 0.625rem;
   margin: 0;
-  padding: 0;
+  padding: 0.625rem 0;
   list-style: none;
 }
 
