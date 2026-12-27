@@ -3,9 +3,7 @@
 What is genuinely unfinished. Everything not listed here is implemented and
 covered by tests, as far as the repository-wide audit of 2026-10-27 found — if
 you are looking for a feature and it is not below, look for it in the code
-before building it. The audit's open findings are in §8; which of the four
-workflows is verified and which is experimental is in
-[workflows.md](workflows.md).
+before building it. The audit's open findings are in §8.
 
 Ordered by what blocks real classroom use.
 
@@ -45,16 +43,14 @@ Training-side provenance is strong: every registered version records its dataset
 checksums, resolved configuration, optimizer-step accounting, git commit, Slurm
 job id, and measured GPU hours.
 
-The **evaluation** side is weaker. An evaluation records which approach a student
-preferred and the question text, but not the four answers as generated, the
-retrieved passages, or the exact model versions that produced them. A finding
-cannot currently be reproduced from stored data alone — the models may have moved
-underneath it.
+The **evaluation** side is nearly there. Since November 2026 each rating stores
+the four answers it was made against, with the model, version and engine that
+wrote them. Ratings from before that have only the question and the choice.
 
 Worth having before results are published:
 
-- Persist the generated answers and retrieved passages with the comparison run.
-- Record the resolved model version for each approach at answer time.
+- Store the text of the syllabus passages a RAG answer was given. Only the names
+  of the sources are kept today.
 - Export a stable, versioned research dataset rather than reading live tables.
 
 ## 4. Privacy, retention, and monitoring
@@ -87,11 +83,11 @@ service answers). It is installed, mapped, verified and switched to and from
 the Tillicum fallback with tracked tooling (`scripts/aiswe_finetuned.sh`,
 `scripts/install_finetuned_adapter.py`, `scripts/verify_finetuned_production.py`,
 `scripts/finetuned_latency_probe.py`); see
-[deployment.md](deployment.md#fine-tuned-inference-on-the-vm). Ordinary
+[the service README](../training/inference_service/README.md). Ordinary
 student use needs no Tillicum allocation, SSH tunnel, Duo prompt, laptop,
 `caffeinate` or open terminal. Every served course runs this way: CSS 350,
 CSS 360, and the Fall courses CSS 360D and CSS 360E
-([verification-history.md](verification-history.md#css-360d-and-css-360e-on-the-vm)).
+([verification-history.md](history/verification-history.md#css-360d-and-css-360e-on-the-vm)).
 The Tillicum GPU service remains only as the emergency fallback and reference
 implementation.
 
@@ -102,8 +98,10 @@ classroom evaluation. What still depends on it today:
 - **Queued QLoRA training** runs on Tillicum GPUs (`run_training_queue.sh`,
   started by a person after a Duo login). The CPU path (`train_qlora.py --cpu`)
   exists but is launched and registered by hand rather than through the queue;
-  it is **experimental** ([workflows.md §4](workflows.md#4-vm-cpu-training-experimental)):
+  it is **experimental**
+  ([training/README.md](../training/README.md#cpu-training-on-the-uwb-vm-no-tillicum)):
   one test adapter so far, no recorded cycle to an activated version.
+
 Publication no longer needs Tillicum: an administrator activates a version
 from the course's Model page once the VM serves it, and only an activated version
 answers — finishing or registering training never moves traffic on its own.
@@ -156,19 +154,18 @@ three findings High and the rest Medium or Low. The three High ones are closed:
   2026-10-31.
 - **B3** (the backend unit and the Nginx site were never checked against the
   code's assumptions) was closed by the 2026-10-31 inspection
-  ([verification-history.md](verification-history.md#production-vm-configuration-2026-10-31));
+  ([verification-history.md](history/verification-history.md#production-vm-configuration-2026-10-31));
   reference copies are in [templates/](templates/README.md). The inspection also
   found and `ef7b7c7` fixed the emergency fallback scripts' final check, which
   had probed an administrator-only route since 2026-09-04.
 
-Fixed in code on 2026-11-03 (branch `fix/audit-medium-findings`; not yet
-deployed — the deployment carries migration 003, see
-[deployment.md](deployment.md#database-migrations-if-any)):
+Fixed on 2026-11-03 and live since December 2026. Where these mention an admin
+Training or Models page, that is now the course's Model page:
 
 - **B7** The backend classifies every fine-tuned, Ollama and model-resolution
   failure (`app/error_classification.py`: `{"detail": {"code", "message"}}`),
   `GET /api/admin/model-readiness` judges every registered course against what
-  the service serves, the To do page shows it per course, and a background
+  the service serves, the To do page shows problems, and a background
   task (`FINETUNED_READINESS_CHECK_SECONDS`, default 300 s) logs a WARNING to
   the journal when a problem appears and INFO when it clears. Still open from
   B7: the verify script SKIPs the backend checks without credentials.
@@ -203,8 +200,6 @@ deployed — the deployment carries migration 003, see
   cycle. The export and split routes refuse while a worker holds the files
   (`claimed`, `submitted`, `training`: `409 training_run_active`), and the
   admin Training page hides Re-prepare in that state and shows the digests.
-  Tillicum must pull before the next run: a worker on older code still
-  releases a refused run and re-claims it every cycle.
 - **B14** Training and serving render prompts from one module
   (`training/llama3_prompt.py`): `train_qlora.py` no longer calls
   `apply_chat_template`, refuses a tokenizer that does not know the Llama 3
@@ -238,8 +233,7 @@ than 404/409 is retried on every flush forever (L1); the Admin Training page
 never polls (L2); a comparison id can hold a queue position for 600 s (L4);
 uploads embed outside the generation queue (L5); hardcoded CSS 360 defaults in
 the Slurm scripts (L6); `backend/requirements.txt` is unpinned (L11; the VM runs
-FastAPI 0.141.1, uvicorn 0.52.0); stale comments say `/api/db` and `/api/fine-tuned/health` need no credential (L13); the Admin
-System page still says all four conditions share one Ollama (L15).
+FastAPI 0.141.1, uvicorn 0.52.0); stale comments say `/api/db` and `/api/fine-tuned/health` need no credential (L13).
 
 Unexposed but implemented: own-password change (`POST /api/auth/password`),
 single and bulk evaluation deletion. HTTP/2 on the Nginx TLS listener remains
@@ -255,12 +249,15 @@ the one recommended infrastructure change not yet applied.
   starve another tab's requests; the client-side timeout and retry on the
   session check is the mitigation. `http2 on;` is a one-line, reloadable Nginx
   change ([templates/nginx-aiswe.conf](templates/nginx-aiswe.conf)).
+- **The create-course page promises questions it does not write.** It says "The
+  first questions are written from the syllabus for you", but that only happens
+  with `AUTO_STARTER_SEED_GENERATION=true`, and the live site has it off.
 - **The adapter installer needs two explicit flags for newer courses**, by
   design: `--tag` for course ids outside the legacy `css-360-…` form (a
   derived tag could collide across terms), and, on the VM,
   `--base-model-path <local snapshot>`, because `--base-model-id` alone makes
   the converter contact Hugging Face. See
-  [deployment.md](deployment.md#installing-a-completed-adapter).
+  [the service README](../training/inference_service/README.md#1-once-per-adapter-build-the-ollama-model).
 
 ---
 

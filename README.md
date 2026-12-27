@@ -1,282 +1,110 @@
 # Syllabus Model Lab
 
-A teaching and research project at UW Bothell (School of STEM) for comparing how
-four different AI approaches answer questions about a course syllabus.
+A class website where students ask one question about their course and get four
+AI answers side by side, then rate them. The ratings show which way of building
+the AI works best for a real syllabus.
 
-Students ask one question and see four answers side by side, then rate them. The
-ratings are the research data: they show whether retrieval, fine-tuning, or both
-actually help a model answer questions about a specific course.
+It runs at [aiswe.uwb.edu](https://aiswe.uwb.edu) for courses at UW Bothell's
+School of STEM. It is a teaching and research project, not an official
+University of Washington service.
 
-Not an official University of Washington service.
+![A student's question with the four answers under it](docs/images/four-answers.png)
 
----
+## The four answers
 
-## The four approaches
+All four use the same small language model, Llama 3.2 3B. What changes is what
+the model gets to know about the course.
 
-Internally `base`, `rag`, `fineTuned`, and `fineTunedRag`. What everyone sees:
-
-| Shown in the UI | What it is | Runs on |
-| --- | --- | --- |
-| Base | A base model with no course context at all | Local Ollama |
-| RAG | Retrieval: syllabus passages are found and put in the prompt | Local Ollama |
-| Fine-Tuned | A LoRA adapter fine-tuned on this course's approved examples | Local Ollama, as a per-course model, via the `aiswe-finetuned` unit (Tillicum GPU as emergency fallback) |
-| Fine-Tuned + RAG | The fine-tuned adapter, prompted with retrieved passages | Local Ollama, the same per-course model (Tillicum GPU as emergency fallback) |
-
-All four are real. Nothing is simulated.
-
-The browser issues Base and RAG **sequentially** and the two fine-tuned
-requests alongside them. On the VM all four share one CPU, so the backend runs
-them through one bounded queue, and the course models are served from a second
-Ollama server so they do not unload the base model. The ordering is covered by
-tests; capacity, the queue and the load test are in
-[classroom-capacity.md](docs/classroom-capacity.md).
-
----
-
-## Roles and access
-
-Every route is enforced by the backend; the frontend only decides where to send
-a browser that is not allowed somewhere.
-
-**Students** never have accounts. An instructor puts the join page
-(`aiswe.uwb.edu/join`) and a six-character **class code** on the board; a
-student enters the code once and this browser becomes an anonymous
-*participant* in that course. The browser remembers every course it joins, so a
-returning student goes straight back in, and a second course is simply another
-code. No name, email or NetID is asked for or stored — research data references
-a random participant id per course and nothing else. Students contribute
-example questions, compare four answers, and rate them; they receive the
-syllabus itself from their instructor, not here. They see no infrastructure and
-no other student's ratings.
-
-**Professors** sign in with an email address and password. Accounts are created
-only through single-use invitation links from an administrator, which also
-assign courses. A professor sees and manages exactly the courses assigned to
-them (or created by them): syllabus, example review, model requests, results,
-and the class code. Course management, not ML operations.
-
-**Admins** are created the same way, by invitation from an existing
-administrator; the very first one by a command-line bootstrap link. They reach
-every course and the technical surface — service health, diagnostics, the
-dataset, training, the model registry — plus People (accounts, roles, course
-assignments, invitations) and the audit trail.
-
----
-
-## Architecture
-
-```
-Browser (React 19 + TypeScript + Vite)
-  │
-  │  HTTPS — every path under /api
-  ▼
-FastAPI  ───────────────►  PostgreSQL          system of record for all
-  │                                            application state
-  │
-  ├──►  Ollama (local)                         Base + RAG generation
-  │       llama3.2:3b, nomic-embed-text        and embeddings
-  │
-  ├──►  local disk                             uploaded syllabi, extracted text,
-  │       backend/course_data/                 per-course embedding indexes
-  │       backend/data/indexes/
-  │
-  ├──►  Fine-tuned service (local)             Fine-Tuned + Fine-Tuned + RAG
-  │       127.0.0.1:9001 → Ollama              llama3.2:3b + the course's adapter,
-  │                                            one Ollama model per course
-  │
-  └──►  Tillicum GPU cluster
-          ├─ training queue          via authenticated outbound HTTPS
-          │                          from the cluster back to FastAPI
-          └─ fine-tuned inference    emergency fallback only, via an SSH tunnel opened by hand
-```
-
-**On the UWB VM:** Nginx, the React build, FastAPI, PostgreSQL, Ollama, the
-course artifacts on local disk, and the fine-tuned inference service: each
-course's trained adapter runs on the VM's CPU as an Ollama model, so all four
-approaches answer without anything outside the VM.
-
-**On Tillicum:** queued QLoRA fine-tuning, which needs a GPU the VM does not
-have, and the GPU inference service, kept only as an emergency fallback. Moving
-training off Tillicum too is future work, not the intended end state; see
-[remaining-work.md](docs/remaining-work.md#6-fine-tuned-inference-without-tillicum).
-
-**Why Tillicum needs a person.** Reaching Tillicum from the VM authenticates to
-UW, and UW two-factor is deliberately not automated, stored, or worked around.
-So running the training queue, or opening the fallback inference tunnel, starts
-with someone running one command in a session they logged into normally.
-Everything after that authentication is automatic. Answering questions does not
-depend on any of it.
-
-Deeper detail: **[docs/architecture.md](docs/architecture.md)**.
-
----
-
-## Where data lives
-
-Every table is course-scoped by `courseId` and reached only through FastAPI. The
-browser never talks to PostgreSQL, and the cluster never holds a database
-connection.
-
-| Table | Holds |
+| Answer | What it knows |
 | --- | --- |
-| `courses` | Course metadata and syllabus status |
-| `starter_seed_generation` | State of the automatic starter-seed job per course |
-| `seed_examples` | Example questions, their review state, and their evidence |
-| `evaluations` | Student ratings of the four answers |
-| `course_models` / `course_model_versions` | The per-course model registry |
-| `model_requests` | The professor-facing "I want a model" lifecycle |
-| `training_runs` | The queue the cluster claims work from, and what each run reported |
-| `serving_sessions` | Whether the Tillicum GPU fallback is serving fine-tuned inference, and until when. The VM-local service records none |
-| `users` / `course_memberships` | Professor and admin accounts, and which courses a professor instructs |
-| `invitations` | Reusable class codes and single-use professor/admin/reset links (tokens stored hashed) |
-| `participants` / `auth_sessions` | Anonymous student identities, and the sessions behind both kinds of cookie |
-| `admin_actions` | Audit trail of privileged actions |
+| **Base** | Nothing about the course. This is the starting point to compare against. |
+| **RAG** | The site finds the parts of the syllabus that fit the question and hands them to the model with it. |
+| **Fine-Tuned** | The model was trained on questions and answers about this course. It does not see the syllabus when it answers. |
+| **Fine-Tuned + RAG** | Both: the trained model, with the syllabus parts handed to it. |
 
-Full field-level reference: **[docs/data-model.md](docs/data-model.md)**.
+## Who uses it
 
-Not in the database — written to local disk by the backend:
+- **Students** type a class code at `/join` and start asking. They have no
+  account, and the site never asks for a name, email or NetID. They can also
+  suggest questions for the course.
+- **Professors** get an invitation link from an administrator. They upload the
+  syllabus, review questions, hand out the class code and read the results for
+  their own courses.
+- **Administrators** see every course. They also invite people, train models
+  and look after the server.
 
-| Path | Purpose |
+## How a course goes from new to in use
+
+1. A professor or administrator creates the course and uploads its syllabus.
+   Base and RAG can answer right away.
+2. Questions with good answers are added: written on the site, imported from a
+   file, or suggested by students. Staff approve or reject each one.
+3. With 30 approved questions, an administrator trains the course's own model.
+   Once it is given to the class, Fine-Tuned and Fine-Tuned + RAG answer too.
+4. The professor puts the class code on the board. Students ask and rate.
+5. The Results page shows the ratings and downloads them as a spreadsheet.
+
+## What it is made of
+
+```
+ Browser ──► Nginx ──► Backend ──► PostgreSQL        courses, questions, ratings, accounts
+            (website)  (FastAPI) ├► Ollama            writes Base and RAG
+                                 └► Fine-tuned service ► second Ollama
+                                                      writes the two Fine-Tuned answers
+
+ Tillicum ──► Backend       trains a course model when somebody starts it there
+```
+
+Everything except Tillicum runs on one server at UW Bothell.
+
+| Name you will meet | What it is |
 | --- | --- |
-| `backend/course_data/{courseId}/original.(pdf\|txt)` | The uploaded file |
-| `backend/course_data/{courseId}/syllabus.txt` | Extracted text |
-| `backend/data/indexes/{courseId}.json` | That course's embedding index |
-| `data/exports/{courseId}/` | Prepared train/validation split for training |
+| **Ollama** | The program that runs language models on our own server, so no question goes to an outside AI company. |
+| **Fine-tuned service** (`aiswe-finetuned`) | A small program that picks the right trained model for each course. |
+| **Tillicum** | UW's computer cluster with graphics cards. Training needs one; answering does not. Signing in takes a UW password and Duo, so a person always starts training by hand. |
+| **Class server** or **VM** | The UW Bothell machine behind aiswe.uwb.edu. |
+| **Adapter** | The file that training makes. It holds what one course's model learned, and sits on top of the shared model. |
 
----
+For how a question travels through all this, see
+[docs/architecture.md](docs/architecture.md).
 
-## Routes
+## Run it on your computer
 
-Professors and administrators use the same course pages; an administrator sees
-every course and three more places. Old URLs (`/admin/courses`, `/admin/models`,
-`/course/:courseId/*`, `/compare`, …) redirect, keeping query strings; see
-`src/App.tsx` and `src/app/LegacyRedirects.tsx`.
+You need [Node](https://nodejs.org) 22.12 or newer (22, 24 or 26), Python 3.11
+or newer, PostgreSQL 14 or newer, and [Ollama](https://ollama.com). Run
+everything from the top folder of the project.
 
-```
-/                                        your start page: To do, your courses, or the class code page
-/login                                   professor and administrator sign-in
-/join, /join/:code                       class code page for students
-/invite/:token                           accept an invitation, or set a new password with a link
-/forbidden                               known here, but not allowed on that page
-
-/student                                 the courses this browser joined
-/student/course/:courseId/compare        ask, read the four answers, rate them
-/student/course/:courseId/contribute     add a question
-
-/professor/courses                       courses
-/professor/courses/new                   new course
-/professor/course/:courseId              home: what needs doing next, and where the course stands
-/professor/course/:courseId/examples     questions: approve, reject, edit, add, download
-/professor/course/:courseId/model        the course model: train, and give a version to the class
-/professor/course/:courseId/invite       class: code, live count, prepared answers
-/professor/course/:courseId/results      ratings, comments, spreadsheet
-/professor/course/:courseId/syllabus     settings: syllabus, course details, who teaches it
-/professor/course/:courseId/ask          ask as staff; nothing is saved
-
-/admin                                   to do, across every course
-/admin/people                            accounts, invitations, new password links
-/admin/audit                             activity: who changed what
-```
-
-### Colors
-
-All colors come from two files in `src/styles/colors/`, one for light mode and one
-for dark mode, named in `src/styles/colors.css`. The site follows the device, and
-the Dark mode switch in the menu overrides that for the browser it is used in
-(`src/lib/theme.ts`).
-
----
-
-## Prerequisites
-
-| Requirement | Needed for | Notes |
-| --- | --- | --- |
-| Node.js 20+ and npm | Frontend | |
-| Python 3.11+ | Backend | 3.13 is what the checked-in venv uses |
-| PostgreSQL 14+ | Everything | The backend refuses to start a request without it |
-| Ollama | Base + RAG | Not needed if you only work on the UI |
-
-**Optional, and not required for local Base/RAG development:**
-
-- **Tillicum access** — only for training (and the emergency inference
-  fallback). Without it, Base and RAG work normally, and on the VM the two
-  fine-tuned paths are served by the local `aiswe-finetuned` unit; on a
-  developer machine they report that no service is configured.
-- **`TRAINING_WORKER_TOKEN`** — only for the training queue API. Leave it unset
-  and that router refuses every request with 503, which is the correct behaviour
-  for an unconfigured deployment.
-- **`qwen3:8b` / `qwen3:4b`** — only for starter-seed generation, which writes
-  example questions from an uploaded syllabus. Base and RAG do not use them.
-
----
-
-## Quick start from a fresh clone
-
-### 1. Frontend dependencies
+**1. Install the project's parts.**
 
 ```bash
 npm install
 ```
-
-### 2. Python environment
-
 ```bash
-python3 -m venv backend/.venv
-```
-```bash
-backend/.venv/bin/pip install -r backend/requirements.txt
+python3 -m venv backend/.venv && backend/.venv/bin/pip install -r backend/requirements.txt
 ```
 
-### 3. PostgreSQL database and schema
+**2. Make the database.**
 
 ```bash
-createdb syllabus_bot
-```
-```bash
-psql syllabus_bot -v ON_ERROR_STOP=1 -f backend/db/schema.sql
+createdb syllabus_bot && psql syllabus_bot -v ON_ERROR_STOP=1 -f backend/db/schema.sql
 ```
 
-`schema.sql` is idempotent (`CREATE TABLE IF NOT EXISTS` throughout), so it is
-safe to re-run. It creates the current schema in full, including everything the
-migrations in `backend/db/migrations/` add — those exist for upgrading a database
-that already has data, not for a fresh one.
-
-### 4. Backend configuration
+**3. Make the two settings files.** The second one works as it is.
 
 ```bash
-cp backend/.env.example backend/.env
+cp backend/.env.example backend/.env && cp .env.example .env.local
 ```
 
-Then set at least `DATABASE_URL`, for example
-`postgresql://localhost:5432/syllabus_bot`. Every other value has a working
-default. See [backend/README.md](backend/README.md) for what each one does.
+Open `backend/.env` and set `DATABASE_URL`. For a database on your own machine
+that is usually `postgresql://localhost:5432/syllabus_bot`.
 
-### 5. Frontend configuration
+**4. Get the two models.** Ollama has to be running.
 
-```bash
-cp .env.example .env.local
-```
-
-The one value that matters locally:
-
-```bash
-VITE_API_BASE_URL=http://127.0.0.1:8001/api
-```
-
-**The `/api` suffix is required.** The frontend clients write paths *below* it —
-`dbApi.ts` composes `/db/courses`, `api.ts` composes `/courses/{id}/seeds` — and
-every backend route is under `/api`. Without the suffix every request 404s.
-
-### 6. Ollama
-
-```bash
-ollama serve
-```
 ```bash
 ollama pull llama3.2:3b && ollama pull nomic-embed-text
 ```
 
-### 7. Run it
+**5. Start the backend and the website**, each in its own terminal.
 
 ```bash
 backend/.venv/bin/uvicorn app.main:app --reload --host 127.0.0.1 --port 8001 --app-dir backend
@@ -285,40 +113,62 @@ backend/.venv/bin/uvicorn app.main:app --reload --host 127.0.0.1 --port 8001 --a
 npm run dev
 ```
 
-### 8. Check it
-
-```bash
-curl -s http://127.0.0.1:8001/api/health
-```
-
-Expect `{"status":"ok","service":"syllabus-model-lab-backend"}`.
-
-### 9. Create the first administrator
+**6. Make yourself the first administrator.** This prints a link that works
+once, for an hour. Open it and choose your email and password.
 
 ```bash
 backend/.venv/bin/python backend/scripts/bootstrap_admin_invite.py --origin http://localhost:5173
 ```
 
-Open the link it prints (it works once, within an hour), choose an email
-address, a name and a password, and you are signed in as an administrator. Then
-create a course, upload a syllabus, and — on the course's Invite page — a class
-code to try the student flow with.
+You land on the To do page. To try it as a student, create a course, upload a
+syllabus, make a class code on the course's **Class** page, and open
+`http://localhost:5173/join` in a private window.
 
-Working over plain `http://localhost` in Safari? Set `AUTH_COOKIE_SECURE=false`
-in `backend/.env`; Chrome and Firefox accept Secure cookies on localhost as is.
+**What to expect.** Base and RAG answer. The two Fine-Tuned answers say the
+course has no model, and To do says they are not working. That is normal here:
+trained models live on the class server.
 
----
+**If something is off:**
+
+| You see | Do this |
+| --- | --- |
+| You are signed out right after signing in, in Safari | Set `AUTH_COOKIE_SECURE=false` in `backend/.env` and restart the backend |
+| You are signed out right after signing in, in any browser | Check that `.env.local` says `VITE_API_BASE_URL=/api`, then restart `npm run dev` |
+| Every page says it can't reach the server | Open `http://127.0.0.1:8001/api/health`. If nothing answers, look at the backend's terminal; it is usually `DATABASE_URL` |
+| Base and RAG fail | Ollama is not running, or step 4 was skipped |
+
+## I want to…
+
+| Job | Guide |
+| --- | --- |
+| Put new code on the live site, or take it back off | [Update the site](docs/guides/update-the-site.md) |
+| Train a course's model and give it to the class | [Train a model](docs/guides/train-a-model.md) |
+| Make sure everything is ready before students arrive | [Get ready for class](docs/guides/get-ready-for-class.md) |
+| Find out why something stopped working | [Fix a problem](docs/guides/fix-a-problem.md) |
+| Set the whole thing up on a new server | [Set up a server](docs/guides/set-up-a-server.md) |
+| Understand the code or the data | [Architecture](docs/architecture.md) and [Data model](docs/data-model.md) |
+| See what is unfinished | [Remaining work](docs/remaining-work.md) |
+
+Everything else is listed in [docs/README.md](docs/README.md).
+
+## Where things are in the code
+
+| Folder | What is in it |
+| --- | --- |
+| `src/` | The website (React and TypeScript). Pages are in `src/pages/`, by who uses them. Colors are in `src/styles/colors/`, one file for light and one for dark. |
+| `backend/app/` | The backend (Python, FastAPI): sign-in, courses, finding syllabus parts, asking the models |
+| `backend/db/` | `schema.sql` builds a new database. `migrations/` updates one that already has data. |
+| `scripts/` | Commands run on the class server |
+| `training/` | Commands run on Tillicum, and the fine-tuned service in `training/inference_service/` |
+| `evaluation/` | The research benchmarks and their saved results |
+| `docs/` | Guides and reference |
 
 ## Tests
 
+Run these before you merge. They need no database, no Ollama and no internet.
+
 ```bash
-npm test
-```
-```bash
-npm run lint
-```
-```bash
-npm run build
+npm test && npm run lint && npm run build
 ```
 ```bash
 backend/.venv/bin/python -m pytest backend/tests -q
@@ -327,119 +177,22 @@ backend/.venv/bin/python -m pytest backend/tests -q
 backend/.venv/bin/python -m pytest training scripts -q
 ```
 
-Run the backend suite and the training suite **separately**, or with
-`backend/tests` first. `training/inference_service/app.py` shadows the backend
-`app` package if the cluster paths are collected first.
+Keep the two Python commands separate. The backend and the Tillicum service
+both have a module called `app`, and running them together loads the wrong one.
 
-No test needs a GPU, a database, a network, or Ollama. The backend suite fails
-closed if a test tries to reach any of them — see
-`backend/tests/test_test_isolation.py` for why that barrier exists.
+## Good to know
 
----
-
-## Project structure
-
-```
-.
-├── backend/
-│   ├── app/                  # FastAPI routes, repositories, RAG, seed generation
-│   │   └── auth/             # principals, sessions, tokens, passwords, guards
-│   ├── db/schema.sql         # Full current schema; migrations/ upgrades old ones
-│   ├── scripts/              # Operational and one-off maintenance scripts
-│   └── tests/
-├── docs/                     # Architecture, data model, operations, roadmap
-├── evaluation/               # Research benchmarks: question sets, runners, committed results
-├── scripts/
-│   ├── lib/                  # Shared stdlib-only helpers for cluster scripts
-│   ├── aiswe_finetuned.sh             # VM-local fine-tuned unit: install, check, set-mapping, restart
-│   ├── install_finetuned_adapter.py   # adapter → GGUF → versioned Ollama model on the VM
-│   ├── verify_finetuned_production.py # end-to-end production check
-│   ├── register_course_model.py       # manual registration (recovery only)
-│   ├── report_model_published.py      # publication reporting
-│   └── *_finetuned_tunnel.sh          # UWB VM side of the Tillicum inference tunnel (fallback)
-├── src/                      # React application
-│   ├── app/                  # Route tree and legacy redirects
-│   ├── components/ui/        # Design-system primitives
-│   ├── lib/                  # API clients, error mapping, route builders
-│   ├── pages/{student,professor,admin}/
-│   └── types/
-└── training/                 # Training on Tillicum, plus fine-tuned serving
-    ├── inference_service/    # ollama_service.py (VM, current); app.py (Tillicum GPU, fallback)
-    ├── run_training_queue.sh # The one command an operator runs
-    └── *.slurm               # Job scripts
-```
-
----
-
-## Current limitations
-
-- **A student's identity is this browser.** Clearing cookies or switching
-  devices starts a new anonymous participant; there is no recovery, by design,
-  because nothing identifying is stored to recover with. A browser remembers up
-  to 20 courses.
-- **Password reset is administrator-issued.** There is no mail path, so a
-  forgotten professor password means asking an administrator for a one-time
-  reset link.
-- **A newly trained adapter reaches the VM by hand, on purpose.** Fine-tuned
-  answers on the VM come from Ollama models built from GGUF-converted adapters;
-  a new version is not served until someone runs
-  `scripts/install_finetuned_adapter.py`, maps it with
-  `scripts/aiswe_finetuned.sh set-mapping`, and activates it on the course's
-  Model page (which refuses a version the VM cannot serve). Serving a model is a
-  decision, not a side effect of training.
-- **Syllabus artifacts and indexes are local disk only**, so the backend is not
-  horizontally scalable as written.
-- The archived Firebase snapshot is retained deliberately; nothing deletes it.
-
-What is genuinely unfinished, and what is deliberately out of scope:
-**[docs/remaining-work.md](docs/remaining-work.md)**.
-
----
-
-## Privacy and ethics
-
-- Contributed questions and evaluations are stored in PostgreSQL, scoped by
-  `courseId`.
-- **The application stores no student identity.** A student is a random
-  participant id bound to one course, created when a class code is entered; it
-  never collects a name, email, NetID or account, and a student in two courses
-  is two unrelated participants — even in one browser, which simply holds both. This is a statement about the application
-  database only — it is not a claim about Nginx access logs, systemd journals,
-  or anything else the host records.
-- **Professors and administrators are stored normally** (email, display name,
-  a scrypt password hash) and their privileged actions are audited.
-- Avoid entering sensitive personal information into contributed questions or
-  evaluation notes. Nothing redacts them.
-- Model outputs can be wrong. Use the syllabus and instructor judgment as the
-  authority, not an answer from any of the four approaches.
-- Evaluation ratings are subjective classroom observations, not ground-truth
-  labels.
-
----
-
-## Where to go next
-
-| Document | For |
-| --- | --- |
-| [docs/architecture.md](docs/architecture.md) | How a request flows, and how courses stay isolated |
-| [docs/workflows.md](docs/workflows.md) | The four workflows — VM inference, Tillicum inference, Tillicum training, VM CPU training — and how far each is verified |
-| [docs/data-model.md](docs/data-model.md) | Every table and API record, field by field |
-| [docs/tillicum-operations.md](docs/tillicum-operations.md) | Operator runbook: training, publication, retries, secrets, the inference fallback |
-| [docs/deployment.md](docs/deployment.md) | Deploying to the UWB VM, including installing and serving fine-tuned models |
-| [docs/classroom-gpu-mode.md](docs/classroom-gpu-mode.md) | Classroom GPU mode: serving a class from a Tillicum GPU, and the automatic failback to the VM |
-| [docs/classroom-gpu-runbook.md](docs/classroom-gpu-runbook.md) | The class-day checklist: before, during, after, emergencies |
-| [docs/classroom-preparation.md](docs/classroom-preparation.md) | Preparing the four answers to chosen course questions before class, and the answer cache behind it (off by default; live on the VM since 2026-12-25, with automatic preparation off) |
-| [docs/remaining-work.md](docs/remaining-work.md) | What is actually unfinished |
-| [docs/verification-history.md](docs/verification-history.md) | What has been proven against production |
-| [backend/README.md](backend/README.md) | Backend setup and API groups |
-| [training/README.md](training/README.md) | QLoRA training on Tillicum |
-| [training/inference_service/README.md](training/inference_service/README.md) | The per-course inference service |
-
-## History
-
-This application previously stored course data in Firebase Realtime Database. It
-no longer does: PostgreSQL is the only live database, and neither the frontend,
-the backend, nor the training worker needs Firebase configuration to start. The
-historical snapshot reader (`backend/app/firebase_snapshot.py`) and the one-time
-importer (`backend/scripts/import_firebase_snapshot.py`) are kept so the
-migration can be replayed or audited. Nothing in the running system reaches them.
+- **Answers can be wrong.** The syllabus and the instructor have the last word.
+- **A student is their browser.** Clearing cookies or changing devices makes
+  them a new student, and nothing can link the two. That is what we give up for
+  not storing who they are.
+- **Nothing removes personal details from what people type** in questions and
+  comments, so ask students to leave them out.
+- **The server writes one answer at a time.** With nothing cached, about three
+  students can ask at the same moment before the next ones are told it is busy.
+  That is why answers are written and saved before class; see
+  [Get ready for class](docs/guides/get-ready-for-class.md).
+- **A forgotten staff password** needs an administrator, who makes a new link
+  on the People page. The site cannot send email.
+- **A new model never goes live by itself.** Somebody installs it and presses
+  **Give to class**.

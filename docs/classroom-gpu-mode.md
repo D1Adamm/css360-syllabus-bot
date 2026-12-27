@@ -4,9 +4,9 @@ How AISWE serves a class from a Tillicum GPU, how it falls back to the VM on
 its own, and how to operate both. Written for whoever runs the next class
 without the chat history that produced it.
 
-The short, command-only version is
-**[classroom-gpu-runbook.md](classroom-gpu-runbook.md)**. This document
-explains what those commands do and why.
+The steps for a class day are in
+**[Get ready for class](guides/get-ready-for-class.md#for-a-big-class-use-a-graphics-card-for-the-day)**.
+This document explains what those commands do and why.
 
 Contents:
 
@@ -322,7 +322,7 @@ On the VM (`ssh <you>@aiswe.uwb.edu`), for CSS360D:
 cd ~/css360-syllabus-bot
 ./scripts/classroom_gpu_mode.sh start \
   --course css360d-fall-2026-q0ne \
-  --admin-email madamk@uw.edu
+  --admin-email <your email>
 ```
 
 You are asked for the admin password (or it is read from
@@ -350,7 +350,7 @@ Classroom GPU mode: start. Nothing changes until every check below passes.
 PASS  backend up, in VM mode
 PASS  css360d-fall-2026-q0ne: version v1 (activated in the backend)
 PASS  Tillicum session: job 296331 on g014:8001, ends 2026-10-06T19:54:40Z
-      Opening the tunnel 127.0.0.1:9101 -> g014:8001 via madamk@tillicum.hyak.uw.edu.
+      Opening the tunnel 127.0.0.1:9101 -> g014:8001 via <netid>@tillicum.hyak.uw.edu.
       Complete UW password / Duo if prompted.
 PASS  tunnel open: http://127.0.0.1:9101 -> g014:8001
 PASS  GPU service healthy on NVIDIA H200; decoding = production; 172 min left
@@ -436,7 +436,7 @@ Automatic failback watchdog (aiswe-gpu-failback.timer):
 ```bash
 ./scripts/classroom_gpu_mode.sh stop \
   --course css360d-fall-2026-q0ne \
-  --admin-email madamk@uw.edu \
+  --admin-email <your email> \
   --cancel-job
 ```
 
@@ -718,7 +718,7 @@ with `status`: `MODE: VM (normal)`, `switchedBy: gpu-failback-watchdog`,
 Without it, or if it is not acting:
 
 ```bash
-./scripts/classroom_gpu_mode.sh stop --course css360d-fall-2026-q0ne --admin-email madamk@uw.edu
+./scripts/classroom_gpu_mode.sh stop --course css360d-fall-2026-q0ne --admin-email <your email>
 ```
 
 `stop` writes VM mode before anything else, even if the password prompt then
@@ -766,7 +766,7 @@ Read the lines under it:
 
 `WARNING: VM MODE, BUT the VM fine-tuned service http://127.0.0.1:9001 is not answering /health` (and `fine-tuned   DOWN` under *VM services*).
 
-Base and RAG answer; both fine-tuned conditions fail for every course with "temporarily unavailable" (HTTP 503, `reason=service_unavailable` in the backend log). Nothing here depends on the mode or the watchdog: the `aiswe-finetuned` unit is not running. It is never restarted automatically after a deliberate stop, which is how it stayed down from 2026-10-06 to 2026-10-13. The fallback tunnel now records its own stop and restores the unit when it ends or fails (`start_finetuned_tunnel.sh --stop-local`, `stop_finetuned_tunnel.sh`; see [deployment.md](deployment.md)); a plain `aiswe_finetuned.sh stop` is still never undone.
+Base and RAG answer; both fine-tuned conditions fail for every course with "temporarily unavailable" (HTTP 503, `reason=service_unavailable` in the backend log). Nothing here depends on the mode or the watchdog: the `aiswe-finetuned` unit is not running. It is never restarted automatically after a deliberate stop, which is how it stayed down from 2026-10-06 to 2026-10-13. The fallback tunnel now records its own stop and restores the unit when it ends or fails (`start_finetuned_tunnel.sh --stop-local`, `stop_finetuned_tunnel.sh`; see [tillicum-operations.md](tillicum-operations.md#what-the-scripts-do-for-you)); a plain `aiswe_finetuned.sh stop` is still never undone.
 
 ```bash
 ./scripts/aiswe_finetuned.sh status
@@ -829,46 +829,11 @@ In order of preference:
 
 ## 15. Deploying from GitHub to AISWE
 
-On the VM. The full reference is [deployment.md](deployment.md#uwb-vm),
-including the backup taken [before pulling](deployment.md#before-pulling).
+Follow [Update the site](guides/update-the-site.md). What is particular to
+classroom GPU mode:
 
-```bash
-cd ~/css360-syllabus-bot && git pull --ff-only origin main
-```
-
-**Frontend** (rebuild and redeploy whenever `src/`, `package.json` or
-`package-lock.json` changed):
-
-```bash
-npm ci
-```
-```bash
-npm run build
-```
-```bash
-sudo cp -a dist/. /usr/share/nginx/html/
-```
-```bash
-sudo restorecon -R /usr/share/nginx/html
-```
-```bash
-sudo nginx -t
-```
-```bash
-sudo systemctl reload nginx
-```
-
-**Backend** (whenever `backend/` changed):
-
-```bash
-systemctl --user restart aiswe-backend
-```
-```bash
-curl -s http://127.0.0.1:8001/api/health
-```
-
-- **Fine-tuned service:** if `training/inference_service/` changed, run `./scripts/aiswe_finetuned.sh restart`.
 - **Classroom GPU scripts** (`scripts/classroom_gpu_mode.*`, `scripts/gpu_failback_watchdog.*`, `scripts/lib/`) run from the checkout and need no restart.
+- **Tillicum:** if `training/inference_service/` changed, `git pull` there *before* starting the next serving job; `start` refuses an older build.
 - **Watchdog, first time only**, or when `scripts/systemd/aiswe-gpu-failback.*` changed:
 
   ```bash
@@ -880,10 +845,6 @@ curl -s http://127.0.0.1:8001/api/health
 
   The dry run first: if a GPU session is active and already past its `expiresAt`, the watchdog's first real check fails it back.
 - **Tillicum:** if `training/inference_service/` changed, `git pull` there *before* starting the next serving job; `start` refuses an older build.
-
-Do not deploy in the middle of a class in GPU mode unless you must. A backend
-restart is safe (the mode file is re-read), but a failed frontend copy is
-visible to everyone.
 
 To remove the watchdog: `./scripts/gpu_failback_watchdog.sh uninstall`. That
 stops and disables the timer and removes the units; state and log are kept.

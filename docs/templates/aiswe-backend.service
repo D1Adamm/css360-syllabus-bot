@@ -1,5 +1,5 @@
 # Reference copy of the aiswe-backend systemd *user* unit as verified on
-# aiswe.uwb.edu on 2026-10-31 (docs/verification-history.md). Not installed by
+# aiswe.uwb.edu on 2026-10-31 (docs/history/verification-history.md). Not installed by
 # any script. To install by hand, render @REPO_ROOT@ to the checkout path and
 # write the result to ~/.config/systemd/user/aiswe-backend.service, then:
 #   systemctl --user daemon-reload && systemctl --user enable --now aiswe-backend

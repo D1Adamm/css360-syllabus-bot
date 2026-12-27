@@ -1,4 +1,7 @@
-# The four workflows
+# The four workflows, as of 2026-10-31
+
+> Kept as a record of what had been checked by that date. For current steps, use
+> the [guides](../README.md).
 
 Where each part of Syllabus Model Lab runs, how it is started, how far it has
 been verified, and what is known to be missing. The detailed documents are
@@ -37,9 +40,9 @@ every generation one at a time (`GENERATION_MAX_CONCURRENCY=1`, 160 waiting,
 150 s queue timeout, under Nginx's 300 s read timeout). A course answers with
 the version that is **activated** (`deployment = online`), and activation
 refuses a version the service does not list. See
-[architecture.md](architecture.md#request-flows),
-[classroom-capacity.md](classroom-capacity.md),
-[deployment.md](deployment.md#fine-tuned-inference-on-the-vm).
+[architecture.md](../architecture.md#request-flows),
+[classroom-capacity.md](../classroom-capacity.md),
+[the service README](../../training/inference_service/README.md).
 
 **Entry points.** Nothing to start: three units with lingering (`aiswe-backend`,
 `aiswe-finetuned`, the system units `ollama` and `ollama-finetuned`). Checks:
@@ -63,7 +66,7 @@ each course's own model
 
 **Known gaps.** About three simultaneous four-condition comparisons is the CPU's
 limit; beyond that students are told "busy" rather than failed
-([classroom-capacity.md](classroom-capacity.md)). HTTP/2 is not enabled on
+([classroom-capacity.md](../classroom-capacity.md)). HTTP/2 is not enabled on
 the TLS listener. A stopped `aiswe-finetuned` is restarted only by the fallback
 scripts' restore or by hand. A starter seed job holds the single generation
 slot, so keep `AUTO_STARTER_SEED_GENERATION=false` and do not upload a syllabus
@@ -75,8 +78,8 @@ during class.
 GPU service through a tunnel on `127.0.0.1:9101`; the backend reads a mode file
 before every generation; a watchdog timer fails back to the VM on expiry or
 three failed health checks. `aiswe-finetuned` stays up as the failback target.
-See [classroom-gpu-mode.md](classroom-gpu-mode.md) and the
-[runbook](classroom-gpu-runbook.md).
+See [classroom-gpu-mode.md](../classroom-gpu-mode.md) and the
+[runbook](../guides/get-ready-for-class.md).
 
 **Entry points.** `./scripts/classroom_gpu_mode.sh start|status|stop` (signs in
 as an administrator; needs a Tillicum serving job started with
@@ -97,8 +100,8 @@ is broken, an adapter is not converted yet), a tunnel forwards `127.0.0.1:9001`
 to a Tillicum GPU service. The VM unit must be stopped first because both own
 the same port; the scripts record that stop and restore the unit when the
 fallback ends or fails. See
-[tillicum-operations.md](tillicum-operations.md#inference-the-tillicum-fallback)
-and [deployment.md](deployment.md#tillicum-fallback-and-back-again).
+[tillicum-operations.md](../tillicum-operations.md#inference-the-tillicum-fallback)
+and [tillicum-operations.md](../tillicum-operations.md#what-the-scripts-do-for-you).
 
 **Entry points.**
 
@@ -135,9 +138,9 @@ completion from the compute node; the backend registers the version
 `ready`/`offline`. Serving it is a separate decision: install and map on the
 VM, then activate from the course's Model page. `promote_qlora_adapter.sh` is the legacy
 publication path and is now held to the same servability check. See
-[tillicum-operations.md](tillicum-operations.md),
-[training/README.md](../training/README.md),
-[architecture.md](architecture.md#the-training-lifecycle).
+[tillicum-operations.md](../tillicum-operations.md),
+[training/README.md](../../training/README.md),
+[architecture.md](../architecture.md#the-training-lifecycle).
 
 **Entry points.** On Tillicum, from the cluster checkout:
 
@@ -161,7 +164,7 @@ run passed on Tillicum.
 run's job (B12); a job that dies without its trap strands the run at
 `submitted` (B15); a completion refused with a status other than 404/409 is
 retried on every flush (L1). All are listed in
-[remaining-work.md](remaining-work.md#8-open-findings-from-the-2026-10-27-audit),
+[remaining-work.md](../remaining-work.md#8-open-findings-from-the-2026-10-27-audit),
 which also records the dataset pinning (B10) and the shared prompt renderer
 (B14) fixed in code on 2026-11-03 and pending deployment.
 
@@ -172,8 +175,8 @@ through `./training/start_cpu_qlora_training.sh --smoke` and then `--full`,
 registration by hand with `scripts/register_course_model.py`, conversion and
 mapping with `scripts/install_finetuned_adapter.py` and
 `scripts/aiswe_finetuned.sh set-mapping`, then activation. See
-[training/README.md](../training/README.md#cpu-training-on-the-uwb-vm-no-tillicum)
-and the lineage notes in [css360-model-evolution.md](css360-model-evolution.md).
+[training/README.md](../../training/README.md#cpu-training-on-the-uwb-vm-no-tillicum)
+and the lineage notes in [css360-model-evolution.md](../css360-model-evolution.md).
 
 **Verified.** Only by tests of the CPU mode and launcher
 (`training/test_train_qlora_cpu_mode.py`, `training/test_qlora_training_helpers.py`)
@@ -188,21 +191,4 @@ touches it.
 automatically; about an hour per full run for a 48-example course, sharing the
 8 vCPUs with the backend and both Ollama servers, so never during class. Making
 VM training independently usable is the stated long-term goal
-([remaining-work.md](remaining-work.md#6-fine-tuned-inference-without-tillicum)).
-
----
-
-## What must stay true across all four
-
-- **One owner of `127.0.0.1:9001`**: the VM unit or the emergency tunnel, never
-  both. The scripts enforce it; do not start either by hand.
-- **Serving follows activation.** Registering, training, publishing from
-  Tillicum or mapping on the VM never changes which version answers; only
-  activation (or a publication that passes the same check) does, and both
-  refuse a version the fine-tuned service cannot serve.
-- **The mode file decides GPU mode.** `~/.config/aiswe/generation-mode.json`
-  is read before every generation; `classroom_gpu_mode.sh` and the watchdog are
-  its only writers.
-- **A fast-forward pull changes tracked files only.** Untracked local files,
-  ignored env files and every model artifact survive it; never run
-  `git clean`, `git stash -u` or `git checkout .` on the VM or Tillicum.
+([remaining-work.md](../remaining-work.md#6-fine-tuned-inference-without-tillicum)).
