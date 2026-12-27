@@ -54,6 +54,7 @@ const SECOND_QUESTION = SUGGESTED[1];
 const COURSE_ID = 'css-430-summer-2026-ibce';
 /** Every request of one comparison carries its comparison id (see comparisonRunner). */
 const COMPARISON_ID = expect.stringMatching(/^run-/);
+const GIVE_UP = expect.any(AbortSignal);
 
 function createDeferred<T>() {
   let resolve!: (value: T) => void;
@@ -220,10 +221,10 @@ describe('AskAndRatePage manual comparison runs', () => {
       expect(generateFineTunedRagMock).toHaveBeenCalledTimes(1);
     });
 
-    expect(generateBaseModelMock).toHaveBeenCalledWith(COURSE_ID, SECOND_QUESTION, COMPARISON_ID);
-    expect(generateRagMock).toHaveBeenCalledWith(COURSE_ID, SECOND_QUESTION, undefined, COMPARISON_ID);
-    expect(generateFineTunedMock).toHaveBeenCalledWith(COURSE_ID, SECOND_QUESTION, COMPARISON_ID);
-    expect(generateFineTunedRagMock).toHaveBeenCalledWith(COURSE_ID, SECOND_QUESTION, undefined, COMPARISON_ID);
+    expect(generateBaseModelMock).toHaveBeenCalledWith(COURSE_ID, SECOND_QUESTION, COMPARISON_ID, GIVE_UP);
+    expect(generateRagMock).toHaveBeenCalledWith(COURSE_ID, SECOND_QUESTION, undefined, COMPARISON_ID, GIVE_UP);
+    expect(generateFineTunedMock).toHaveBeenCalledWith(COURSE_ID, SECOND_QUESTION, COMPARISON_ID, GIVE_UP);
+    expect(generateFineTunedRagMock).toHaveBeenCalledWith(COURSE_ID, SECOND_QUESTION, undefined, COMPARISON_ID, GIVE_UP);
     expect(getActiveQuestionStatus()).toHaveTextContent(SECOND_QUESTION);
   });
 
@@ -237,10 +238,10 @@ describe('AskAndRatePage manual comparison runs', () => {
       expect(generateBaseModelMock).toHaveBeenCalledTimes(1);
     });
 
-    expect(generateBaseModelMock).toHaveBeenCalledWith(COURSE_ID, customQuestion, COMPARISON_ID);
-    expect(generateRagMock).toHaveBeenCalledWith(COURSE_ID, customQuestion, undefined, COMPARISON_ID);
-    expect(generateFineTunedMock).toHaveBeenCalledWith(COURSE_ID, customQuestion, COMPARISON_ID);
-    expect(generateFineTunedRagMock).toHaveBeenCalledWith(COURSE_ID, customQuestion, undefined, COMPARISON_ID);
+    expect(generateBaseModelMock).toHaveBeenCalledWith(COURSE_ID, customQuestion, COMPARISON_ID, GIVE_UP);
+    expect(generateRagMock).toHaveBeenCalledWith(COURSE_ID, customQuestion, undefined, COMPARISON_ID, GIVE_UP);
+    expect(generateFineTunedMock).toHaveBeenCalledWith(COURSE_ID, customQuestion, COMPARISON_ID, GIVE_UP);
+    expect(generateFineTunedRagMock).toHaveBeenCalledWith(COURSE_ID, customQuestion, undefined, COMPARISON_ID, GIVE_UP);
     expect(getActiveQuestionStatus()).toHaveTextContent(customQuestion);
   });
 
@@ -295,7 +296,7 @@ describe('AskAndRatePage manual comparison runs', () => {
     fireEvent.click(runButton);
 
     expect(generateBaseModelMock).toHaveBeenCalledTimes(1);
-    expect(generateBaseModelMock).toHaveBeenCalledWith(COURSE_ID, FIRST_QUESTION, COMPARISON_ID);
+    expect(generateBaseModelMock).toHaveBeenCalledWith(COURSE_ID, FIRST_QUESTION, COMPARISON_ID, GIVE_UP);
     expect(getActiveQuestionStatus()).toHaveTextContent(FIRST_QUESTION);
   });
 
@@ -321,7 +322,7 @@ describe('AskAndRatePage manual comparison runs', () => {
     fireEvent.click(askButton());
 
     expect(generateBaseModelMock).toHaveBeenCalledTimes(1);
-    expect(generateBaseModelMock).toHaveBeenCalledWith(COURSE_ID, FIRST_QUESTION, COMPARISON_ID);
+    expect(generateBaseModelMock).toHaveBeenCalledWith(COURSE_ID, FIRST_QUESTION, COMPARISON_ID, GIVE_UP);
   });
 
   it('blocks an example submission while a typed comparison is running', async () => {
@@ -343,7 +344,7 @@ describe('AskAndRatePage manual comparison runs', () => {
     fireEvent.click(exampleChip(SECOND_QUESTION));
 
     expect(generateBaseModelMock).toHaveBeenCalledTimes(1);
-    expect(generateBaseModelMock).toHaveBeenCalledWith(COURSE_ID, customQuestion, COMPARISON_ID);
+    expect(generateBaseModelMock).toHaveBeenCalledWith(COURSE_ID, customQuestion, COMPARISON_ID, GIVE_UP);
     expect(getActiveQuestionStatus()).toHaveTextContent(customQuestion);
   });
 
@@ -621,8 +622,8 @@ describe('AskAndRatePage manual comparison runs', () => {
     });
     expect(screen.queryByText('First base answer')).not.toBeInTheDocument();
     expect(screen.queryByText('First rag answer')).not.toBeInTheDocument();
-    expect(generateBaseModelMock).toHaveBeenLastCalledWith(COURSE_ID, SECOND_QUESTION, COMPARISON_ID);
-    expect(generateRagMock).toHaveBeenLastCalledWith(COURSE_ID, SECOND_QUESTION, undefined, COMPARISON_ID);
+    expect(generateBaseModelMock).toHaveBeenLastCalledWith(COURSE_ID, SECOND_QUESTION, COMPARISON_ID, GIVE_UP);
+    expect(generateRagMock).toHaveBeenLastCalledWith(COURSE_ID, SECOND_QUESTION, undefined, COMPARISON_ID, GIVE_UP);
   });
 
   it('keeps the settled run for rating, including the failed approach', async () => {

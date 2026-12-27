@@ -101,6 +101,8 @@ export interface UnfinishedRun {
   question: string;
   matchedComparisonId: string | null;
   responses: Partial<Record<ModelKey, ComparisonRunResponse>>;
+  /** Holds the place in line, so a reload does not send the student to the back. */
+  comparisonId?: string;
 }
 
 function unfinishedKey(courseId: string): string {

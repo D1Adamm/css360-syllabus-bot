@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { useComparisonRunStore } from '../context/ComparisonRunContext';
+import type { PlaceInLine } from '../lib/httpClient';
 import { stateOf, IDLE_STATES, type ApproachStates } from '../context/comparisonRunner';
 
 export type { ApproachState, ApproachStates } from '../context/comparisonRunner';
@@ -8,7 +9,9 @@ export interface UseComparisonRunResult {
   states: ApproachStates;
   activeQuestion: string;
   isRunning: boolean;
-  run: (question: string, matchedComparisonId: string | null) => void;
+  /** Where in line the question is, while it waits for its turn. */
+  line: PlaceInLine | null;
+  run: (question: string, matchedComparisonId: string | null, options?: { instead?: boolean }) => void;
 }
 
 /**
@@ -30,8 +33,8 @@ export function useComparisonRun(courseId: string): UseComparisonRunResult {
   }, [courseId, resumeComparison]);
 
   const run = useCallback(
-    (question: string, matchedComparisonId: string | null) =>
-      startComparison(courseId, question, matchedComparisonId),
+    (question: string, matchedComparisonId: string | null, options?: { instead?: boolean }) =>
+      startComparison(courseId, question, matchedComparisonId, options),
     [courseId, startComparison],
   );
 
@@ -52,6 +55,7 @@ export function useComparisonRun(courseId: string): UseComparisonRunResult {
     states: active?.states ?? storedStates,
     activeQuestion: active?.question ?? stored?.question ?? '',
     isRunning: active?.isRunning ?? false,
+    line: active?.line ?? null,
     run,
   };
 }

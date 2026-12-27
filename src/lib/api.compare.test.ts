@@ -165,6 +165,8 @@ describe('compare requests carry the comparison id', () => {
       'run-1',
       'run-1',
     ]);
+    expect(headers.slice(0, 4).every((h) => h['X-Waits-In-Line'] === '1')).toBe(true);
     expect(headers[4]['X-Comparison-Id']).toBeUndefined();
+    expect(headers[4]['X-Waits-In-Line']).toBeUndefined();
   });
 });

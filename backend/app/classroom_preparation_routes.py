@@ -148,8 +148,9 @@ async def stop_classroom_preparation(
 
 student_router = APIRouter(prefix="/api/courses/{course_id}", tags=["classroom-preparation"])
 
-#: Most questions the Compare page is offered at once.
-MAX_INSTANT_QUESTIONS = 12
+#: Most questions the page is told answer at once. It suggests the first dozen,
+#: and looks through all of them for one close to a question that has to wait.
+MAX_INSTANT_QUESTIONS = 50
 #: How long one course's list is reused; every student's page asks for it.
 INSTANT_MEMO_SECONDS = 60.0
 

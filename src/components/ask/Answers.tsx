@@ -1,5 +1,7 @@
 import { useId, useState } from 'react';
 import type { ApproachState, ApproachStates } from '../../context/comparisonRunner';
+import type { PlaceInLine } from '../../lib/httpClient';
+import { minutesText } from '../../lib/waitText';
 import type { ModelKey } from '../../types';
 import { APPROACHES, type ApproachCopy } from '../compare/approaches';
 import { Icon } from '../ui/Icon';
@@ -11,6 +13,16 @@ export interface AnswersProps {
   below?: (approach: ApproachCopy) => React.ReactNode;
   /** Answers from before: nothing is being waited for, so nothing counts them in. */
   finished?: boolean;
+  /** Where in line the question is, while others are being answered first. */
+  line?: PlaceInLine | null;
+}
+
+/** The place in line, in words. */
+export function lineText({ ahead, waitSeconds }: PlaceInLine): string {
+  const people = ahead === 1 ? '1 person is' : `${ahead} people are`;
+  return ahead === 0
+    ? `You're next. Your answers take ${minutesText(waitSeconds)}.`
+    : `You're in line. ${people} ahead of you, so this takes ${minutesText(waitSeconds)}.`;
 }
 
 /** How many answers are in, and how many never came. */
@@ -30,7 +42,7 @@ function progress(ready: number, failed: number, total: number): string {
  * On a phone one is shown at a time and the names above switch between them.
  * All four stay in the page, so a rating choice made on one is never lost.
  */
-export function Answers({ states, below, finished }: AnswersProps) {
+export function Answers({ states, below, finished, line }: AnswersProps) {
   const [shown, setShown] = useState<ModelKey>('base');
   const count = (status: ApproachState['status']) =>
     APPROACHES.filter((approach) => states[approach.key].status === status).length;
@@ -46,7 +58,12 @@ export function Answers({ states, below, finished }: AnswersProps) {
               <span key={approach.key} data-on={index < ready} />
             ))}
           </span>
-          <p role="status">{progress(ready, count('error'), total)}</p>
+          <div role="status">
+            <p>{line ? lineText(line) : progress(ready, count('error'), total)}</p>
+            {line && (
+              <p className="ready__line">Keep this page open. Your answers will appear here.</p>
+            )}
+          </div>
         </div>
       )}
 

@@ -14,6 +14,7 @@ import { useCourseId } from '../../context/CourseContext';
 import { useComparisonRunStore } from '../../context/ComparisonRunContext';
 import { useComparisonRun } from '../../hooks/useComparisonRun';
 import { useQuestionSuggestions } from '../../hooks/useQuestionSuggestions';
+import { closeQuestions } from '../../lib/closeQuestions';
 import { GENERATION_BUSY_MESSAGE } from '../../lib/errorMessages';
 
 /**
@@ -27,7 +28,7 @@ export function AskAndRatePage() {
   const courseId = useCourseId();
   const suggestions = useQuestionSuggestions(courseId);
   const { getRun } = useComparisonRunStore();
-  const { states, activeQuestion, isRunning, run: ask } = useComparisonRun(courseId);
+  const { states, activeQuestion, isRunning, line, run: ask } = useComparisonRun(courseId);
 
   // What is on screen, once every answer is in. Rating a half-loaded set would
   // compare answers with blanks, so until then there is nothing to rate.
@@ -43,9 +44,9 @@ export function AskAndRatePage() {
   /** A question asked over an unfinished rating. It waits for a yes. */
   const [held, setHeld] = useState<string | null>(null);
 
-  function askNow(question: string) {
+  function askNow(question: string, options?: { instead?: boolean }) {
     setHeld(null);
-    ask(question, null);
+    ask(question, null, options);
     window.scrollTo?.({ top: 0 });
   }
 
@@ -71,10 +72,11 @@ export function AskAndRatePage() {
   const busy = Object.values(states).some(
     (state) => state.status === 'error' && state.message === GENERATION_BUSY_MESSAGE,
   );
-  const instant =
-    busy && !isRunning
-      ? suggestions.instant.filter((question) => question !== activeQuestion)
-      : [];
+  // The same goes for a place in line: the closest ready question first, so a
+  // student can stop waiting if one of them is really what they meant.
+  const ready = suggestions.instant.filter((question) => question !== activeQuestion);
+  const close = line ? closeQuestions(activeQuestion, ready) : [];
+  const instant = line || (busy && !isRunning) ? (close.length > 0 ? close : ready.slice(0, 3)) : [];
 
   return (
     <div>
@@ -112,6 +114,7 @@ export function AskAndRatePage() {
         >
           <Answers
             states={states}
+            line={line}
             below={(approach) => (
               <div
                 className="fold"
@@ -134,14 +137,18 @@ export function AskAndRatePage() {
 
           {instant.length > 0 && (
             <div className="ask-instant" role="status">
-              <p>These questions answer right away while the site is busy:</p>
+              <p>
+                {line
+                  ? 'Don’t want to wait? These answer right away, and you leave the line:'
+                  : 'These questions answer right away while the site is busy:'}
+              </p>
               <ul className="suggestions" aria-label="Questions that answer right away">
                 {instant.map((question) => (
                   <li key={question}>
                     <button
                       type="button"
                       className="suggestion"
-                      onClick={() => handleAsk(question)}
+                      onClick={() => (line ? askNow(question, { instead: true }) : handleAsk(question))}
                     >
                       {question}
                     </button>

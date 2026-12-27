@@ -10,7 +10,7 @@ from app.course_id import assert_valid_course_id
 from app.rag import (
     OLLAMA_EMBEDDING_MODEL,
     compute_cosine_similarity,
-    get_embedding,
+    get_question_embedding,
 )
 from app.retrieval_diversity import (
     CANDIDATE_POOL_SIZE,
@@ -136,14 +136,14 @@ async def retrieve_course_syllabus_chunks(
     final_top_k = resolve_final_top_k(top_k, multi_facet=multi_facet)
 
     # Always retrieve with the full question embedding first.
-    question_embedding = await get_embedding(question)
+    question_embedding = await get_question_embedding(question)
     full_ranked = _score_chunks_against_embedding(normalized_chunks, question_embedding)
     full_pool = full_ranked[:CANDIDATE_POOL_SIZE]
 
     if multi_facet:
         facet_pools: list[list[dict[str, Any]]] = [full_pool]
         for facet in facets:
-            facet_embedding = await get_embedding(facet)
+            facet_embedding = await get_question_embedding(facet)
             facet_ranked = _score_chunks_against_embedding(
                 normalized_chunks,
                 facet_embedding,

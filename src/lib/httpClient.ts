@@ -14,6 +14,14 @@
  * VM). Callers write only the part after it.
  */
 
+/** A place in the backend's line for answers (`app.generation_queue`). */
+export interface PlaceInLine {
+  /** How many other people's questions are answered first. */
+  ahead: number;
+  /** About how long until all of this one's answers are in. */
+  waitSeconds: number;
+}
+
 export class ApiError extends Error {
   status?: number;
   /**
@@ -24,8 +32,16 @@ export class ApiError extends Error {
   code?: string;
   /** Seconds to wait before trying again, when the backend sent `Retry-After`. */
   retryAfterSeconds?: number;
+  /** Where in line the request is, when the backend said "not yet". */
+  line?: PlaceInLine;
 
-  constructor(message: string, status?: number, code?: string, retryAfterSeconds?: number) {
+  constructor(
+    message: string,
+    status?: number,
+    code?: string,
+    retryAfterSeconds?: number,
+    line?: PlaceInLine,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
@@ -34,6 +50,9 @@ export class ApiError extends Error {
     }
     if (retryAfterSeconds !== undefined) {
       this.retryAfterSeconds = retryAfterSeconds;
+    }
+    if (line !== undefined) {
+      this.line = line;
     }
   }
 }
@@ -115,6 +134,8 @@ export interface RequestOptions {
    * holds the socket open cannot leave a control spinning forever.
    */
   timeoutMs?: number;
+  /** Stop the request: nobody wants the answer any more. */
+  signal?: AbortSignal;
   /** Extra request headers, e.g. the comparison id on the generate calls. */
   headers?: Record<string, string>;
 }
@@ -132,7 +153,7 @@ function readRetryAfter(response: Response): number | undefined {
 async function readDetail(
   response: Response,
   fallback: string,
-): Promise<{ message: string; code?: string }> {
+): Promise<{ message: string; code?: string; line?: PlaceInLine }> {
   try {
     const errorBody = (await response.json()) as { detail?: unknown };
     const { detail } = errorBody;
@@ -142,10 +163,13 @@ async function readDetail(
     // A structured refusal: `{code, message}`, e.g. the generation queue's
     // "busy". The message is written for the person who asked.
     if (detail && typeof detail === 'object') {
-      const { code, message } = detail as { code?: unknown; message?: unknown };
+      const { code, message, comparisonsAhead, waitSeconds } = detail as Record<string, unknown>;
       return {
         message: typeof message === 'string' && message.trim() !== '' ? message : fallback,
         ...(typeof code === 'string' ? { code } : {}),
+        ...(typeof comparisonsAhead === 'number' && typeof waitSeconds === 'number'
+          ? { line: { ahead: comparisonsAhead, waitSeconds } }
+          : {}),
       };
     }
   } catch {
@@ -195,7 +219,7 @@ export async function requestJson<T>(path: string, options: RequestOptions): Pro
     credentials: 'include',
     ...(Object.keys(headers).length > 0 ? { headers } : {}),
     ...(body === undefined ? {} : { body }),
-    ...(controller ? { signal: controller.signal } : {}),
+    ...(controller || options.signal ? { signal: controller?.signal ?? options.signal } : {}),
   };
 
   let response: Response;
@@ -223,6 +247,7 @@ export async function requestJson<T>(path: string, options: RequestOptions): Pro
       response.status,
       detail.code,
       readRetryAfter(response),
+      detail.line,
     );
   }
 

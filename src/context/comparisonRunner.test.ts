@@ -14,6 +14,7 @@ vi.mock('../lib/api', async (importOriginal) => ({
   ...api,
 }));
 
+import { ApiError } from '../lib/httpClient';
 import { snapshotOf } from './comparisonRun';
 import { CACHED_REVEAL_MS, runFourConditions } from './comparisonRunner';
 
@@ -273,5 +274,59 @@ describe('runFourConditions stored answers', () => {
       expect(Object.keys(state).sort()).toEqual(['model', 'sources', 'status', 'text']);
       expect(JSON.stringify(state)).not.toMatch(/cach/i);
     }
+  });
+});
+
+describe('runFourConditions waiting in line', () => {
+  const notYet = (ahead: number) =>
+    new ApiError('busy', 503, 'generation_busy', 4, { ahead, waitSeconds: 60 * (ahead + 1) });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    api.generateRag.mockResolvedValue({ answer: 'rag', sources: [] });
+    api.generateFineTuned.mockResolvedValue({ answer: 'ft' });
+    api.generateFineTunedRag.mockResolvedValue({ answer: 'ftrag', sources: [] });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('asks again with the same id until its turn, and says where it is meanwhile', async () => {
+    api.generateBaseModel
+      .mockReset()
+      .mockRejectedValueOnce(notYet(3))
+      .mockRejectedValueOnce(notYet(1))
+      .mockResolvedValue({ answer: 'base' });
+    const reporter = { onSettled: vi.fn(), onLine: vi.fn() };
+    const run = runFourConditions('css-360', 'Q?', reporter, { comparisonId: 'run-kept' });
+    await vi.runAllTimersAsync();
+    const responses = await run;
+
+    expect(responses.base).toMatchObject({ text: 'base', error: null });
+    expect(reporter.onLine.mock.calls.map(([line]) => line.ahead)).toEqual([3, 1]);
+    expect(api.generateBaseModel.mock.calls.map((call) => call[2])).toEqual(['run-kept', 'run-kept', 'run-kept']);
+    // RAG still waits for Base, however long that took.
+    expect(api.generateRag).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask again after a real failure, or a refusal that names no place', async () => {
+    api.generateBaseModel.mockReset().mockRejectedValue(new ApiError('busy', 503, 'generation_busy', 4));
+    const responses = await runFourConditions('css-360', 'Q?', { onSettled: vi.fn() });
+    expect(api.generateBaseModel).toHaveBeenCalledTimes(1);
+    expect(responses.base.error).toEqual(expect.any(String));
+  });
+
+  it('stops asking and reports nothing once given up', async () => {
+    api.generateBaseModel.mockReset().mockRejectedValue(notYet(5));
+    const giveUp = new AbortController();
+    const reporter = { onSettled: vi.fn(), onLine: vi.fn() };
+    const run = runFourConditions('css-360', 'Q?', reporter, { signal: giveUp.signal });
+    await vi.advanceTimersByTimeAsync(1);
+    reporter.onSettled.mockClear();
+    giveUp.abort();
+    await vi.runAllTimersAsync();
+    await run;
+    expect(api.generateBaseModel).toHaveBeenCalledTimes(1);
+    expect(api.generateRag).not.toHaveBeenCalled();
+    expect(reporter.onSettled).not.toHaveBeenCalled();
   });
 });
