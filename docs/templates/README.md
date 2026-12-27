@@ -2,7 +2,7 @@
 
 Sanitized copies of configuration that lives outside the repository on
 `aiswe.uwb.edu`, as read on 2026-10-31
-([verification-history.md](../verification-history.md#production-vm-configuration-2026-10-31)).
+([verification-history.md](../history/verification-history.md#production-vm-configuration-2026-10-31)).
 They exist so the next change can be diffed against what production actually
 runs, and so a rebuilt host starts from the verified shape.
 
@@ -19,4 +19,4 @@ and `ollama-finetuned.service` (via `scripts/aiswe_finetuned.sh install` and
 | [backend.env.production.example](backend.env.production.example) | The keys `backend/.env` sets (or should set) on the VM, secrets as placeholders; every other key and its default is in `backend/.env.example` | `~/css360-syllabus-bot/backend/.env` (mode 600) |
 
 When production changes, change the copy here in the same commit and add a
-dated line to `verification-history.md`.
+dated line to `docs/history/verification-history.md`.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Configure an isolated test instance of the backend on the VM, without secrets on screen.
 
-Used by docs/answer-cache-vm-test.md to try `feat/compare-answer-cache` beside
+Used by docs/history/answer-cache-vm-test.md to try `feat/compare-answer-cache` beside
 production: a second checkout, its own PostgreSQL database, its own ports. The
 production checkout, its `backend/.env` and its database are only ever read.
 

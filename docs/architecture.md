@@ -9,7 +9,7 @@ root [README](../README.md); for operating the cluster side see
 ## The whole system
 
 Where each workflow runs, and how far each has been verified, is summarised in
-[workflows.md](workflows.md).
+[workflows.md](history/workflows.md).
 
 ```
 Browser (React 19 + TypeScript + Vite, built by Vite, served by Nginx)
@@ -113,9 +113,12 @@ banner on every page saying nothing submitted is saved. Evaluate submits to
 that validates a rating exactly as the real route does and stores nothing;
 Contribute's form submits nowhere. No participant or session is created, the
 participant-only route is unchanged, and the button that opens
-it is only a link to that course's Ask and rate page. A professor
-previews their own course the way the paragraph above describes, as a real
-participant.
+it is only a link to that course's Ask and rate page.
+
+**Asking as staff.** Professors and administrators can also ask from a course's
+**Ask** page, which shows the same four answers and saves nothing. A professor
+who wants the student pages themselves joins with the class code, as described
+above.
 
 **Sessions are rows.** The cookie holds a 256-bit random token; `auth_sessions`
 holds its SHA-256, the principal, an absolute deadline, and `last_seen_at` for
@@ -364,6 +367,24 @@ Properties that matter:
 
 ---
 
+## Rules to keep when you change something
+
+- **One owner of `127.0.0.1:9001`**: the VM unit or the emergency tunnel, never
+  both. The scripts enforce it; do not start either by hand.
+- **Serving follows activation.** Registering, training, publishing from
+  Tillicum or mapping on the VM never changes which version answers; only
+  activation (or a publication that passes the same check) does, and both
+  refuse a version the fine-tuned service cannot serve.
+- **The mode file decides GPU mode.** `~/.config/aiswe/generation-mode.json`
+  is read before every generation; `classroom_gpu_mode.sh` and the watchdog are
+  its only writers.
+- **A fast-forward pull changes tracked files only.** Untracked local files,
+  ignored env files and every model artifact survive it; never run
+  `git clean`, `git stash -u` or `git checkout .`
+  on the VM or Tillicum.
+
+---
+
 ## Where state lives, and what owns it
 
 | State | Owner | Notes |
@@ -394,7 +415,8 @@ with three role sections and a block of redirects from older URLs.
   backend. All paths are relative to `VITE_API_BASE_URL`, which **carries the
   `/api` prefix**; the clients write what comes after it.
 - `src/components/ui/` — design-system primitives over CSS custom properties in
-  `src/styles/tokens.css`. Self-hosted Inter and Source Serif 4.
+  `src/styles/tokens.css`. Colors are in `src/styles/colors/`, one
+  file for light and one for dark. Self-hosted Figtree and Bricolage Grotesque.
 - `src/context/` — course, session, and comparison-run providers.
   `SessionContext` caches `/api/auth/session` and refreshes on any 401.
 - `src/components/auth/RouteGuards.tsx` — navigation guards per role area. The

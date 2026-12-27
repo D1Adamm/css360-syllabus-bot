@@ -1,14 +1,15 @@
 # Classroom preparation and the answer cache
 
-Written 2026-11-10. **Deployed to production on 2026-12-25** (`1ea4c60`) with
-the cache on, automatic preparation off (`CLASSROOM_AUTO_PREPARE=false`) and no
-question selected, so nothing is stored until someone selects a question or
-automatic preparation is turned on. In the code it is off by default. Tested on an isolated copy on the VM, including a load test
-(2026-12-14; results under
-[What has and has not been verified](#what-has-and-has-not-been-verified)).
-This page says
-what the feature does, how to operate it, what it does not cover, and how to
-deploy it.
+How the answers to likely questions are written and saved before class. For what
+to do before a class, use
+[Get ready for class](guides/get-ready-for-class.md). This page explains exactly
+what is stored, when a stored answer stops being used, and the settings.
+
+On aiswe.uwb.edu the cache is on and automatic preparation is off
+(`CLASSROOM_AUTO_PREPARE=false`), since 2026-12-25. In the code both the cache
+and everything that depends on it are off until `ANSWER_CACHE_ENABLED=true`. How
+it was put into production is in
+[history/answer-cache-deployment.md](history/answer-cache-deployment.md).
 
 ## Why
 
@@ -49,8 +50,8 @@ Selecting a question is separate from everything else about it:
 
 - it does **not** approve the question for training, and approving a question
   does not select it;
-- it does **not** suggest the question to students. The Compare page's
-  suggestions are unchanged;
+- it only changes what students are offered if the question is also approved:
+  approved questions with saved answers come first among the suggestions;
 - only the question's wording is used. Its example answer is never copied
   anywhere; every stored answer comes from the model pipelines.
 
@@ -60,7 +61,7 @@ No professor has to do anything. During the preparation hours (default 22:00
 to 06:00, server time), a check every 10 minutes:
 
 1. adds each course's **approved** questions to its selection, newest first
-   (the order the Compare page takes its suggestions from), until the course
+   (the order the student page takes its suggestions from), until the course
    has 50 selected. Staff selections are kept; automatic ones have no
    `selected_by`. Drafts and unreviewed student contributions are never added;
 2. starts an ordinary run for the first course with an answer missing or out of
@@ -73,17 +74,18 @@ A new approved question, a new model version, a re-indexed syllabus or a
 changed prompt is therefore picked up the next night. The code is
 `backend/app/classroom_autoprepare.py`.
 
-**Importing questions.** The Classroom answers page has an **Import questions**
-file picker: a JSON list of `{"question", "answer"}` pairs (optionally
-`category`, `sourceSection`), the format of `scripts/import_manual_seeds.py`.
+**Importing questions.** On the course's Questions page, **Add** then **Import
+questions** takes a CSV with question and answer columns, or a JSON list of
+`{"question", "answer"}` pairs (optionally `category`, `sourceSection`), the
+format of `scripts/import_manual_seeds.py`.
 Pairs are stored approved and staff-authored, so the questions are prepared
-that night. The answers are training data only: Compare shows only the four
+that night. The answers are training data only: the student page shows only the four
 models' own answers, and since this change a student's copy of the course's
 examples has every answer but their own blanked.
 
 ## What students see
 
-Prepared approved questions come first among the Compare suggestions (up to
+Prepared approved questions come first among the suggestions (up to
 12, then the usual ones), and when the server answers "busy" the page offers
 them as buttons under the answers (`GET /api/courses/{id}/instant-questions`).
 Otherwise nothing new. They type any question, or use the suggestions. If the
@@ -130,8 +132,7 @@ fingerprint:
 | The VM's CPU model | All |
 | A question deselected, rejected, deleted or reworded | That question |
 
-The page then shows those answers as out of date, and **Prepare remaining
-answers** regenerates them. Old rows are kept, so an earlier rating can still
+The page then shows those answers as out of date, and **Cache N questions** regenerates them. Old rows are kept, so an earlier rating can still
 be traced to the answer it was given.
 
 Two things to know:
@@ -177,7 +178,7 @@ anything.
   as failed, with the reason. Retrying is the same button.
 - **Restart.** Stored answers survive. At most the one answer being generated
   is lost. Nothing resumes on its own; the page reports that the run was
-  interrupted and offers **Prepare remaining answers**.
+  interrupted and offers **Cache N questions**.
 - **An approach that is unavailable** (a model lookup failed) is looked up
   once more, fresh, before the run decides there is nothing left to do. If it
   is still unavailable the run ends as *stopped*, naming the approaches, not
@@ -205,206 +206,8 @@ All in `backend/.env`; the backend reads them at start.
 | `CLASSROOM_AUTO_PREPARE_MAX_QUESTIONS` | 50 | Automatic selection stops adding once a course has this many selected |
 | `CLASSROOM_AUTO_PREPARE_CHECK_SECONDS` | 600 | How often the automatic check runs; `0` disables it |
 
-The backend must run as one worker, as it already must
-([deployment.md](deployment.md)): the queue, the shared generations and the
+The backend must run as one worker, as it already must: the queue, the shared generations and the
 run all live in that process.
-
-## Deploying it to production (done 2026-12-25)
-
-These steps were run on 2026-12-25, from `53b0c8a` to `1ea4c60`, and are kept
-as the record and for the way back. Step 8 was done with
-`CLASSROOM_AUTO_PREPARE=false`. It follows the standing procedure in
-[deployment.md](deployment.md#uwb-vm) and adds only what this
-feature needs: one migration and, later, one setting. No Python dependency
-changes, so there is no `pip install`; nothing changes under
-`training/inference_service/`, so the fine-tuned service is not restarted. The
-Node dependencies do change (security updates to react-router-dom, vite and
-undici), so `npm ci` in step 6 is required.
-
-Do it outside class time, with the test copy (ports 8011 and 5180) stopped.
-The isolated test ([answer-cache-vm-test.md](answer-cache-vm-test.md)) passed
-on 2026-12-14.
-
-Everything up to the backend restart leaves production serving the old code,
-so any step before it is a safe place to stop. The feature stays **off** until
-step 8, but three things change as soon as steps 6 and 7 are done: the
-Classroom answers page and its question import appear for staff, students stop
-receiving other people's example answers with the course's examples, and the
-Node security updates are in the published site.
-
-### 1. Merge (on the development machine, on approval)
-
-`feat/compare-answer-cache` is merged into `main` with `--no-ff` and pushed.
-Nothing on the VM changes.
-
-### 2. Before pulling (VM, read-only apart from the backup directory)
-
-The VM is idle and in VM mode (expect the current commit, only the known
-untracked files, three `active`, `MODE: VM (normal)`, and `0`):
-
-```bash
-cd ~/css360-syllabus-bot && git rev-parse --short HEAD && git status --short && systemctl --user is-active aiswe-backend aiswe-finetuned aiswe-gpu-failback.timer; ./scripts/classroom_gpu_mode.sh status | head -4; journalctl --user-unit aiswe-backend --since '-15 min' --no-pager -o cat | grep -c 'generation condition='
-```
-
-Migration 003 must already be in place, and the server's clock decides when
-automatic preparation runs (both read-only; expect `2`, then the local time
-zone):
-
-```bash
-cd ~/css360-syllabus-bot && (set -a && source backend/.env && set +a && psql "$DATABASE_URL" -Atc "select count(*) from information_schema.columns where (table_name, column_name) in (('evaluations','responses'),('training_runs','dataset_sha256'))"); date
-```
-
-If it is not `2`, stop: apply `003_evaluation_provenance_and_dataset_pinning.sql`
-first, after the backup below. If the clock is UTC, set
-`CLASSROOM_AUTO_PREPARE_HOURS` in step 8 to the UTC equivalent of the night.
-
-Back up what a rollback would need, including the database (the fuller
-backup in [deployment.md](deployment.md#before-pulling) also covers service
-units and the Nginx configuration, which this deployment does not touch).
-`~/backups/latest-deploy` remembers the directory if the shell is closed; get
-it back with `B=$(cat ~/backups/latest-deploy)`:
-
-```bash
-B=~/backups/deploy-$(date -u +%Y%m%dT%H%M%SZ) && mkdir -p "$B" && chmod 700 "$B" && echo "$B" | tee ~/backups/latest-deploy
-```
-```bash
-cd ~/css360-syllabus-bot && cp -a $(git ls-files --others --exclude-standard) "$B/" 2>/dev/null; cp -p backend/.env "$B/backend.env" && chmod 600 "$B/backend.env" && git rev-parse HEAD > "$B/previous-commit.txt" && (set -a && source backend/.env && set +a && pg_dump "$DATABASE_URL" -Fc -f "$B/db-before.dump") && cp -a /usr/share/nginx/html "$B/html" && ls -la "$B"
-```
-
-Check that the database backup is readable (expect a count of tables, at least
-16, and no error). Do not go on without it:
-
-```bash
-pg_restore -l "$B/db-before.dump" | grep -c 'TABLE DATA'
-```
-
-What will arrive (expect exactly `backend/db/migrations/004_classroom_answer_cache.sql`,
-`backend/db/schema.sql`, `package-lock.json` and `package.json`; no
-`requirements.txt` and nothing under `training/inference_service/`):
-
-```bash
-cd ~/css360-syllabus-bot && git fetch origin && git log --oneline HEAD..origin/main && git diff --name-only HEAD origin/main | grep -E 'requirements\.txt|package(-lock)?\.json|training/inference_service/|backend/db/'
-```
-
-### 3. Pull (tracked files only; untracked and ignored files are not touched)
-
-```bash
-cd ~/css360-syllabus-bot && git pull --ff-only origin main && git rev-parse --short HEAD && git status --short
-```
-
-### 4. Tests under the VM's own Python (safe: no database, no `.env`)
-
-```bash
-cd ~/css360-syllabus-bot && backend/.venv/bin/python -m pytest backend/tests -q 2>&1 | tail -2 && backend/.venv/bin/python -m pytest training scripts -q 2>&1 | tail -2
-```
-
-### 5. Migration 004 (changes the production database: three new tables only)
-
-It creates `classroom_questions`, `answer_cache` and `classroom_preparation`.
-No existing table, column or row changes, and the old code ignores the new
-tables, so it is safe to apply before the restart. Running it twice is a
-no-op.
-
-```bash
-cd ~/css360-syllabus-bot && (set -a && source backend/.env && set +a && psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/db/migrations/004_classroom_answer_cache.sql && psql "$DATABASE_URL" -Atc "select count(*) from information_schema.tables where table_name in ('classroom_questions', 'answer_cache', 'classroom_preparation')")
-```
-
-Expect `3`.
-
-### 6. Frontend (publishes the new build; Nginx is reloaded, not restarted)
-
-```bash
-cd ~/css360-syllabus-bot && npm ci && npm run build
-```
-```bash
-cd ~/css360-syllabus-bot && sudo cp -a dist/. /usr/share/nginx/html/ && sudo restorecon -R /usr/share/nginx/html && sudo nginx -t && sudo systemctl reload nginx
-```
-
-### 7. Backend restart (the one moment of interruption; an in-flight generation fails once)
-
-```bash
-systemctl --user restart aiswe-backend && sleep 3 && curl -s http://127.0.0.1:8001/api/health && echo && systemctl --user show aiswe-backend -p ActiveState -p NRestarts && journalctl --user-unit aiswe-backend --since '-2 min' --no-pager -o cat | grep -iE 'traceback|error|Application startup complete' | tail -5
-```
-
-Then the standing checks in
-[deployment.md](deployment.md#after-a-deployment), and with the feature still
-off:
-
-- a course's **Class** page opens, says classroom
-  answers are switched off, and lists the course's questions;
-- a question on the course's **Ask** page answers all four approaches as before.
-
-At this point the deployment is complete and behaves as before, apart from the
-new page and three extra fields on the generate responses.
-
-### 8. Turn the feature on (a separate decision; needs a second backend restart)
-
-Appends one line to `backend/.env` and prints nothing from the file:
-
-```bash
-cd ~/css360-syllabus-bot && grep -q '^ANSWER_CACHE_ENABLED=' backend/.env || printf '\nANSWER_CACHE_ENABLED=true\n' >> backend/.env; grep -c '^ANSWER_CACHE_ENABLED=true' backend/.env
-```
-
-Expect `1`, then restart the backend with the command in step 7.
-
-**From this moment automatic preparation is on too.** That night, between
-22:00 and 06:00 server time, every course's approved questions (up to 50 per
-course) are selected and answered, one course at a time, at roughly 40 s per
-question. To turn on stored answers without it, also append
-`CLASSROOM_AUTO_PREPARE=false` before the restart.
-
-To see it work without waiting for the night, prepare a
-few questions for one course, ask one of them on Compare, and watch for a
-`classroom preparation: … started` line followed by `generation` lines:
-
-```bash
-journalctl --user-unit aiswe-backend --since '-10 min' --no-pager -o cat | grep -E 'classroom preparation|generation condition=' | tail -12
-```
-
-The next morning, see what the night did (read-only):
-
-```bash
-cd ~/css360-syllabus-bot && (set -a && source backend/.env && set +a && psql "$DATABASE_URL" -c "select course_id, state, generated_count, failed_count, finished_at from classroom_preparation order by course_id"); journalctl --user-unit aiswe-backend --since yesterday --no-pager -o cat | grep 'auto-prepare' | tail -20
-```
-
-### Turning it off, and rolling back
-
-Off, without undoing anything (stored answers stay and are simply not used):
-
-```bash
-cd ~/css360-syllabus-bot && sed -i 's/^ANSWER_CACHE_ENABLED=.*/ANSWER_CACHE_ENABLED=false/' backend/.env && grep -c '^ANSWER_CACHE_ENABLED=false' backend/.env
-```
-
-then restart the backend (step 7). To turn it on again, run the same command
-with `false` changed to `true`.
-
-That is the first thing to try for any problem that began at step 8. If the
-problem began with the deployment itself (steps 6 and 7), put the previous
-code and site back, as in [deployment.md](deployment.md#rolling-back):
-
-```bash
-B=$(cat ~/backups/latest-deploy) && cd ~/css360-syllabus-bot && git reset --hard "$(cat "$B/previous-commit.txt")" && git rev-parse --short HEAD && git status --short
-```
-```bash
-B=$(cat ~/backups/latest-deploy) && sudo cp -a "$B/html/." /usr/share/nginx/html/ && sudo restorecon -R /usr/share/nginx/html && sudo nginx -t && sudo systemctl reload nginx
-```
-
-then restart the backend (step 7). `git reset --hard` discards changes to
-tracked files only; untracked files stay. Do not pull again on the VM until
-`main` carries a fix, or the pull brings the same code back.
-
-**Leave the database alone.** The three new tables stay: the old code never
-reads them (its PostgreSQL tests pass against a migrated database). Restoring
-`db-before.dump` is not part of a rollback: it would erase every rating,
-sign-up and question recorded since the backup. It is there only for damage to
-the data itself.
-
-If a step fails before step 7, nothing has reached users except, after step 6,
-the new page files. Stop there and put back whichever of the two above has
-already changed.
-
-On Tillicum nothing changes for this feature; `git pull origin main` in the
-cluster checkout keeps it in step whenever convenient.
 
 ## The preparation page and a slow server
 
@@ -477,11 +280,3 @@ Not verified:
   (`scripts/answer_repeatability_check.py`).
 - **A real class.** The load test assumed 70% prepared questions; a class that
   types more of its own will see more busy answers.
-
-## Found on the way, not changed
-
-`backend/db/schema.sql` does not apply to an empty database in one pass: it
-creates `idx_evaluations_participant_run` before the `ALTER TABLE` near the
-end of the file that adds `evaluations.participant_id`. Production is
-unaffected (it was built by migrations). A second pass succeeds. It is
-unrelated to this feature and was left as it is.

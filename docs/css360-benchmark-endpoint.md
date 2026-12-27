@@ -366,7 +366,7 @@ hash, the options, the generation time and Ollama's accounting.
 
 Nothing below has been run. In order:
 
-1. **Merge to `main` and pull `main` on the VM**, per `deployment.md`; the
+1. **Merge to `main` and pull `main` on the VM**, per `guides/update-the-site.md`; the
    live checkout tracks `main` only.
 2. **Create the benchmark service unit**, beside `aiswe-finetuned`, with its
    own mapping and port:

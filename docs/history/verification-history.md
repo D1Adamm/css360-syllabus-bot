@@ -5,8 +5,8 @@ the production run that first exercised all of it.
 
 This is a **historical record**, not a runbook. It names specific courses, runs,
 Slurm jobs, and nodes because that is what makes it evidence. For instructions
-to follow, use [deployment.md](deployment.md) and
-[tillicum-operations.md](tillicum-operations.md), which are written with
+to follow, use [Update the site](../guides/update-the-site.md) and
+[tillicum-operations.md](../tillicum-operations.md), which are written with
 placeholders.
 
 The serving observations before "VM-local fine-tuned serving" were made on the
