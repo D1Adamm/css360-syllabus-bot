@@ -1,11 +1,11 @@
 # Get ready for class
 
-What to do before a class uses the site, so students get answers instead of
-"Busy right now".
+What to do before a class uses the site, so students get answers at once instead
+of waiting in line.
 
-The class server writes one answer at a time, and every question needs four. If
-thirty students ask thirty different questions at once, most of them wait and
-some are turned away. So the main job is to have the likely questions answered
+The class server writes one answer at a time, and every question needs four,
+which takes about half a minute. If thirty students ask thirty different
+questions at once, the last of them waits about fifteen minutes. So the main job is to have the likely questions answered
 before anyone arrives. The site calls that **caching**.
 
 ## The day before
@@ -14,8 +14,8 @@ before anyone arrives. The site calls that **caching**.
    what is left, with a link to fix each thing.
 2. **Cache the answers.** Under **Cache answers before class**, pick the
    questions students are likely to ask, then press **Cache N questions**. Only
-   pick questions you want used in class. It takes about 40 seconds a question,
-   so 20 questions take around 15 minutes. You can close the page.
+   pick questions you want used in class. It takes about 25 seconds a question,
+   so 20 questions take around 10 minutes. You can close the page.
 3. **Make the class code** if there isn't one, under **How students join**.
 4. Ask one question on the course's **Ask** page and read all four answers.
 
@@ -27,7 +27,8 @@ page says how many are left to do.
 > letters, extra spaces and the final punctuation don't matter, but different
 > words do: "When is Homework 2 due?" and "When's HW2 due?" are two questions.
 > Approved questions with cached answers also show first among the suggestions
-> students can click.
+> students can click, and while somebody types, a cached question close to
+> theirs comes first. The more you cache, up to 50, the less anybody waits.
 
 ## Half an hour before
 
@@ -58,7 +59,9 @@ for the second course in between.
 - Start with a cached question that everybody asks. It comes back in a second or
   two.
 - For their own questions, have half the room ask and then the other half.
-- "Busy right now" means the line is full. Trying again in a minute works.
+- Students whose question isn't cached are told how many people are ahead and
+  about how long it takes. They keep their place as long as the page stays open.
+- "Busy right now" is rare. Trying again in a minute works.
 - Don't update the site or restart anything on the server until class is over.
 
 The Class page counts who has joined and how many ratings are in. To watch

@@ -32,7 +32,8 @@ every setting; these are the main ones.
 | `APP_ENV` | no | `production` on the VM. `test` disables env-file loading entirely; `development` also serves `/docs` |
 | `APP_PUBLIC_ORIGIN` | recommended | The site origin, for the bootstrap script's printed link and as a CSRF origin |
 | `AUTH_COOKIE_SECURE`, `AUTH_*` lifetimes | no | Session cookie and invitation settings; safe defaults, documented in `.env.example` |
-| `ANSWER_CACHE_ENABLED`, `CLASSROOM_*` | no | Answers cached before class; see [classroom-preparation.md](../docs/classroom-preparation.md#settings) |
+| `ANSWER_CACHE_ENABLED`, `ANSWER_MEMORY_MINUTES`, `CLASSROOM_*` | no | Answers cached before class, and answers remembered during it; see [classroom-preparation.md](../docs/classroom-preparation.md#settings) |
+| `GENERATION_SAME_SERVER_CONCURRENCY` | no | Answers one model server writes side by side. Default `1`. Raise it only together with `OLLAMA_NUM_PARALLEL` on both Ollama servers and `FINETUNED_MAX_CONCURRENCY`; see [classroom-capacity.md](../docs/classroom-capacity.md#two-answers-at-once) |
 | `GENERATION_MAX_CONCURRENCY`, `GENERATION_MAX_WAITING`, `GENERATION_QUEUE_TIMEOUT_SECONDS` | no | The line of waiting questions. Defaults `1`, `160`, `150`. The timeout plus 120 s has to stay under Nginx's `proxy_read_timeout 300` |
 | `FINETUNED_READINESS_CHECK_SECONDS` | no | How often the backend checks that every course's model can really be served, and logs a WARNING when one can't. Default `300`; `0` turns it off |
 

@@ -15,13 +15,19 @@ When enabled, for one course, approach and question:
 3. An answer may be read or stored only when the question, conservatively
    normalised, is one staff selected for classroom preparation in this course
    (`classroom_questions`). An arbitrary question a student types is answered
-   live and never stored.
+   live and never stored (6 says what is remembered for a while).
 4. A stored row for exactly this course, approach, question and fingerprint is
    returned as the response, marked `cached`.
 5. Otherwise the real pipeline runs, shared with anyone asking the same thing
    at the same moment (`app.answer_flights`). A successful answer to a
    selected question is stored, after re-reading the identity fresh and
    checking that the answer came from the model the identity names.
+
+6. With `ANSWER_MEMORY_MINUTES` set (off by default), an answer to any other
+   question is remembered in this process's memory for that long, so that the next student who asks exactly the same
+   thing is not made to wait for the model to write the same words again. It is
+   never written to the database, holds no question text and nobody's name, and
+   is gone when the backend restarts.
 
 Never stored: a failure, an empty answer, a GPU answer, an answer whose
 identity moved during the generation, or an answer to an unselected question.
@@ -43,9 +49,10 @@ import logging
 import os
 import time
 import unicodedata
+from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Hashable
 
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
@@ -73,6 +80,9 @@ from app.retrieval_diversity import DEFAULT_TOP_K
 logger = logging.getLogger("app.generation_queue.answer_cache")
 
 ENABLED_ENV = "ANSWER_CACHE_ENABLED"
+MEMORY_ENV = "ANSWER_MEMORY_MINUTES"
+#: Answers remembered at most; the oldest go first.
+MEMORY_ENTRIES = 2000
 #: How long a course's selected-question set is trusted before it is re-read.
 #: Saving a selection through the preparation page clears it at once.
 SELECTION_TTL_SECONDS = 30.0
@@ -286,6 +296,53 @@ async def _store(
 
 
 # --------------------------------------------------------------------------- #
+# Answers written a moment ago, remembered in memory only
+# --------------------------------------------------------------------------- #
+
+_memory: "OrderedDict[Hashable, tuple[float, BaseModel]]" = OrderedDict()
+
+
+def memory_seconds() -> float:
+    raw = (os.environ.get(MEMORY_ENV) or "").strip()
+    try:
+        return max(0.0, float(raw)) * 60 if raw else 0.0
+    except ValueError:
+        return 0.0
+
+
+def forget_answers() -> None:
+    _memory.clear()
+
+
+def _recall(key: Hashable) -> BaseModel | None:
+    entry = _memory.get(key)
+    if entry is None:
+        return None
+    if entry[0] <= time.monotonic():
+        del _memory[key]
+        return None
+    return entry[1].model_copy(update={"cached": True})
+
+
+async def _remember(key: Hashable, condition: str, course_id: str, top_k: int, identity: Identity, response: BaseModel) -> None:
+    seconds = memory_seconds()
+    try:
+        if seconds <= 0 or current_mode().is_gpu or _storable_payload(condition, response, identity) is None:
+            return
+        after = (await build_identity(condition, course_id, top_k=top_k, fresh=True)).identity
+        if after is None or after.fingerprint != identity.fingerprint:
+            return
+        _memory[key] = (
+            time.monotonic() + seconds,
+            response.model_copy(update={"generated_at": datetime.now(timezone.utc).isoformat()}),
+        )
+        while len(_memory) > MEMORY_ENTRIES:
+            _memory.popitem(last=False)
+    except Exception:  # noqa: BLE001 - the answer is still returned
+        logger.warning("answer cache: could not remember an answer for %s/%s", course_id, condition, exc_info=True)
+
+
+# --------------------------------------------------------------------------- #
 # The one entry point
 # --------------------------------------------------------------------------- #
 
@@ -336,6 +393,19 @@ async def serve_detailed(
             if response is not None:
                 return Served(response, "hit")
 
+    flight_key = (
+        course_id,
+        condition,
+        key,
+        int(top_k),
+        "gpu" if on_gpu else "vm",
+        identity.fingerprint if identity is not None else None,
+    )
+    if identity is not None and not background and memory_seconds() > 0:
+        remembered = _recall(flight_key)
+        if remembered is not None:
+            return Served(remembered, "hit")
+
     async def work() -> Served:
         started = time.perf_counter()
         with collect_generation_details() as details:
@@ -360,16 +430,10 @@ async def serve_detailed(
                     update={"generated_at": stored["generatedAt"], "cache_entry_id": stored["entryId"]}
                 )
                 return Served(response, "stored")
+        elif identity is not None:
+            await _remember(flight_key, condition, course_id, top_k, identity, response)
         return Served(response, "generated")
 
-    flight_key = (
-        course_id,
-        condition,
-        key,
-        int(top_k),
-        "gpu" if on_gpu else "vm",
-        identity.fingerprint if identity is not None else None,
-    )
     return await share(flight_key, work)
 
 
