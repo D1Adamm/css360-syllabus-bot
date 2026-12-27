@@ -8,7 +8,10 @@ It runs at [aiswe.uwb.edu](https://aiswe.uwb.edu) for courses at UW Bothell's
 School of STEM. It is a teaching and research project, not an official
 University of Washington service.
 
-![A student's question with the four answers under it](docs/images/four-answers.png)
+![A student asks how much the third sprint counts. RAG and Fine-Tuned + RAG say 15%, Base and Fine-Tuned say 30%.](docs/images/four-answers.png)
+
+*Real answers to one question about CSS 360. The syllabus says 15%, so here the
+two that read the syllabus are right and the other two are not.*
 
 ## The four answers
 
