@@ -126,11 +126,13 @@ steps and the load test are in [classroom-capacity.md](classroom-capacity.md).
 
 Still open:
 
-- **Measure the VM** with `scripts/classroom_load_test.py` after deploying
-  (still open on 2026-10-31: no recorded result),
-  then decide `num_thread` 4 vs 8 and whether `GENERATION_MAX_CONCURRENCY=2`
-  with `OLLAMA_NUM_PARALLEL=2` helps. Defaults stay at one generation at a
-  time until measured.
+- **Turn on two answers at once** (13–18% faster for a class). The VM was
+  measured on 2026-12-27, and the setting is written and off: it needs sudo
+  for both Ollama units. See
+  [Two answers at once](classroom-capacity.md#two-answers-at-once).
+- **A newer Ollama.** 0.32.5 reopens the model file on every request, about
+  0.6 s an answer; newer versions do not. Needs sudo, and every cached answer
+  has to be cached again afterwards.
 - **Raw capacity.** 8 vCPUs cannot finish thirty simultaneous four-condition
   comparisons within a few minutes. The queue makes the limit orderly and
   visible, but it does not remove it.

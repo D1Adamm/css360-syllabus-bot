@@ -3,7 +3,83 @@
 Written 2026-10-01 after Compare failed in class (Fine-Tuned and Fine-Tuned +
 RAG returned 503 while the backend stayed up, with about 12 GiB of RAM still
 free). This page explains the cause, what was changed, how to deploy it, and
-how to measure the VM.
+how to measure the VM. The server itself was measured with a full class on
+2026-12-27; those numbers come first.
+
+## Measured on aiswe, 2026-12-27
+
+CSS 360D version 3, every student asking in the same second, on a private copy
+of the site beside the live one. "Before" is `5436cbf`; "after" adds the
+waiting line and one embedding per question, still one answer at a time.
+
+| class | before: got all four | after: got all four | after: half the class / everybody done | the same, two answers at once |
+|---|---|---|---|---|
+| 10, own questions, nothing cached | 5 | 10 | 177 s / 283 s | 148 s / 233 s |
+| 20, own questions, nothing cached | 5 | 20 | 333 s / 588 s | 283 s / 492 s |
+| 40, own questions, nothing cached | 3 | 40 | 677 s / 1,146 s | 567 s / 995 s |
+| 40, 70% pick a suggestion, nothing cached | 4 | 40 | 304 s / 539 s | 247 s / 489 s |
+| 40, 70% pick one of 12 cached questions | 34 | 40 | 0.9 s / 347 s | 1.3 s / 289 s |
+| 40 over 3 minutes, 70% pick a cached question | 40 | 40 | 0.1 s / 176 s | 0.1 s / 128 s |
+| 40, everybody picks a cached question | 40 | 40 | 0.5 s / 0.7 s | 0.5 s / 0.6 s |
+
+Every "after" time comes from freshly started models, except the last row, which
+never reaches a model. That matters: llama-server keeps old prompts, and a run
+that repeats questions from an earlier run comes out up to 15% too fast. The
+"before" runs followed one another, so they were helped, not hurt, by this.
+
+One comparison costs about 29 s of the whole CPU: about 5 s for Base, 2.5 s for
+Fine-Tuned, 10 s for RAG and 11 s for Fine-Tuned + RAG, 0.6 s of each being
+Ollama 0.32.5 reopening the model file.
+
+What changed the outcome:
+
+- **A line instead of "busy".** The page sends `X-Waits-In-Line: 1`. When its
+  turn is more than about 45 s away, the backend answers `503 generation_busy`
+  with `reason: in_line`, `comparisonsAhead`, `waitSeconds` and
+  `retryAfterSeconds`; the page shows the place and asks again with the same
+  `X-Comparison-Id`, which keeps it. A client without the header is held and
+  refused as before.
+- **One embedding per question, only when its turn comes.** Before, 40 students
+  sent 80 embeddings at once. They took the CPU from the answers being written
+  (5 instead of 15 tokens a second) and 28 of them timed out as real 503s.
+
+What was tried and does nothing, or harm, on this CPU: 4 or 6 threads instead
+of 8, a larger batch, `Q4_0`, a quantised KV cache, n-gram drafting, an F32 or
+Q8 adapter. Four answers at once is no better than two. Merging the adapter into the base is
+13% faster but changes answers. None of these is worth trying again on the same
+machine.
+
+### Two answers at once
+
+Two answers **from the same model server** run side by side about 13–18%
+faster (40 own questions: 1,146 s → 995 s). Two different
+servers at once is slower, so the queue only pairs answers of one server
+(`GENERATION_SAME_SERVER_CONCURRENCY`). It is off by default. To turn it on,
+all of these together:
+
+1. `Environment="OLLAMA_NUM_PARALLEL=2"` and
+   `Environment="LLAMA_ARG_CACHE_RAM=1536"` on both `ollama` and
+   `ollama-finetuned` (`sudo systemctl edit …`, then restart both).
+2. `FINETUNED_MAX_CONCURRENCY=2` in `~/.config/aiswe/finetuned.env`, and restart
+   `aiswe-finetuned`.
+3. `GENERATION_SAME_SERVER_CONCURRENCY=2` in `backend/.env`, and restart
+   `aiswe-backend`.
+
+The second line matters. Each llama-server keeps old prompts in memory, up to
+8 GB by default. After an hour of classes the two servers held 9 GB with one
+answer at a time and 12.4 GB with two, leaving 1.2 GB on the machine. Limited to
+1.5 GB each, a class of 40 took as long as without the limit (979 s against
+1,013 s) and 4 GB stayed free. The limit is worth setting even with one answer
+at a time. The memory comes back when a model is unloaded, after
+`keep_alive`.
+
+### Remembering answers during class
+
+With `ANSWER_MEMORY_MINUTES=180`, the answer to any question is kept in the
+backend's memory for the next student who asks it. 40 students over 10 minutes,
+70% picking a suggestion, nothing cached: half the class was done in 6.7 s
+instead of 150 s, and the last student in 118 s instead of 237 s. See
+[classroom-preparation.md](classroom-preparation.md#what-is-stored-and-for-whom).
 
 ## What actually happened
 
@@ -82,7 +158,7 @@ What did not change: prompts, the classroom profile (`classroom-concise-v1`),
 decoding options, `num_ctx`, output caps, which version a course serves, and
 the four-condition schedule in the browser.
 
-## Measured on a laptop (before → after)
+## Measured on a laptop in October (before → after)
 
 These numbers come from a MacBook (10 cores), not the VM. They used Ollama
 0.33.2 forced onto the CPU with 8 threads (`num_gpu 0`, `num_thread 8`) and
@@ -150,7 +226,8 @@ How to read it:
 
 ## Safe settings for the VM (8 vCPU, 15 GiB)
 
-- **RAM is not the constraint.** Each 3B Q4 runner is about 2 GiB of weights
+- **RAM is not the constraint for the models themselves** (the kept prompts are
+  another matter, see [above](#two-answers-at-once)). Each 3B Q4 runner is about 2 GiB of weights
   plus about 0.45 GiB of KV cache at `num_ctx` 4096 with one sequence. Base +
   embeddings + one course model on the second server, plus qwen3 when a
   starter job runs, comes to well under 10 GiB. If both servers memory-map the
@@ -162,15 +239,12 @@ How to read it:
   they compete rather than overlap. Keep `GENERATION_MAX_CONCURRENCY=1`,
   `OLLAMA_NUM_PARALLEL=1` on the fine-tuned server (the main `ollama` unit
   sets no `OLLAMA_*` value and runs on Ollama's defaults; verified 2026-10-31),
-  and `FINETUNED_MAX_CONCURRENCY=1` unless the VM load test shows otherwise.
-- **Worth measuring on the VM, one at a time:** `num_thread` 4 vs 8 (if the 8
-  vCPUs are 4 cores with hyperthreading, 4 is often faster), and
-  `GENERATION_MAX_CONCURRENCY=2` with `OLLAMA_NUM_PARALLEL=2`. Neither changes
-  answers.
+  and `FINETUNED_MAX_CONCURRENCY=1` unless you turn on
+  [two answers at once](#two-answers-at-once).
 - **Capacity, plainly:** a comparison is four generations, and two of them
   evaluate a ~1,000–2,000-token prompt. On the laptop above, 30 simultaneous
   students fit in about 2.5 minutes when questions repeat, and about three
-  quarters fit when none do. The VM's CPU is slower, so expect fewer. The
+  quarters fit when none do. The VM is slower; see the numbers at the top. The
   queue makes the limit visible and orderly, but it does not remove it. Earlier
   comparisons complete, and later students get a "busy, try again" within
   seconds instead of a spinner and a 503 two minutes later. Staggering the

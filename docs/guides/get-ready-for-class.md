@@ -5,7 +5,7 @@ of waiting in line.
 
 The class server writes one answer at a time, and every question needs four,
 which takes about half a minute. If thirty students ask thirty different
-questions at once, the last of them waits about fifteen minutes. So the main job is to have the likely questions answered
+questions at once, the last of them waits about twenty minutes. So the main job is to have the likely questions answered
 before anyone arrives. The site calls that **caching**.
 
 ## The day before
