@@ -204,11 +204,16 @@ def generate(
     question: str = PROBE_QUESTION,
     timeout: float | None = None,
     comparison_id: str | None = None,
+    waits_in_line: bool = False,
 ) -> HttpResult:
     """One classroom-route request. `comparison_id` is the Compare page's
-    `X-Comparison-Id`, which the backend's generation queue orders by."""
-    headers = {"X-Comparison-Id": comparison_id} if comparison_id else None
-    return session.post(MODE_ROUTES[mode], {"courseId": course_id, "question": question}, timeout=timeout, headers=headers)
+    `X-Comparison-Id`, which the backend's generation queue orders by.
+    `waits_in_line` is its `X-Waits-In-Line`: the backend may answer "not yet"
+    with a place in line, and the caller asks again."""
+    headers = {"X-Comparison-Id": comparison_id} if comparison_id else {}
+    if waits_in_line:
+        headers["X-Waits-In-Line"] = "1"
+    return session.post(MODE_ROUTES[mode], {"courseId": course_id, "question": question}, timeout=timeout, headers=headers or None)
 
 
 def judge_generation(result: HttpResult, *, course_id: str, mode: str, allowed_versions: Iterable[str] | None = None) -> tuple[bool, str]:

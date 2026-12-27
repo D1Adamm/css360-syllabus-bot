@@ -85,6 +85,24 @@ class StudentScheduleTests(unittest.TestCase):
         self.assertEqual(len(set(backend.comparison_ids)), 1)
         self.assertIsNotNone(backend.comparison_ids[0])
 
+    def test_a_student_told_to_wait_asks_again(self) -> None:
+        line = {"detail": {"code": "generation_busy", "comparisonsAhead": 3, "waitSeconds": 90, "retryAfterSeconds": 10}}
+        asked: dict[str, int] = {}
+        slept: list[float] = []
+
+        def send(mode: str, question: str, cid: str) -> Any:
+            asked[mode] = asked.get(mode, 0) + 1
+            return _result(503, line) if mode == "rag" and asked[mode] < 3 else _result(200, {"answer": "x"})
+
+        samples = load_test.run_student(
+            send, student=0, question="When is the exam?", clock=lambda: 0.0, sleep=slept.append
+        )
+        self.assertTrue(all(s["ok"] for s in samples))
+        self.assertEqual(asked, {"base": 1, "rag": 3, "fineTuned": 1, "fineTunedRag": 1})
+        self.assertEqual(len(slept), 2)
+        self.assertTrue(all(10 <= seconds <= 12 for seconds in slept))
+        self.assertEqual({s["condition"]: s["toldWaitSeconds"] for s in samples}["rag"], 90)
+
     def test_outcomes_are_classified(self) -> None:
         busy = {"detail": {"code": "generation_busy", "message": "busy"}}
         self.assertEqual(load_test.classify(_result(200, {"answer": "x"})), "ok")
