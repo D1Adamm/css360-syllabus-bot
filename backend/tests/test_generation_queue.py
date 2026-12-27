@@ -122,7 +122,8 @@ class LineTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         self.now = 1000.0
         self.queue = _queue(clock=lambda: self.now, max_waiting=100, queue_timeout=150.0)
-        self.queue._record_service(10.0)
+        for _ in range(gq.TOLD_ANSWERS):
+            self.queue._record_service(10.0)
         self.release = asyncio.Event()
         self.tasks: list[asyncio.Task] = []
 
@@ -158,6 +159,12 @@ class LineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(told["comparisonsAhead"], 4)
         self.assertEqual(told["waitSeconds"], 5 * 4 * 10)
         self.assertLessEqual(told["retryAfterSeconds"], gq.LINE_ASK_AGAIN_MAX)
+
+    async def test_loading_a_model_does_not_set_the_wait(self) -> None:
+        cold = _queue()
+        for seconds in (40.0, 7.0, 6.0, 9.0):
+            cold._record_service(seconds)
+        self.assertLess(cold._usual_service(), 9.0)
 
     async def test_people_told_to_wait_still_count_as_ahead(self) -> None:
         for name in "abcde":

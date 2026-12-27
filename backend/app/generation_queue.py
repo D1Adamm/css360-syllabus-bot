@@ -69,6 +69,7 @@ import logging
 import math
 import os
 import time
+from collections import deque
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Awaitable, Callable, Iterator, Literal
@@ -130,10 +131,10 @@ LINE_ASK_AGAIN_MIN = 3.0
 LINE_ASK_AGAIN_MAX = 20.0
 #: What one generation is taken to cost before any has been timed.
 UNTIMED_SERVICE_SECONDS = 8.0
-#: Weight of the newest service time in the average a student's wait is told
-#: from. Slower than `EWMA_ALPHA`: a two-second answer after a twelve-second
-#: one must not halve the number on everyone's screen.
-TOLD_ALPHA = 0.08
+#: A student's wait is told from the average of this many recent answers, not
+#: from `EWMA_ALPHA`'s quick one: a two-second answer after a twelve-second one
+#: must not halve the number on everyone's screen.
+TOLD_ANSWERS = 40
 #: Weight of the newest service time in the running estimate.
 EWMA_ALPHA = 0.3
 #: Refuse up front only when the estimated wait exceeds the limit by this
@@ -412,7 +413,9 @@ class GenerationQueue:
         #: comparison id -> when it was last told "not yet"
         self._in_line: dict[str, float] = {}
         self._service_ewma: float | None = None
-        self._told_service: float | None = None
+        #: Starts from an ordinary time, so that the first answers of the day,
+        #: slow because a model is being loaded, do not set everybody's wait.
+        self._recent_service: deque[float] = deque([UNTIMED_SERVICE_SECONDS] * 4, maxlen=TOLD_ANSWERS)
         self._interactive_active = 0
         self._last_interactive: float | None = None
         self.counters = {
@@ -472,17 +475,22 @@ class GenerationQueue:
     def reset_estimate(self) -> None:
         """Forget recent service times: a different engine has a different speed."""
         self._service_ewma = None
-        self._told_service = None
+        self._recent_service.clear()
 
     def _record_service(self, seconds: float) -> None:
-        if self._told_service is None:
-            self._told_service = seconds
-        else:
-            self._told_service = TOLD_ALPHA * seconds + (1 - TOLD_ALPHA) * self._told_service
+        self._recent_service.append(seconds)
         if self._service_ewma is None:
             self._service_ewma = seconds
         else:
             self._service_ewma = EWMA_ALPHA * seconds + (1 - EWMA_ALPHA) * self._service_ewma
+
+    def _usual_service(self) -> float:
+        """Seconds one answer usually takes, with the slowest tenth held down to the rest."""
+        times = sorted(self._recent_service) or [UNTIMED_SERVICE_SECONDS]
+        slow = max(1, len(times) // 10)
+        if len(times) > slow:
+            times[-slow:] = [times[-slow - 1]] * slow
+        return sum(times) / len(times)
 
     def _group_time(self, comparison_id: str | None, now: float) -> float:
         if comparison_id is None:
@@ -527,8 +535,7 @@ class GenerationQueue:
             return busy_exception(reason, retry_after)
         self._in_line[comparison_id] = now
         ahead = self._comparisons_ahead(group, now)
-        service = self._told_service or UNTIMED_SERVICE_SECONDS
-        wait = (ahead + 1) * GENERATIONS_PER_COMPARISON * service / self.max_concurrency
+        wait = (ahead + 1) * GENERATIONS_PER_COMPARISON * self._usual_service() / self.max_concurrency
         return busy_exception(reason, retry_after, ahead=ahead, wait=wait)
 
     def refuse_if_too_early(self, label: str) -> None:
