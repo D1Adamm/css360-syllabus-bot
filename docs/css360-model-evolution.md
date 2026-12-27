@@ -73,9 +73,9 @@ identity. Nothing in this record is inferred from memory.
 The two v4 eval losses share the same validation records and the same
 intended response-only objective. They were produced by two different
 completion-only implementations, `SFTConfig.completion_only_loss` on the VM
-and `DataCollatorForCompletionOnlyLM` on Tillicum, which have not been shown
-to produce identical label masks, so a direct numerical comparison between
-them is qualified until label-mask parity is verified (section 12). Neither
+and `DataCollatorForCompletionOnlyLM` on Tillicum, whose label masks differ:
+the Tillicum one left out the `<|eot_id|>` that ends each answer (section 12,
+item 10), so the two values do not cover the same tokens. Neither
 is comparable with v1, v2, or v3, because v4 changed both the validation
 data and the loss definition. Comparisons among v1, v2, and v3 are limited
 by unverified dataset identity (section 4).
@@ -811,8 +811,15 @@ pipelines and nothing more.
    traced.
 10. Label-mask parity between the two completion-only implementations,
     `SFTConfig.completion_only_loss` on TRL 1.12 and
-    `DataCollatorForCompletionOnlyLM` on TRL 0.13, has not been verified.
-    Until it is, the two v4 eval losses are compared only with qualification.
+    `DataCollatorForCompletionOnlyLM` on TRL 0.13. **Checked 2026-12-27: not
+    equal.** The trainer padded with `<|eot_id|>`; TRL 0.13 removes every
+    padding id from the labels, TRL 1.12 does not. So v4-Tillicum was never
+    trained to end an answer and v4-VM was, on byte-identical data, which is
+    the likely cause of the length difference in the 2026-09-19 benchmark (41
+    of 46 grounded answers at the cap against 0 of 46, with the same decoding
+    settings). Every adapter trained on Tillicum before the fix has the same
+    gap. Fixed in `train_qlora.py` (`PAD_TOKEN`, `assert_answers_end_in_loss`);
+    reproduced by `training/test_train_qlora_stop_token.py`.
 11. No GGUF was compared numerically with its source adapter, so the effect
     of each conversion, including v4-VM's BF16 to F16, is unmeasured.
 

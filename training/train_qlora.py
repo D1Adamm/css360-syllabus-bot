@@ -58,6 +58,14 @@ DEFAULT_MAX_SEQ_LENGTH = 2048
 #: collator on older TRL releases masks everything up to and including this.
 #: The same string the production prompt ends with (`llama3_prompt`).
 LLAMA3_RESPONSE_TEMPLATE = ASSISTANT_HEADER
+#: Llama 3's own padding token: in the vocabulary, and never part of a text.
+#: Padding must not be the end-of-turn token. TRL 0.13's collator (the cluster
+#: pins) takes every padding id out of the loss, so with `pad == eos` the
+#: `<|eot_id|>` that closes each answer was never a training target, and the
+#: adapter learned the answers but not to stop after them (2026-12-27).
+PAD_TOKEN = "<|finetune_right_pad_id|>"
+#: The label PyTorch's loss, and so TRL's collators, skip.
+IGNORED_LABEL = -100
 #: What to do with a record that does not fit `--max-seq-length`.
 OVERSIZED_POLICIES = ("fail", "drop")
 DEFAULT_OVERSIZED_POLICY = "fail"
@@ -430,6 +438,8 @@ def build_runtime_report(
     max_seq_length: int | None = None,
     prompt_format: str | None = None,
     length_audit: dict[str, Any] | None = None,
+    pad_token: str | None = None,
+    answers_ending_in_loss: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     return {
         "mode": mode,
@@ -443,6 +453,10 @@ def build_runtime_report(
         "maxSeqLength": max_seq_length,
         "promptFormat": prompt_format,
         "lengthAudit": length_audit,
+        # Absent from runs before 2026-12-27. On the cluster those padded with
+        # the end-of-turn token and so never trained the end of an answer.
+        "padToken": pad_token,
+        "answersEndingInLoss": answers_ending_in_loss,
         "modelId": model_id,
         "device": device,
         "computeDtype": compute_dtype,
@@ -744,6 +758,60 @@ def assert_tokenizer_matches_prompt_format(tokenizer: Any) -> None:
             "(meta-llama/Llama-3.2-3B-Instruct) or change the renderer in "
             "training/llama3_prompt.py on both sides together."
         )
+
+
+def set_padding_token(tokenizer: Any) -> str:
+    """Give the tokenizer a padding token that is not the end-of-turn token.
+
+    The Llama 3 tokenizer ships without one. The usual `pad = eos` shortcut
+    removes the end of every answer from the loss (see PAD_TOKEN). A padding
+    token the tokenizer already has is kept unless it is that shortcut. The
+    token must already be in the vocabulary: adding one would mean resizing
+    the base model's embeddings, which the served base model does not have.
+    """
+    current = getattr(tokenizer, "pad_token", None)
+    if current is None or current in END_OF_GENERATION_TOKENS:
+        ids = list(tokenizer.encode(PAD_TOKEN, add_special_tokens=False))
+        if len(ids) != 1:
+            raise TrainingDataError(
+                f"This tokenizer has no {PAD_TOKEN!r} token to pad with, and padding "
+                f"with {END_OF_TURN!r} would leave the end of every answer out of the "
+                "loss. Use the Llama 3 tokenizer (meta-llama/Llama-3.2-3B-Instruct)."
+            )
+        tokenizer.pad_token = PAD_TOKEN
+    return str(tokenizer.pad_token)
+
+
+def assert_answers_end_in_loss(
+    data_collator: Any, rows: Any, *, end_of_turn_id: int, split: str
+) -> int:
+    """Refuse to train unless every answer's end-of-turn token is a target.
+
+    Asked of the trainer's own collator and tokenised rows, one row at a time,
+    because that is where the token was lost: the rendered text was right, and
+    the length audit counted it, but the labels did not have it. Returns the
+    number of rows checked.
+    """
+    missing: list[int] = []
+    checked = 0
+    for index in range(len(rows)):
+        # Text columns are what the trainer drops before collating.
+        features = {k: v for k, v in rows[index].items() if not isinstance(v, str)}
+        labels = data_collator([features])["labels"][0]
+        targets = [int(label) for label in labels if int(label) != IGNORED_LABEL]
+        if not targets or targets[-1] != end_of_turn_id:
+            missing.append(index + 1)
+        checked += 1
+    if missing:
+        shown = ", ".join(str(line) for line in missing[:10])
+        more = f" and {len(missing) - 10} more" if len(missing) > 10 else ""
+        raise TrainingDataError(
+            f"{len(missing)} of {checked} {split} record(s) would be trained without "
+            f"the {END_OF_TURN!r} that ends the answer (records {shown}{more}), so the "
+            "model would not learn to stop. Nothing was trained. Check the padding "
+            "token and the installed TRL release's completion-only masking."
+        )
+    return checked
 
 
 # ---------------------------------------------------------------------------
@@ -1226,8 +1294,8 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
     # describes what is actually trained on.
     print(f"Loading tokenizer: {args.model_id}")
     tokenizer = AutoTokenizer.from_pretrained(args.model_id, use_fast=True)
-    if tokenizer.pad_token is None:
-        tokenizer.pad_token = tokenizer.eos_token
+    pad_token = set_padding_token(tokenizer)
+    print(f"Padding token: {pad_token}")
     assert_tokenizer_matches_prompt_format(tokenizer)
     print(f"Prompt format: {PROMPT_FORMAT} (training/llama3_prompt.py, as served)")
 
@@ -1425,6 +1493,19 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
     except TypeError:
         trainer = SFTTrainer(tokenizer=tokenizer, **trainer_kwargs)
 
+    end_of_turn_id = tokenizer.encode(END_OF_TURN, add_special_tokens=False)[0]
+    answers_ending_in_loss = {
+        split: assert_answers_end_in_loss(
+            trainer.data_collator, rows, end_of_turn_id=end_of_turn_id, split=split
+        )
+        for split, rows in (
+            ("train", trainer.train_dataset),
+            ("validation", trainer.eval_dataset),
+        )
+        if rows is not None
+    }
+    print(f"Answers whose end is trained on: {answers_ending_in_loss}")
+
     training_start = time.perf_counter()
     train_result = trainer.train()
     training_end = time.perf_counter()
@@ -1510,6 +1591,8 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
         max_seq_length=args.max_seq_length,
         prompt_format=PROMPT_FORMAT,
         length_audit=length_audit,
+        pad_token=pad_token,
+        answers_ending_in_loss=answers_ending_in_loss,
         mode=mode,
         model_id=args.model_id,
         gpu_count=gpu_count,

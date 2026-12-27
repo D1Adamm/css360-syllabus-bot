@@ -71,6 +71,9 @@ def _install_ml_stubs(captured: dict, *, cuda_available: bool, bf16_supported: b
         def __len__(self):
             return len(self.rows)
 
+        def __getitem__(self, index):
+            return self.rows[index]
+
     datasets.Dataset = _Dataset
     sys.modules["datasets"] = datasets
 
@@ -120,6 +123,8 @@ def _install_ml_stubs(captured: dict, *, cuda_available: bool, bf16_supported: b
             if text == train_qlora.LLAMA3_RESPONSE_TEMPLATE:
                 captured["encoded_response_template"] = text
                 return [7, 8, 9]
+            if text == train_qlora.PAD_TOKEN:
+                return [4]
             if text in train_qlora.REQUIRED_SPECIAL_TOKENS:
                 return [3]
             return [5] * max(1, len(text) // 4)
@@ -174,6 +179,14 @@ def _install_ml_stubs(captured: dict, *, cuda_available: bool, bf16_supported: b
                 [_row_text(row) for row in eval_dataset.rows] if eval_dataset else []
             )
             captured["data_collator"] = kwargs.get("data_collator")
+            captured["pad_token"] = kwargs["processing_class"].pad_token
+            self.train_dataset = train_dataset
+            self.eval_dataset = eval_dataset
+            # An answer token, then the end-of-turn token, as the real
+            # collators label a row; `drop_end_of_turn` is TRL 0.13 padding
+            # with that token.
+            ending = [] if captured.get("drop_end_of_turn") else [3]
+            self.data_collator = lambda rows: {"labels": [[-100, 5, *ending] for _ in rows]}
 
         def train(self):
             steps = int(self.args.max_steps)
@@ -938,6 +951,22 @@ class CompletionOnlyStrategyTests(unittest.TestCase):
         self.assertNotIn("prompt", rows[0])
         self.assertIn("Completion-only loss: collator", stdout)
         self.assertEqual(report["completionOnlyLoss"], "collator")
+
+    def test_padding_is_never_the_end_of_turn_token(self) -> None:
+        for fields in (_SFT_OLD_FIELDS, _SFT_CURRENT_FIELDS):
+            config = _strict_sft_config_class(self.captured, fields)
+            report, _, stdout = self._run(["--cpu"], sft_config_class=config)
+            self.assertEqual(self.captured["pad_token"], "<|finetune_right_pad_id|>")
+            self.assertEqual(report["padToken"], "<|finetune_right_pad_id|>")
+            self.assertEqual(report["answersEndingInLoss"], {"train": 4, "validation": 2})
+            self.assertIn("Answers whose end is trained on", stdout)
+
+    def test_a_run_that_would_not_train_the_end_of_answers_is_refused(self) -> None:
+        self.captured["drop_end_of_turn"] = True
+        old_trl = _strict_sft_config_class(self.captured, _SFT_OLD_FIELDS)
+        with self.assertRaises(train_qlora.TrainingDataError) as ctx:
+            self._run(["--cpu"], sft_config_class=old_trl)
+        self.assertIn("would not learn to stop", str(ctx.exception))
 
     def test_both_strategies_train_on_byte_identical_text(self) -> None:
         current = _strict_sft_config_class(self.captured, _SFT_CURRENT_FIELDS)
