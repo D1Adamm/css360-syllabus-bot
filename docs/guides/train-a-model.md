@@ -61,6 +61,9 @@ ssh <your UW NetID>@aiswe.uwb.edu
 mkdir -p ~/model_artifacts/<course id>/<version> && scp -r <your UW NetID>@tillicum.hyak.uw.edu:/gpfs/projects/simswe/<your UW NetID>/training_outputs/<folder from the page> ~/model_artifacts/<course id>/<version>/
 ```
 
+(This copy command was written from the folder names and has not been run yet. If
+it needs a change, please fix it here.)
+
 `<version>` is `v1`, `v2` and so on, as the page shows it. The folder from the
 page ends in `/adapter`; keep that ending. Check that it arrived:
 
