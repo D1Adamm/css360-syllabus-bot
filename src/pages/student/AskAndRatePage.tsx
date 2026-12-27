@@ -85,6 +85,7 @@ export function AskAndRatePage() {
         asked={activeQuestion}
         suggestions={suggestions.questions}
         suggestionsLoading={suggestions.loading}
+        ready={suggestions.instant}
         isRunning={isRunning}
         onAsk={handleAsk}
         inputRef={inputRef}

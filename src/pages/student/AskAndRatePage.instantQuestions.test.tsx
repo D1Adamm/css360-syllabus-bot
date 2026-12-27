@@ -80,6 +80,24 @@ describe('AskAndRatePage instant questions', () => {
     expect(chips).toEqual(['Prepared question?', 'Approved course question?']);
   });
 
+  it('brings a ready question into reach while a similar one is typed', async () => {
+    fetchInstantQuestions.mockResolvedValue([
+      'Who teaches this?',
+      'Where do we meet?',
+      'Is there a textbook?',
+      'What is the late work policy?',
+    ]);
+    renderComparePage();
+    await screen.findByRole('button', { name: 'Who teaches this?' });
+    expect(screen.queryByRole('button', { name: 'What is the late work policy?' })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Your question about this course'), {
+      target: { value: 'can i hand in work late' },
+    });
+    const first = screen.getByRole('list', { name: 'Suggested questions' }).querySelector('button');
+    expect(first).toHaveTextContent('What is the late work policy?');
+  });
+
   it('offers them as buttons when the server is too busy', async () => {
     generate.mockRejectedValue(
       new (ApiError as unknown as new (m: string, s?: number, c?: string) => Error)(

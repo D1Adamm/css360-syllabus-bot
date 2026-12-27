@@ -34,6 +34,7 @@ export function ProfessorAskPage() {
         asked={question}
         suggestions={suggestions.questions}
         suggestionsLoading={suggestions.loading}
+        ready={suggestions.instant}
         isRunning={isRunning}
         onAsk={ask}
       />
