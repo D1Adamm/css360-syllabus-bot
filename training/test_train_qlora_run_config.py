@@ -50,6 +50,9 @@ def _install_ml_stubs(captured: dict) -> dict:
         def __len__(self):
             return len(self.rows)
 
+        def __getitem__(self, index):
+            return self.rows[index]
+
     datasets.Dataset = _Dataset
     sys.modules["datasets"] = datasets
 
@@ -79,7 +82,7 @@ def _install_ml_stubs(captured: dict) -> dict:
         eos_token = "<|eot_id|>"
 
         def encode(self, text, add_special_tokens=True):
-            if text in train_qlora.REQUIRED_SPECIAL_TOKENS:
+            if text in (*train_qlora.REQUIRED_SPECIAL_TOKENS, train_qlora.PAD_TOKEN):
                 return [1]
             return [1, 2, 3]
 
@@ -114,6 +117,9 @@ def _install_ml_stubs(captured: dict) -> dict:
             self.args = args
             self.callbacks = list(callbacks or [])
             self.state = types.SimpleNamespace(global_step=0)
+            self.train_dataset = train_dataset
+            self.eval_dataset = eval_dataset
+            self.data_collator = lambda rows: {"labels": [[-100, 2, 1] for _ in rows]}
 
         def train(self):
             # A correctly configured Trainer runs exactly max_steps steps.

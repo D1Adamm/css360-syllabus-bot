@@ -377,6 +377,12 @@ Tests for this path (no ML stack needed): `pytest training` runs
 - Loss on the answer only: `SFTConfig.completion_only_loss` where the TRL
   release has it (the VM's 1.12), `DataCollatorForCompletionOnlyLM` keyed on
   the Llama 3 assistant header otherwise (the cluster's 0.13)
+- Padding with `<|finetune_right_pad_id|>`, never with the end-of-turn token.
+  TRL 0.13 takes every padding token out of the loss, so until 2026-12-27
+  adapters trained on the cluster never learned to end an answer. Before
+  training, every record is put through the trainer's own collator, and the run
+  is refused unless each answer's `<|eot_id|>` is a training target
+  (`padToken` and `answersEndingInLoss` in the runtime report)
 - Prompt format `ollama-llama3.2-chat`, from `training/llama3_prompt.py`: the
   same system block, headers and end-of-turn token Ollama renders on the VM and
   the GPU service renders on Tillicum, with exactly one BOS added by the
