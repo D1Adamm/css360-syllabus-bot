@@ -239,6 +239,22 @@ Unexposed but implemented: own-password change (`POST /api/auth/password`),
 single and bulk evaluation deletion. HTTP/2 on the Nginx TLS listener remains
 the one recommended infrastructure change not yet applied.
 
+## Scripts worth writing
+
+Jobs that still take several typed commands, most useful first. None is written.
+
+1. **Update the site.** One command for the backup, pull, tests, database change,
+   build, copy, restart and health check, and one to go back. Today these are
+   steps 1 to 6 of [Update the site](guides/update-the-site.md).
+2. **Install a trained model.** Copy it from Tillicum, install it, connect it to
+   the course, restart and check. Today a copy command and three more
+   ([Train a model](guides/train-a-model.md#3-copy-the-result-to-the-class-server)).
+3. **Ready for class.** Check every service and load the right model for the
+   course, in one command.
+4. **Start on a new computer.** Do steps 1 to 5 of the README in one go.
+5. **One status command** for the server, in place of the separate ones for the
+   Fine-Tuned service, the graphics card mode, its watchdog and the fallback.
+
 ## Known issues
 
 - **Compare under classroom load** — §7. Root cause found and fixed in code
