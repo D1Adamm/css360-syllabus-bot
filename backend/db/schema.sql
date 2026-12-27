@@ -147,10 +147,6 @@ CREATE TABLE IF NOT EXISTS evaluations (
 CREATE INDEX IF NOT EXISTS idx_evaluations_course_created
     ON evaluations(course_id, created_at DESC);
 
--- One participant rates one comparison run once; the write checks this index.
-CREATE INDEX IF NOT EXISTS idx_evaluations_participant_run
-    ON evaluations(course_id, participant_id, run_id);
-
 
 CREATE TABLE IF NOT EXISTS course_models (
     course_id TEXT PRIMARY KEY
@@ -596,6 +592,10 @@ ALTER TABLE courses
 
 CREATE INDEX IF NOT EXISTS idx_evaluations_participant
     ON evaluations(course_id, participant_id);
+
+-- One participant rates one comparison run once; the write checks this index.
+CREATE INDEX IF NOT EXISTS idx_evaluations_participant_run
+    ON evaluations(course_id, participant_id, run_id);
 
 CREATE INDEX IF NOT EXISTS idx_seed_examples_participant
     ON seed_examples(course_id, participant_id);
