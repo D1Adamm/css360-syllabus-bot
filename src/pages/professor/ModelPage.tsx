@@ -20,6 +20,7 @@ import {
   type TrainingView,
 } from '../../lib/courseTraining';
 import { toUserMessage } from '../../lib/errorMessages';
+import { resolveExampleStatus } from '../../lib/exampleCounts';
 import { RECOMMENDED_APPROVED_EXAMPLES } from '../../lib/modelStatus';
 import { InsufficientApprovedExamplesError, TooLongToTrainError } from '../../lib/prepareTrainingData';
 import { toCourseQuestions } from '../../lib/questionList';
@@ -120,6 +121,9 @@ export function ModelPage() {
 
   const { facts, view } = state;
   const { inUse, ready, approved, fresh, missing } = view;
+  const approvedQuestions = (facts.questions ?? []).flatMap((one) =>
+    resolveExampleStatus(one) === 'approved' && one.question ? [one.question] : [],
+  );
   const keeps = inUse
     ? `The class keeps version ${versionNumber(inUse.version)} until `
     : null;
@@ -224,6 +228,7 @@ export function ModelPage() {
               courseId={courseId}
               stage={view.stage as StepStage}
               view={view}
+              approvedQuestions={approvedQuestions}
               onGive={() => { setProblem(null); setGiving(ready); }}
             />
             {view.stage !== 'training' && (fresh ?? 0) > 0 && (
@@ -324,7 +329,7 @@ export function ModelPage() {
     <div className="model">
       <h1 className="ui-page-header__title">{headingFor(view)}</h1>
 
-      <div className="versions" data-single={!inUse || undefined}>
+      <div className="versions" data-single={!inUse || undefined} data-checking={(admin && inUse && view.stage === 'give') || undefined}>
         {inUse && (
           <section className="version version--now" aria-label="In class now">
             <p className="version__when">In class now</p>

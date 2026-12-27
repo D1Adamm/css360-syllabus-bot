@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { installCommands, startCommand, versionNumber, type TrainingView } from '../../lib/courseTraining';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
+import { CheckAnswers } from './CheckAnswers';
 import { Command } from './Command';
 
 const AT = { waiting: 1, training: 2, install: 3, give: 4 } as const;
@@ -13,11 +14,14 @@ export function TrainingSteps({
   courseId,
   stage,
   view,
+  approvedQuestions,
   onGive,
 }: {
   courseId: string;
   stage: StepStage;
   view: TrainingView;
+  /** Their wording, to say when a test question is one of them. */
+  approvedQuestions: string[];
   onGive: () => void;
 }) {
   const at = AT[stage];
@@ -57,6 +61,10 @@ export function TrainingSteps({
           ))}
         </>
       ),
+    },
+    {
+      title: 'Check the answers',
+      body: at === 4 && <CheckAnswers courseId={courseId} approved={approvedQuestions} />,
     },
     {
       title: 'Give to class',
