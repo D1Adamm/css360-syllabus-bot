@@ -39,6 +39,7 @@ vanished.
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -290,6 +291,11 @@ def urllib_transport(
         )
     except urllib.error.URLError as exc:
         raise TrainingQueueError(f"Could not reach the backend API: {exc.reason}") from exc
+    except (OSError, http.client.HTTPException) as exc:
+        # A connection that broke after it was made, which urllib does not wrap.
+        raise TrainingQueueError(
+            f"The connection to the backend API broke: {exc or exc.__class__.__name__}"
+        ) from exc
 
 
 class TrainingQueueApi:
@@ -359,6 +365,11 @@ class TrainingQueueApi:
             "PUT", self.url(path), body, self._headers(json_body=True)
         )
         return self._decode(response, path)
+
+    def put_bytes(self, path: str, body: bytes, query: dict[str, str]) -> Any:
+        """Send one piece of a file as it is."""
+        headers = {**self._headers(json_body=False), "Content-Type": "application/octet-stream"}
+        return self._decode(self.transport("PUT", self.url(path, query), body, headers), path)
 
     def get_bytes(self, path: str) -> tuple[bytes, dict[str, str]]:
         """Fetch a file body, with its headers, without JSON-decoding it.
@@ -842,6 +853,32 @@ class TrainingQueue:
         )
         if not isinstance(result, dict):
             raise TrainingQueueError("The completion result could not be read back.")
+        return result
+
+    # ---------------------------------------------------------------- #
+    # The trained model, on its way back (scripts/lib/model_sender.py)
+    # ---------------------------------------------------------------- #
+
+    def begin_model_delivery(
+        self, course_id: str, run_id: str, files: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        """Name the files, and hear which part of them is there already."""
+        return self._delivery(self.client.post(self._run_path(course_id, run_id, "model"), {"files": files}))
+
+    def send_model_piece(
+        self, course_id: str, run_id: str, name: str, offset: int, body: bytes
+    ) -> int:
+        """One piece. Returns where the next one starts."""
+        path = f"{self._run_path(course_id, run_id, 'model')}/files/{name}"
+        return int(self._delivery(self.client.put_bytes(path, body, {"offset": str(offset)}), "received")["received"])
+
+    def finish_model_delivery(self, course_id: str, run_id: str) -> dict[str, Any]:
+        return self._delivery(self.client.post(f"{self._run_path(course_id, run_id, 'model')}/finish"))
+
+    @staticmethod
+    def _delivery(result: Any, key: str = "state") -> dict[str, Any]:
+        if not isinstance(result, dict) or key not in result:
+            raise TrainingQueueError("The backend's answer about the model could not be read.")
         return result
 
     # ---------------------------------------------------------------- #

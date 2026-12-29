@@ -26,8 +26,10 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +38,6 @@ SERVICE_HELPERS_PATH = REPO_ROOT / "training" / "inference_service" / "helpers.p
 
 DEFAULT_PORT = 9001
 KEEP_ALIVE_ENV = "FINETUNED_KEEP_ALIVE"
-ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 #: `ss -ltnp` prints `users:(("ssh",pid=1234,fd=5))`; several processes can
 #: share one socket, and the first is the one that matters.
 SS_USERS_RE = re.compile(r'users:\(\("(?P<name>[^"]+)",pid=(?P<pid>\d+)')
@@ -57,6 +58,8 @@ def _load_service_helpers():
 service_helpers = _load_service_helpers()
 MODEL_MAP_ENV = service_helpers.MODEL_MAP_ENV
 CourseAdapterError = service_helpers.CourseAdapterError
+ENV_KEY_RE = service_helpers.ENV_KEY_RE
+parse_env_file = service_helpers.parse_env_file
 parse_model_map = service_helpers.parse_model_map
 normalize_ollama_model_name = service_helpers.normalize_ollama_model_name
 validate_course_id = service_helpers.validate_course_id
@@ -138,33 +141,6 @@ def classify_port_owner(listeners: list[dict[str, Any]], port: int = DEFAULT_POR
 # --------------------------------------------------------------------------- #
 
 
-def parse_env_file(text: str) -> dict[str, str]:
-    """`KEY=value` lines as systemd's `EnvironmentFile` reads them.
-
-    Comments and blank lines are skipped; a value may be wrapped in single or
-    double quotes; a later duplicate key wins, as it does for systemd. No
-    shell expansion of any kind happens — `$HOME` is four characters.
-    """
-    values: dict[str, str] = {}
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.startswith("export "):
-            line = line[len("export "):].lstrip()
-        if "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        key = key.strip()
-        if not ENV_KEY_RE.fullmatch(key):
-            continue
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-            value = value[1:-1]
-        values[key] = value
-    return values
-
-
 def upsert_env_line(text: str, key: str, value: str) -> str:
     """Set `KEY=value`, replacing every existing assignment of the key.
 
@@ -195,6 +171,23 @@ def upsert_env_line(text: str, key: str, value: str) -> str:
             out.append("")
         out.append(replacement)
     return "\n".join(out) + "\n"
+
+
+def replace_file(path: Path, text: str) -> None:
+    """Write the whole file or none of it, readable by its owner only.
+
+    The running service reads this file while it answers, so it must never see
+    half of it.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(text)
+        os.replace(name, path)
+    except BaseException:
+        os.unlink(name)
+        raise
 
 
 def mapping_entries(raw: str | None) -> list[tuple[str, str, str]]:
@@ -369,8 +362,7 @@ def _cli_set_mapping(args: argparse.Namespace) -> int:
     if args.dry_run:
         print(f"would set {MODEL_MAP_ENV}={merged}")
         return 0
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(upsert_env_line(text, MODEL_MAP_ENV, merged), encoding="utf-8")
+    replace_file(path, upsert_env_line(text, MODEL_MAP_ENV, merged))
     print(f"{MODEL_MAP_ENV}={merged}")
     return 0
 

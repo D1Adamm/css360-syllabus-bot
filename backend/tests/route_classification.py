@@ -90,6 +90,8 @@ CLASSIFICATION: dict[tuple[str, str], str] = {
     ("GET", f"{_C}/classroom-preparation"): REQUIRE_COURSE_STAFF,
     ("GET", f"{_C}/instant-questions"): REQUIRE_COURSE_ACCESS,
     # A new version's answers beside the class's, before it is given to them.
+    ("GET", f"{_C}/model-delivery"): REQUIRE_ADMIN,
+    ("POST", f"{_C}/model-delivery/retry"): REQUIRE_ADMIN,
     ("GET", f"{_C}/answer-check"): REQUIRE_ADMIN,
     ("PUT", f"{_C}/answer-check/questions"): REQUIRE_ADMIN,
     ("POST", f"{_C}/answer-check/start"): REQUIRE_ADMIN,
@@ -168,6 +170,9 @@ CLASSIFICATION: dict[tuple[str, str], str] = {
     ("POST", f"{_Q}/courses/{{course_id}}/runs/{{run_id}}/completed"): WORKER,
     ("GET", f"{_Q}/courses/{{course_id}}/runs/{{run_id}}/dataset"): WORKER,
     ("GET", f"{_Q}/courses/{{course_id}}/runs/{{run_id}}/dataset/files/{{name}}"): WORKER,
+    ("POST", f"{_Q}/courses/{{course_id}}/runs/{{run_id}}/model"): WORKER,
+    ("PUT", f"{_Q}/courses/{{course_id}}/runs/{{run_id}}/model/files/{{name}}"): WORKER,
+    ("POST", f"{_Q}/courses/{{course_id}}/runs/{{run_id}}/model/finish"): WORKER,
     ("POST", f"{_Q}/courses/{{course_id}}/model-versions"): WORKER,
     ("POST", f"{_Q}/courses/{{course_id}}/model-versions/{{version}}/published"): WORKER,
     ("PUT", f"{_Q}/serving-sessions/{{session_id}}"): WORKER,

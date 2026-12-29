@@ -24,7 +24,7 @@ course. **Never run both at once**: they claim the same `127.0.0.1:9001`.
 ### 1) Once per adapter: build the Ollama model
 
 The steps for a normal new version are in
-[Train a model](../../docs/guides/train-a-model.md#4-install-it), and the
+[Train a model](../../docs/guides/train-a-model.md#install-it-by-hand), and the
 course's Model page fills the commands in. This is what they do.
 
 The registry in PostgreSQL decides which version a course serves. The VM has
@@ -101,8 +101,11 @@ startup rather than silently dropping a course.
 mapping with the service's own parser, refuses to re-point a version that is
 already mapped to a different model unless `--replace` is given, and warns if
 Ollama does not have the tag yet. `--dry-run` prints the result without
-writing. The unit reads the file only at start, so `restart` applies it; the
-unit's preflight refuses to start on a malformed mapping.
+writing. The service reads the mapping from the file named by
+`FINETUNED_MAP_FILE` (the unit sets it) on every request, so a new mapping needs
+no restart. If the file is malformed, a running service keeps its last good
+mapping, and the unit's preflight refuses to start. The other variables are read
+only at start.
 
 ### 3) Run it as the `aiswe-finetuned` user unit
 
@@ -140,6 +143,7 @@ Environment (the unit reads these from `~/.config/aiswe/finetuned.env`):
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `FINETUNED_OLLAMA_MODELS` | empty | The course → model mapping above |
+| `FINETUNED_MAP_FILE` | unset; the unit sets `~/.config/aiswe/finetuned.env` | File to re-read `FINETUNED_OLLAMA_MODELS` from, so a new mapping applies without a restart |
 | `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | The Ollama serving the course models. In production the separate fine-tuned Ollama on `:11435` (`ollama-finetuned.service`), so a course model and the base model are never swapped in one server; see [classroom-capacity.md](../../docs/classroom-capacity.md) |
 | `FINETUNED_MAX_CONCURRENCY` | `1` | Generations sent to Ollama at once. The backend's generation queue is the real bound |
 | `INFERENCE_PORT` | `9001` | Loopback port; must match the backend's `FINETUNED_SERVICE_URL` |

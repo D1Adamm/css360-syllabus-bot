@@ -28,5 +28,14 @@ command -v python3 >/dev/null 2>&1 || die "Required command not found: python3"
 [[ -f "${REPO_ROOT}/scripts/lib/qlora_training_helpers.py" ]] \
   || die "Does not look like the repo root: ${REPO_ROOT}"
 
+# A command given to ssh directly runs without the login setup, which is where
+# Slurm is added to PATH.
+if ! command -v sbatch >/dev/null 2>&1 && [[ -r /etc/profile ]]; then
+  set +eu
+  # shellcheck disable=SC1091
+  source /etc/profile >/dev/null 2>&1
+  set -eu
+fi
+
 cd "${REPO_ROOT}"
 exec python3 "${RUNNER}" "$@"

@@ -44,6 +44,7 @@ import os
 import socket
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -57,6 +58,7 @@ from helpers import (  # noqa: F401 - the map helpers are re-exported for caller
     MODEL_MAP_ENV,
     CourseAdapterError,
     normalize_ollama_model_name,
+    parse_env_file,
     parse_model_map,
     validate_course_id,
     validate_model_version,
@@ -82,6 +84,11 @@ DEFAULT_NUM_CTX = 4096
 #: Reported as `model` on /health, where the Tillicum service reports its base
 #: model id. The per-course Ollama models are built on top of this one.
 DEFAULT_BASE_MODEL = "llama3.2:3b"
+
+
+#: The file the mapping is read from while the service runs.
+MAP_FILE_ENV = "FINETUNED_MAP_FILE"
+_last_file_map: Optional[Dict[str, Dict[str, str]]] = None
 
 
 class OllamaUnavailable(Exception):
@@ -165,10 +172,22 @@ def resolve_base_model() -> str:
 def load_model_map() -> Dict[str, Dict[str, str]]:
     """The mapping as currently configured. Re-read on every call.
 
-    Cheap, and it means a corrected environment takes effect on restart without
-    any cache to reason about — the same posture the backend takes with
-    `FINETUNED_SERVICE_URL`.
+    From the file `FINETUNED_MAP_FILE` names, which is the unit's own
+    environment file, so a newly installed model is served without a restart
+    and without interrupting an answer that is being made. From the environment
+    when no file is named, or when the file cannot be read or is malformed: a
+    bad edit must not take away the models that worked before it.
     """
+    global _last_file_map
+    path = (os.environ.get(MAP_FILE_ENV) or "").strip()
+    if path:
+        try:
+            text = Path(path).read_text(encoding="utf-8")
+            _last_file_map = parse_model_map(parse_env_file(text).get(MODEL_MAP_ENV))
+        except (OSError, ValueError, CourseAdapterError) as exc:
+            print("Mapping file not used, keeping the last good one: {0}".format(exc), flush=True)
+        if _last_file_map is not None:
+            return _last_file_map
     return parse_model_map(os.environ.get(MODEL_MAP_ENV))
 
 
@@ -199,7 +218,7 @@ def resolve_course_model(
     if not versions:
         raise CourseAdapterError(
             'No fine-tuned model is mapped for course "{0}" on this host. '
-            "Add {1}@vN=<ollama-model> to {2} and restart the service.".format(
+            "Add {1}@vN=<ollama-model> to {2}.".format(
                 safe_course_id, safe_course_id, MODEL_MAP_ENV
             )
         )

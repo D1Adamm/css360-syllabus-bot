@@ -17,10 +17,12 @@ const mocks = vi.hoisted(() => ({
   check: vi.fn(),
   startCheck: vi.fn(),
   saveQuestions: vi.fn(),
+  delivery: vi.fn(),
+  retryDelivery: vi.fn(),
 }));
 
 vi.mock('../../context/CourseContext', () => ({ useCourseId: () => 'demo-robotics' }));
-vi.mock('../../context/SessionContext', () => ({ useSession: () => ({ session: {} }) }));
+vi.mock('../../context/SessionContext', () => ({ useSession: () => ({ session: { user: { email: 'prof1@uw.edu' } } }) }));
 vi.mock('../../context/session', () => ({ isAdmin: () => mocks.admin }));
 vi.mock('../../lib/adminApi', () => ({ fetchFineTunedHealth: mocks.health }));
 vi.mock('../../lib/api', async (original) => ({ ...(await original<object>()), listCourseSeeds: mocks.seeds }));
@@ -44,6 +46,12 @@ vi.mock('../../lib/answerCheck', () => ({
   fetchAnswerCheck: mocks.check,
   startAnswerCheck: mocks.startCheck,
   saveCheckQuestions: mocks.saveQuestions,
+}));
+
+vi.mock('../../lib/modelDelivery', async (original) => ({
+  ...(await original<object>()),
+  fetchModelDelivery: mocks.delivery,
+  retryModelDelivery: mocks.retryDelivery,
 }));
 
 import { TooLongToTrainError } from '../../lib/prepareTrainingData';
@@ -82,6 +90,10 @@ const checked = (over = {}) => ({
   ...over,
 });
 
+const arriving = (state: string, over = {}) => ({
+  state, version: 'v3', reason: null, waiting: false, canRetry: false, received: 0, total: 0, ...over,
+});
+
 async function open() {
   render(<MemoryRouter><ModelPage /></MemoryRouter>);
   await screen.findByRole('heading', { level: 1 });
@@ -110,7 +122,7 @@ describe('an administrator', () => {
     expect(mocks.train).not.toHaveBeenCalled();
     mocks.runs.mockResolvedValue([run('queued')]);
     press('Start training');
-    expect(await screen.findByText('./training/run_training_queue.sh --once --course demo-robotics')).toBeVisible();
+    expect(await screen.findByText(/^ssh -t prof1@tillicum.+--once --course demo-robotics'$/)).toBeVisible();
     expect(mocks.train).toHaveBeenCalledWith('demo-robotics', 42);
   });
 
@@ -132,13 +144,6 @@ describe('an administrator', () => {
     fireEvent.click(within(screen.getByRole('alertdialog', { name: 'Give version 3 to the class?' })).getByRole('button', { name: 'Give to class' }));
     await waitFor(() => expect(mocks.give).toHaveBeenCalledWith('demo-robotics', 'v3'));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-  });
-
-  it('shows what to type when the server does not have the version yet', async () => {
-    mocks.model.mockResolvedValue(models(version('v2', 'online'), version('v3', 'offline')));
-    await open();
-    expect(screen.getByRole('button', { name: 'Give to class' })).toBeDisabled();
-    expect(screen.getByText('./scripts/aiswe_finetuned.sh set-mapping demo-robotics v3 demo-robotics-v3')).toBeVisible();
   });
 
   it('can go back to an older version', async () => {
@@ -168,6 +173,64 @@ describe('an administrator', () => {
     expect(next()).not.toHaveTextContent('CUDA');
     expect(screen.getByText('CUDA out of memory').closest('details')).toHaveTextContent('4411');
   });
+});
+
+describe('a trained version on its way to the class server', () => {
+  beforeEach(() => {
+    mocks.model.mockResolvedValue(models(version('v2', 'online'), version('v3', 'offline')));
+  });
+
+  it('needs nothing from anybody while it goes well', async () => {
+    mocks.delivery.mockResolvedValue(arriving('receiving', { received: 45, total: 100 }));
+    await open();
+    expect(await screen.findByText(/^It is on its way here, 45% has arrived/)).toBeVisible();
+    expect(screen.getByRole('progressbar', { name: 'Arrived' })).toHaveAttribute('value', '45');
+    expect(screen.queryByRole('button', { name: /Copy/ })).toBeNull();
+    expect(screen.queryByText('Install it by hand')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Give to class' })).toBeDisabled();
+  });
+
+  it('says that students go first', async () => {
+    mocks.delivery.mockResolvedValue(arriving('received', { waiting: true }));
+    await open();
+    expect(await screen.findByText(/as soon as the class is quiet, because students go first/)).toBeVisible();
+  });
+
+  it('moves on to the answers when it is installed', async () => {
+    mocks.check.mockResolvedValue(checked());
+    mocks.delivery.mockImplementation(async () => {
+      mocks.health.mockResolvedValue({ status: 'ok', courses: [{ courseId: 'demo-robotics', versions: ['v2', 'v3'] }] });
+      return arriving('installed', { canRetry: true });
+    });
+    await open();
+    expect(await screen.findByText('new Is there extra credit?')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Give to class' })).toBeEnabled();
+  });
+
+  it('says what went wrong, and tries again from the page', async () => {
+    mocks.delivery.mockResolvedValue(arriving('failed', { reason: 'install_failed', canRetry: true }));
+    await open();
+    expect(await screen.findByText('It arrived, but installing it did not work.')).toBeVisible();
+    expect(screen.queryByText(/Paste this into Terminal again/)).toBeNull();
+    mocks.retryDelivery.mockResolvedValue(arriving('installing'));
+    mocks.delivery.mockResolvedValue(arriving('installing'));
+    press('Try again');
+    expect(await screen.findByText(/^It is being installed/)).toBeVisible();
+    expect(mocks.retryDelivery).toHaveBeenCalledWith('demo-robotics');
+  });
+
+  it.each([arriving('missing'), arriving('stopped', { received: 1, total: 4 }), arriving('failed', { reason: 'damaged' })])(
+    'has it sent again when it did not arrive: $state',
+    async (delivery) => {
+      mocks.delivery.mockResolvedValue(delivery);
+      await open();
+      expect(await screen.findByText(/It sends the model without training again/)).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Copy the command: send the model' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+      fireEvent.click(screen.getByText('Install it by hand'));
+      expect(screen.getByText('./scripts/aiswe_finetuned.sh set-mapping demo-robotics v3 demo-robotics-v3')).toBeVisible();
+    },
+  );
 });
 
 describe('checking the answers before giving a version to the class', () => {

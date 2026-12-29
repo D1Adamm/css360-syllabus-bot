@@ -36,6 +36,7 @@ import {
   describeTraining,
   installCommands,
   modelTag,
+  netIdOf,
   startCommand,
   trainCourse,
   type TrainingFacts,
@@ -225,15 +226,24 @@ describe('trainCourse', () => {
 });
 
 describe('the typed commands', () => {
-  it('uses the names the installer documents', () => {
-    expect(modelTag('css-360-winter-2026-a7rp', 'v2')).toBe('css360-ft-v2');
-    expect(modelTag(COURSE, 'v1')).toBe('css360d-v1');
-    expect(modelTag('demo-robotics', 'v1')).toBe('demo-robotics-v1');
+  it('uses the name the server gives a version', () => {
+    // The same as model_tag in backend/app/model_delivery.py.
+    expect(modelTag(COURSE, 'v1')).toBe('css360d-fall-2026-q0ne-v1');
   });
 
   it('fills in the course everywhere', () => {
-    for (const command of [startCommand(COURSE), ...installCommands(COURSE, 'v3').slice(0, 2)]) {
+    for (const command of [startCommand(COURSE, null), ...installCommands(COURSE, 'v3')]) {
       expect(command).toContain(COURSE);
     }
+    expect(installCommands(COURSE, 'v3', 'lab/Other-7B')[0]).toContain('models--lab--Other-7B/snapshots/');
+  });
+
+  it('signs in with the NetID of a UW address, and asks for it otherwise', () => {
+    expect(netIdOf('Prof1@uw.edu')).toBe('prof1');
+    for (const other of ['prof@gmail.com', "x';rm@uw.edu", 'a.b@uw.edu', undefined]) {
+      expect(netIdOf(other)).toBeNull();
+    }
+    expect(startCommand(COURSE, 'prof1')).toMatch(/^ssh -t prof1@tillicum\.hyak\.uw\.edu '[^']+'$/);
+    expect(startCommand(COURSE, null)).toContain('YOUR-NETID@');
   });
 });

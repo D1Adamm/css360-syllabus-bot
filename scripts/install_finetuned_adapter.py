@@ -62,6 +62,7 @@ DEFAULT_OLLAMA_BASE = "llama3.2:3b"
 #: Which Ollama base a PEFT adapter trained on a given Hugging Face base may be
 #: attached to. An adapter is a delta against specific weights; attaching it to
 #: another model produces fluent nonsense with nothing on its face to show it.
+#: A new base model needs its pair added here before anything installs on it.
 COMPATIBLE_OLLAMA_BASES = {
     "meta-llama/Llama-3.2-3B-Instruct": ("llama3.2:3b", "llama3.2:3b-instruct-q4_K_M"),
 }
@@ -203,13 +204,14 @@ def check_base_compatibility(adapter_base: str, expected_base_id: str, ollama_ba
         if not allow_mismatch:
             raise InstallError(message)
         warnings.append("WARNING: " + message)
-    compatible = COMPATIBLE_OLLAMA_BASES.get(adapter_base)
-    if compatible is not None and helpers.normalize_ollama_model_name(ollama_base) not in {
+    compatible = COMPATIBLE_OLLAMA_BASES.get(adapter_base, ())
+    if helpers.normalize_ollama_model_name(ollama_base) not in {
         helpers.normalize_ollama_model_name(name) for name in compatible
     }:
         message = (
             f"Ollama base {ollama_base!r} is not a known match for {adapter_base!r} "
-            f"(expected one of {', '.join(compatible)}). Pass --allow-base-mismatch to override."
+            f"(expected one of {', '.join(compatible) or 'none listed'}). Add the pair to "
+            "COMPATIBLE_OLLAMA_BASES if they are the same weights, or pass --allow-base-mismatch to override."
         )
         if not allow_mismatch:
             raise InstallError(message)

@@ -263,7 +263,7 @@ cmd_set_mapping() {
   done
   [[ -f "${ENV_FILE}" ]] || die "Missing ${ENV_FILE}; run: $0 install"
   local out
-  out="$(local_helpers set-mapping "${ENV_FILE}" "${course}" "${version}" "${tag}" "${args[@]}")" \
+  out="$(local_helpers set-mapping "${ENV_FILE}" "${course}" "${version}" "${tag}" ${args[@]+"${args[@]}"})" \
     || die "Mapping not changed (see above)."
   echo "${out}"
   if [[ "${dry}" -eq 0 && "${out}" != "unchanged" ]]; then
@@ -276,7 +276,7 @@ sys.exit(0 if wanted in names or wanted + ":latest" in names else 1)' "${tag}"; 
         echo "WARNING: Ollama does not have '${tag}' yet; the entry is saved but the course stays unservable until the model exists (scripts/install_finetuned_adapter.py)." >&2
       fi
     fi
-    echo "Apply with: $0 restart"
+    echo "The running service picks this up by itself within seconds; no restart is needed."
   fi
 }
 

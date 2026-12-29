@@ -166,6 +166,31 @@
   margin-top: 0.625rem;
 }
 
+.delivery {
+  display: block;
+  width: 100%;
+  max-width: 24rem;
+  height: 0.5rem;
+  margin-top: var(--space-2);
+  overflow: hidden;
+  border: 0;
+  border-radius: 0.25rem;
+  appearance: none;
+  background-color: var(--c-soft);
+}
+
+.delivery::-webkit-progress-bar {
+  background-color: var(--c-soft);
+}
+
+.delivery::-webkit-progress-value {
+  background-color: var(--c-action);
+}
+
+.delivery::-moz-progress-bar {
+  background-color: var(--c-action);
+}
+
 .command {
   display: flex;
   align-items: center;
@@ -179,7 +204,7 @@
 .command code {
   flex: 1;
   min-width: 0;
-  /* The install command runs to thirteen lines. Copy takes all of it. */
+  /* The training line runs to many lines on a phone. Copy takes all of it. */
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;

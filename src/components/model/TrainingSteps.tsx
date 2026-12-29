@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
-import { installCommands, startCommand, versionNumber, type TrainingView } from '../../lib/courseTraining';
+import { startCommand, versionNumber, type TrainingView } from '../../lib/courseTraining';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { CheckAnswers } from './CheckAnswers';
 import { Command } from './Command';
+import { InstallModel } from './InstallModel';
 
 const AT = { waiting: 1, training: 2, install: 3, give: 4 } as const;
 
@@ -15,6 +16,8 @@ export function TrainingSteps({
   stage,
   view,
   approvedQuestions,
+  netId,
+  onInstalled,
   onGive,
 }: {
   courseId: string;
@@ -22,6 +25,9 @@ export function TrainingSteps({
   view: TrainingView;
   /** Their wording, to say when a test question is one of them. */
   approvedQuestions: string[];
+  /** Whose name to sign in to the training computer with, when it is known. */
+  netId: string | null;
+  onInstalled: () => void;
   onGive: () => void;
 }) {
   const at = AT[stage];
@@ -36,8 +42,12 @@ export function TrainingSteps({
       title: 'Start it on the training computer',
       body: at === 1 && (
         <>
-          <p>Type this there. It is already filled in.</p>
-          <Command label="start training">{startCommand(courseId)}</Command>
+          <p>
+            Paste this into Terminal on your computer
+            {netId ? '' : ', with your own UW NetID in it'}. It asks for your UW password and Duo.
+            Everything after that happens by itself, until the answers are ready for you to check.
+          </p>
+          <Command label="start training">{startCommand(courseId, netId)}</Command>
         </>
       ),
     },
@@ -48,18 +58,7 @@ export function TrainingSteps({
     {
       title: 'Put it on the class server',
       body: at === 3 && (
-        <>
-          <p>
-            Copy the trained folder <code>{view.ready?.artifactRef}</code> from the training computer
-            to <code>{`~/model_artifacts/${courseId}/${version}/adapter`}</code> on the class server.
-            Then type these there, one at a time.
-          </p>
-          {installCommands(courseId, version).map((command, index) => (
-            <Command key={command} label={['install the model', 'connect it to the course', 'restart'][index]!}>
-              {command}
-            </Command>
-          ))}
-        </>
+        <InstallModel courseId={courseId} version={version} view={view} netId={netId} onInstalled={onInstalled} />
       ),
     },
     {

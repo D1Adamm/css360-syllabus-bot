@@ -199,6 +199,7 @@ class UnitTemplateTests(unittest.TestCase):
         self.assertIn("Restart=on-failure", self.unit)
         self.assertIn("EnvironmentFile=%h/.config/aiswe/finetuned.env", self.unit)
         self.assertIn("Environment=INFERENCE_PORT=9001", self.unit)
+        self.assertIn("Environment=FINETUNED_MAP_FILE=%h/.config/aiswe/finetuned.env", self.unit)
         self.assertIn("ExecStart=@REPO_ROOT@/backend/.venv/bin/python ollama_service.py", self.unit)
         self.assertIn("ExecStartPre=@REPO_ROOT@/scripts/aiswe_finetuned.sh preflight", self.unit)
         self.assertIn("StartLimitBurst", self.unit)

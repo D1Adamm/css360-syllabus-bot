@@ -439,6 +439,36 @@ def validate_question(question: str) -> str:
 MODEL_MAP_ENV = "FINETUNED_OLLAMA_MODELS"
 
 
+ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def parse_env_file(text: str) -> Dict[str, str]:
+    """`KEY=value` lines as systemd's `EnvironmentFile` reads them.
+
+    Comments and blank lines are skipped; a value may be wrapped in single or
+    double quotes; a later duplicate key wins, as it does for systemd. No
+    shell expansion of any kind happens — `$HOME` is four characters.
+    """
+    values: Dict[str, str] = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export "):].lstrip()
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if not ENV_KEY_RE.fullmatch(key):
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        values[key] = value
+    return values
+
+
 def normalize_ollama_model_name(name: str) -> str:
     """`css360-ft-v2` and `css360-ft-v2:latest` are the same Ollama model.
 

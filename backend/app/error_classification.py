@@ -55,6 +55,11 @@ TRAINING_RUN_ACTIVE = "training_run_active"
 DATASET_NOT_PREPARED = "dataset_not_prepared"
 DATASET_CHANGED = "dataset_changed"
 
+# A trained model on its way to the class server (read by the cluster scripts).
+MODEL_NOT_REGISTERED = "model_not_registered"
+MODEL_DELIVERY_INTERRUPTED = "model_delivery_interrupted"
+MODEL_REFUSED = "model_refused"
+
 #: Every code this module hands out, for tests and for the browser's map.
 ALL_CODES = frozenset(
     {
@@ -75,6 +80,9 @@ ALL_CODES = frozenset(
         TRAINING_RUN_ACTIVE,
         DATASET_NOT_PREPARED,
         DATASET_CHANGED,
+        MODEL_NOT_REGISTERED,
+        MODEL_DELIVERY_INTERRUPTED,
+        MODEL_REFUSED,
     }
 )
 

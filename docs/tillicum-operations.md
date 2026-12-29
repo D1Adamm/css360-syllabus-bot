@@ -53,7 +53,7 @@ changes nothing. If the files changed under a waiting run anyway (a preparation
 that failed half-way, or two administrators at once) the page says so, and
 Retry training prepares the data again and replaces the run.
 
-Then:
+Then paste the one line the Model page shows, or do the same by hand:
 
 ```bash
 ssh $USER@tillicum.hyak.uw.edu           # UW password + Duo, by hand
@@ -64,7 +64,7 @@ git pull origin main
 
 That one command:
 
-1. delivers any completion reports earlier jobs could not send
+1. delivers any completion reports and trained models earlier jobs could not send
 2. re-reports any submission the backend never acknowledged
 3. claims one queued run
 4. **downloads that run's prepared dataset from the backend**, unless the copy
@@ -76,6 +76,27 @@ That one command:
 
 The Slurm job then reports its own completion, and a successful full run
 registers its model version automatically. Nothing else is required.
+
+### How the model gets to the class server
+
+After its completion is accepted, the job sends the two adapter files to the
+backend over the same HTTPS address and worker token
+(`scripts/lib/model_sender.py`), in 4 MiB pieces with checksums. A broken
+connection continues from the last piece that arrived. The backend
+(`backend/app/model_delivery.py`):
+
+1. takes files only for the version that run registered, and only one the class
+   is not using;
+2. checks sizes and checksums, and that the files are what they claim to be;
+3. waits until no student is waiting for an answer;
+4. runs `scripts/install_finetuned_adapter.py` and `aiswe_finetuned.sh
+   set-mapping` at low priority. The base model is the one in the version record;
+5. waits until the Fine-Tuned service offers the version, then starts **Check
+   the answers**.
+
+It never gives a version to the class. Files and progress are in
+`~/model_artifacts/<courseId>/<version>/` (`delivery.json` says how far it got),
+and a backend restart carries on from there.
 
 To see what would happen without touching anything:
 
@@ -405,7 +426,8 @@ unreachable, because it has been.
 | --- | --- |
 | Backend down during claim | Nothing was claimed. Re-run the command. |
 | `sbatch` succeeded, `/submitted` lost | The local run record has the job id. The next run re-reports it and never submits a second job. |
-| Backend down when training ends | The completion is on disk under `training/state/pending/`. The next run delivers it. |
+| Backend down when training ends | The completion and the model's place on disk are under `training/state/pending/`. The next run delivers both. |
+| Connection lost while the model is being sent | The job tries again twice. After that the next run continues from the last piece that arrived. |
 | Response lost after the backend committed | The retried callback finds the version the first delivery created and reuses it. No v2. |
 | Duplicate callback | Idempotent, by run id, enforced by a unique index as well as by a read. |
 | Operator re-runs the worker | Safe. A run with a job id is never submitted again. |
@@ -419,6 +441,7 @@ The cluster's own record lives in `training/state/`:
 ```text
 training/state/runs/<runId>.json          runId -> Slurm jobId -> output dir
 training/state/pending/<runId>-completed.json   not yet accepted by UWB
+training/state/pending/<runId>-model.json       trained model not yet sent
 ```
 
 Both are gitignored and machine-local. Losing them costs reconciliation
@@ -462,7 +485,7 @@ Nothing is deleted automatically, and nothing in this pass deleted anything.
 
 | Secret | Where it lives | Notes |
 | --- | --- | --- |
-| `TRAINING_WORKER_TOKEN` | `backend/.env` on the VM, `.env.local` on Tillicum | Shared secret. Reaches the queue endpoints only; it is not a database credential and cannot be used as one. |
+| `TRAINING_WORKER_TOKEN` | `backend/.env` on the VM, `.env.local` on Tillicum | Shared secret. Reaches the queue endpoints only; it is not a database credential and cannot be used as one. Through them it can send model files for a version it registered, which are checked and installed but never given to a class. |
 | Browser session cookies | The browser, and `auth_sessions` (hashed) | Professor/admin and anonymous student sessions. They reach the browser routes only; no cookie reaches the queue, and the worker token reaches nothing but the queue. |
 | Hugging Face token | `/gpfs/projects/simswe/$USER/huggingface/token` | Never in the repository. |
 | UW password, Duo | Nowhere | Never stored, never automated. |
@@ -575,7 +598,7 @@ against it without spending another GPU allocation. Serving is on the UWB VM,
 and so is the activation.
 
 On the UWB VM, install and map the version (see
-[Train a model](guides/train-a-model.md#4-install-it)), then:
+[Train a model](guides/train-a-model.md#install-it-by-hand)), then:
 
 ```bash
 ./scripts/aiswe_finetuned.sh restart && ./scripts/aiswe_finetuned.sh check

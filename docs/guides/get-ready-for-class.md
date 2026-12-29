@@ -82,7 +82,7 @@ While it is on, cached answers are not used; every answer is written fresh.
 
 **The first time for each new model version,** copy it to where the graphics
 card looks for it. Do this on Tillicum, after the version is
-[installed on the class server](train-a-model.md#4-install-it):
+[installed on the class server](train-a-model.md):
 
 ```bash
 ./training/promote_qlora_adapter.sh --course <course id> --version <version> /gpfs/projects/simswe/$USER/training_outputs/<folder from the Model page>

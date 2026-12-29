@@ -33,11 +33,12 @@ from app.course_model_resolution import (
     resolve_current_course_model,
 )
 from app.course_rag import generate_course_rag_answer
-from app import answer_cache, answer_check, classroom_autoprepare, classroom_preparation
+from app import answer_cache, answer_check, classroom_autoprepare, classroom_preparation, model_delivery
 from app.admin_routes import router as admin_router
 from app.answer_check_routes import router as answer_check_router
 from app.classroom_preparation_routes import router as classroom_preparation_router
 from app.classroom_preparation_routes import student_router as instant_questions_router
+from app.model_delivery_routes import router as model_delivery_router
 from app.seed_import_routes import router as seed_import_router
 from app.auth_routes import router as auth_router
 from app.db_routes import router as db_router
@@ -195,8 +196,12 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     it does nothing unless the answer cache is on. On shutdown a run in
     progress is ended, so its status row says it was interrupted rather than
     claiming to be running.
+
+    Trained models that had arrived but were not installed when the process
+    ended (`model_delivery`): their install starts again.
     """
     monitor = start_readiness_monitor()
+    await model_delivery.resume()
     auto_prepare = classroom_autoprepare.start_auto_prepare_monitor()
     try:
         yield
@@ -208,6 +213,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             except (asyncio.CancelledError, Exception):  # noqa: BLE001 - shutdown must not fail
                 pass
         await classroom_preparation.shutdown()
+        await model_delivery.shutdown()
         await answer_check.shutdown()
         # Session activity noted by the last requests; bounded, never blocks shutdown for long.
         await run_in_threadpool(session_touch.flush, 2.0)
@@ -286,6 +292,11 @@ app.include_router(seed_import_router)
 # A new model version's answers beside the class's, for the Model page.
 # Administrators only. See app/answer_check.py.
 app.include_router(answer_check_router)
+
+# A newly trained model on its way from the training computer to this server.
+# Administrators only; the training computer's side is in training_queue_routes.
+# See app/model_delivery.py.
+app.include_router(model_delivery_router)
 
 # The CSS 360 controlled benchmark: a bearer-token research route that answers
 # one question with the base model and the fixed experiment adapters through

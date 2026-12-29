@@ -197,34 +197,43 @@ export async function trainCourse(courseId: string, approved: number): Promise<T
  * The typed commands, filled in
  * ------------------------------------------------------------------------ */
 
-/** Run on the training computer. It signs in, takes the course's run and starts it. */
-export function startCommand(courseId: string): string {
-  return `./training/run_training_queue.sh --once --course ${courseId}`;
+const CLUSTER = 'tillicum.hyak.uw.edu';
+const CODE = 'https://github.com/D1Adamm/css360-syllabus-bot.git';
+
+/** The UW NetID in a UW address. Null for any other address. */
+export function netIdOf(email: string | null | undefined): string | null {
+  return /^([a-z][a-z0-9]*)@uw\.edu$/i.exec(email?.trim() ?? '')?.[1]?.toLowerCase() ?? null;
 }
 
 /**
- * A short name for a version on the server: css360-ft-v2, css360d-v2.
- *
- * The two shapes are the two the installer documents (`--tag`). Anything else
- * uses the whole course id, which no other course can have.
+ * Everything the training computer needs, as one line for Terminal. It signs
+ * in, gets the newest code, sends whatever an earlier training could not, and
+ * starts the training that waits.
+ */
+export function startCommand(courseId: string, netId: string | null): string {
+  const steps = [
+    'cd /gpfs/projects/simswe/$USER/css360-syllabus-bot',
+    `git pull --ff-only ${CODE} main`,
+    `./training/run_training_queue.sh --once --course ${courseId}`,
+  ];
+  return `ssh -t ${netId ?? 'YOUR-NETID'}@${CLUSTER} '${steps.join(' && ')}'`;
+}
+
+/**
+ * A version's name on the server. The whole course id, which no other course
+ * can have, and the name the server itself uses when it installs one.
  */
 export function modelTag(courseId: string, version: string): string {
-  const legacy = /^([a-z]+)-(\d+)-/.exec(courseId);
-  if (legacy) {
-    return `${legacy[1]}${legacy[2]}-ft-${version}`;
-  }
-  const short = /^([a-z]+\d+[a-z]?)-/.exec(courseId);
-  return `${short ? short[1] : courseId}-${version}`;
+  return `${courseId}-${version}`;
 }
 
 /** Run on the server, in this order, once the trained files are there. */
-export function installCommands(courseId: string, version: string): string[] {
+export function installCommands(courseId: string, version: string, baseModel = 'meta-llama/Llama-3.2-3B-Instruct'): string[] {
   const tag = modelTag(courseId, version);
-  const base = '~/.cache/huggingface/hub/models--meta-llama--Llama-3.2-3B-Instruct';
+  const base = `~/.cache/huggingface/hub/models--${baseModel.replaceAll('/', '--')}`;
   return [
-    `backend/.venv/bin/python scripts/install_finetuned_adapter.py --course ${courseId} --version ${version} --tag ${tag} --adapter ~/model_artifacts/${courseId}/${version}/adapter --base-model-path ${base}/snapshots/$(cat ${base}/refs/main) --smoke`,
+    `backend/.venv/bin/python scripts/install_finetuned_adapter.py --course ${courseId} --version ${version} --tag ${tag} --adapter ~/model_artifacts/${courseId}/${version}/adapter --base-model-id ${baseModel} --base-model-path ${base}/snapshots/$(cat ${base}/refs/main)`,
     `./scripts/aiswe_finetuned.sh set-mapping ${courseId} ${version} ${tag}`,
-    './scripts/aiswe_finetuned.sh restart',
   ];
 }
 

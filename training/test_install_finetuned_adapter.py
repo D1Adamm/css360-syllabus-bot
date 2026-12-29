@@ -169,6 +169,10 @@ class PlanTests(unittest.TestCase):
         # then has no known match and is also refused without the override.
         with self.assertRaises(installer.InstallError):
             self._plan(adapter=str(self.adapter), ollama_base="mistral:7b")
+        # So has a base model nobody has paired with an Ollama one yet.
+        with self.assertRaises(installer.InstallError) as caught:
+            self._plan(adapter=str(other), base_model_id="meta-llama/Llama-3.1-8B-Instruct")
+        self.assertIn("COMPATIBLE_OLLAMA_BASES", str(caught.exception))
 
     def test_an_existing_gguf_is_not_overwritten_without_replace(self) -> None:
         gguf = self.root / "artifacts" / CSS350 / "v1" / "css350-v1-lora.gguf"

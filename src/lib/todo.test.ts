@@ -40,7 +40,7 @@ describe('courseTodos', () => {
 
   it('tells a version to install from one to give to the class', () => {
     const registry = models(version('v1', 'online'), version('v2', 'offline'));
-    expect(text(todos({ training: { registry } }))).toEqual(['Version 2 of the course model is trained and has to go on the class server']);
+    expect(text(todos({ training: { registry } }))).toEqual(['Version 2 of the course model is trained and on its way to the class server']);
     expect(todos({ training: { registry, servable: ['v1', 'v2'] } })).toMatchObject([{ action: 'Give to class' }]);
   });
 
