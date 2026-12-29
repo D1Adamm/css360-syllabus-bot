@@ -134,6 +134,51 @@ class CacheTestCase(unittest.IsolatedAsyncioTestCase):
         return sum(len(flight.checks) for flight in answer_flights._flights.values())
 
 
+class RememberedTests(CacheTestCase):
+    """The next student who asks the same thing is not made to wait again."""
+
+    ASKED = "Do we have class on holidays?"
+
+    def setUp(self) -> None:
+        super().setUp()
+        patcher = patch.dict(os.environ, {answer_cache.MEMORY_ENV: "60"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(answer_cache.forget_answers)
+        answer_cache.forget_answers()
+
+    async def test_a_question_nobody_selected_is_written_once_and_never_stored(self) -> None:
+        first = await serve("base", COURSE, self.ASKED)
+        again = await serve("base", COURSE, "do we have class on holidays")
+        self.assertEqual((first.cached, again.cached), (False, True))
+        self.assertEqual(again.answer, first.answer)
+        self.assertIsNone(again.cache_entry_id)
+        self.assertEqual(len(self.pipes.calls), 1)
+        self.assertEqual(self.cache.rows, {})
+
+    async def test_other_courses_other_approaches_and_other_words_are_written(self) -> None:
+        await serve("base", COURSE, self.ASKED)
+        await serve("base", OTHER, self.ASKED)
+        await serve("fineTuned", COURSE, self.ASKED)
+        await serve("base", COURSE, "Is there class on holidays?")
+        self.assertEqual(len(self.pipes.calls), 4)
+
+    async def test_it_is_forgotten_in_time_and_a_failure_is_never_remembered(self) -> None:
+        self.pipes.fail_with = HTTPException(status_code=503, detail="down")
+        with self.assertRaises(HTTPException):
+            await serve("base", COURSE, self.ASKED)
+        self.pipes.fail_with = None
+        await serve("base", COURSE, self.ASKED)
+        with patch.object(answer_cache.time, "monotonic", return_value=answer_cache.time.monotonic() + 3700):
+            await serve("base", COURSE, self.ASKED)
+        self.assertEqual(len(self.pipes.calls), 3)
+
+    async def test_a_selected_question_is_stored_as_before(self) -> None:
+        await serve("base", COURSE, QUESTION)
+        self.assertEqual(len(self.cache.rows), 1)
+        self.assertEqual(len(answer_cache._memory), 0)
+
+
 class DisabledTests(unittest.IsolatedAsyncioTestCase):
     async def test_with_the_flag_off_the_pipeline_runs_and_nothing_else_happens(self) -> None:
         cache = FakeAnswerCache().install(self, enabled=False)

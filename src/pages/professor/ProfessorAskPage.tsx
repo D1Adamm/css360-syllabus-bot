@@ -20,7 +20,7 @@ export function ProfessorAskPage() {
   const courseId = useCourseId();
   const { session } = useSession();
   const suggestions = useQuestionSuggestions(courseId);
-  const { states, question, isRunning, ask } = useStaffComparison(
+  const { states, question, isRunning, line, ask } = useStaffComparison(
     courseId,
     isAdmin(session) ? 'admin' : 'professor',
     session.user?.userId ?? '',
@@ -34,10 +34,11 @@ export function ProfessorAskPage() {
         asked={question}
         suggestions={suggestions.questions}
         suggestionsLoading={suggestions.loading}
+        ready={suggestions.instant}
         isRunning={isRunning}
         onAsk={ask}
       />
-      {question && <Answers states={states} />}
+      {question && <Answers states={states} line={line} />}
     </div>
   );
 }

@@ -36,6 +36,7 @@ vi.mock('../../lib/classroomPreparation', () => ({
 }));
 
 import { ApiError } from '../../lib/api';
+import { ApiError as HttpError } from '../../lib/httpClient';
 import { ComparisonRunProvider } from '../../context/ComparisonRunContext';
 import { CourseRoute } from '../../components/CourseRoute';
 import { AskAndRatePage } from './AskAndRatePage';
@@ -79,6 +80,24 @@ describe('AskAndRatePage instant questions', () => {
     expect(chips).toEqual(['Prepared question?', 'Approved course question?']);
   });
 
+  it('brings a ready question into reach while a similar one is typed', async () => {
+    fetchInstantQuestions.mockResolvedValue([
+      'Who teaches this?',
+      'Where do we meet?',
+      'Is there a textbook?',
+      'What is the late work policy?',
+    ]);
+    renderComparePage();
+    await screen.findByRole('button', { name: 'Who teaches this?' });
+    expect(screen.queryByRole('button', { name: 'What is the late work policy?' })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Your question about this course'), {
+      target: { value: 'can i hand in work late' },
+    });
+    const first = screen.getByRole('list', { name: 'Suggested questions' }).querySelector('button');
+    expect(first).toHaveTextContent('What is the late work policy?');
+  });
+
   it('offers them as buttons when the server is too busy', async () => {
     generate.mockRejectedValue(
       new (ApiError as unknown as new (m: string, s?: number, c?: string) => Error)(
@@ -92,6 +111,29 @@ describe('AskAndRatePage instant questions', () => {
 
     const offers = await screen.findByRole('list', { name: 'Questions that answer right away' });
     expect(offers).toHaveTextContent('Prepared question?');
+  });
+
+  it('shows the place in line, and a ready question can be asked instead', async () => {
+    fetchInstantQuestions.mockResolvedValue(['Who teaches this?', 'What is the late work policy?']);
+    generate.mockImplementation((_which: string, _course: string, question: string) =>
+      question.startsWith('Approved')
+        ? Promise.reject(new HttpError('busy', 503, 'generation_busy', 20, { ahead: 6, waitSeconds: 230 }))
+        : Promise.resolve({ answer: `About: ${question}`, model: 'm', sources: [] }),
+    );
+    listCourseSeeds.mockResolvedValue({
+      seeds: [{ id: '1', question: 'Approved: is late work accepted?', answer: '', reviewStatus: 'approved' }],
+    });
+    renderComparePage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Approved: is late work accepted?' }));
+
+    await screen.findByText("You're in line. 6 people are ahead of you, so this takes about 4 minutes.");
+    const offers = await screen.findByRole('list', { name: 'Questions that answer right away' });
+    expect(offers).toHaveTextContent('What is the late work policy?');
+    expect(offers).not.toHaveTextContent('Who teaches this?');
+
+    fireEvent.click(offers.querySelector('button')!);
+    await waitFor(() => expect(screen.getAllByText('About: What is the late work policy?')).toHaveLength(4));
+    expect(screen.queryByText(/in line/)).toBeNull();
   });
 
   it('offers nothing extra when answers arrive normally', async () => {

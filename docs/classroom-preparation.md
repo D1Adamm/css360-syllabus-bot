@@ -105,6 +105,11 @@ matching.
   selected for that course. Anything else a student types is answered live and
   never stored. Identical requests that arrive together share one generation
   in memory, which is gone when it finishes.
+- With `ANSWER_MEMORY_MINUTES` set, the answer to a question nobody selected is
+  also kept in the backend's memory for that long, so the next student who asks
+  exactly the same thing gets it at once. It is never written to the database,
+  holds no question text and no name, and a restart forgets it. It is dropped
+  by the same changes that retire a stored answer.
 - A stored row holds the answer exactly as the pipeline returned it (with its
   sources), what produced it, and when. It holds no participant, user or
   session.
@@ -198,6 +203,7 @@ All in `backend/.env`; the backend reads them at start.
 | Variable | Default | Meaning |
 |---|---|---|
 | `ANSWER_CACHE_ENABLED` | off | `true` turns on stored answers, sharing of identical concurrent requests, and preparation. Off, the application behaves exactly as before |
+| `ANSWER_MEMORY_MINUTES` | off | How long the answer to a question nobody selected is kept in memory for the next student who asks it. Needs the cache on |
 | `CLASSROOM_PREP_QUIET_SECONDS` | 120 | How long the site must be quiet before the next preparation generation |
 | `CLASSROOM_PREP_STOP_GRACE_SECONDS` | 180 | How long after Stop before a run that has not ended is cancelled |
 | `CLASSROOM_PREP_BATCH_SIZE` | 1 | Questions per batch; above 1, each approach is grouped within the batch |

@@ -24,6 +24,11 @@ What it does
   wait is clearly beyond the limit, and refused after
   `GENERATION_QUEUE_TIMEOUT_SECONDS` if its turn has not come. A refused
   request never reaches a model, so an abandoned request costs nothing.
+- A refusal is "not yet", not "no". It says how many comparisons are ahead and
+  about how long they take, and the page asks again by itself with the same
+  comparison id. The id keeps the place it had when it first asked, so a class
+  larger than the queue is served in the order it asked, and nobody has to
+  press anything.
 - The order is by comparison, then arrival: the four requests one student's
   Compare makes share the server-side time their first request arrived, so a
   student who asked first finishes first rather than every student getting
@@ -64,6 +69,7 @@ import logging
 import math
 import os
 import time
+from collections import deque
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Awaitable, Callable, Iterator, Literal
@@ -106,9 +112,29 @@ DEFAULT_MAX_WAITING = 160
 DEFAULT_QUEUE_TIMEOUT_SECONDS = 150.0
 #: How often a waiting request checks whether its client is still there.
 DISCONNECT_POLL_SECONDS = 1.0
-#: Comparison ids are remembered this long; long enough for the slowest
-#: comparison, short enough that an old id cannot buy a place in line.
+#: Comparison ids are remembered this long after they were last heard from.
+#: A student waiting in line asks again every few seconds, so a place lasts as
+#: long as someone is there to want it and no longer.
 COMPARISON_TTL_SECONDS = 600.0
+#: A comparison that was told "not yet" and has not come back for this long is
+#: no longer counted as being ahead of anyone: the student closed the page.
+IN_LINE_SECONDS = 60.0
+#: Generations in one comparison, for the wait a student is told.
+GENERATIONS_PER_COMPARISON = 4
+#: A page that asks again by itself (`LINE_HEADER`) is only held on the line
+#: when its turn is about this close. Further back it is told where it is and
+#: comes back, so a student sees "about 6 minutes" rather than a page that
+#: says nothing for two and a half. It has to stay well above the longest
+#: time between two asks (`LINE_ASK_AGAIN_MAX`), or the model could run dry.
+LINE_HOLD_SECONDS = 45.0
+LINE_ASK_AGAIN_MIN = 3.0
+LINE_ASK_AGAIN_MAX = 20.0
+#: What one generation is taken to cost before any has been timed.
+UNTIMED_SERVICE_SECONDS = 8.0
+#: A student's wait is told from the average of this many recent answers, not
+#: from `EWMA_ALPHA`'s quick one: a two-second answer after a twelve-second one
+#: must not halve the number on everyone's screen.
+TOLD_ANSWERS = 40
 #: Weight of the newest service time in the running estimate.
 EWMA_ALPHA = 0.3
 #: Refuse up front only when the estimated wait exceeds the limit by this
@@ -146,6 +172,16 @@ def configured_max_concurrency() -> int:
     return _positive_int_env("GENERATION_MAX_CONCURRENCY", DEFAULT_MAX_CONCURRENCY)
 
 
+def configured_same_server_concurrency() -> int:
+    """Answers one model server writes side by side (default 1: one at a time).
+
+    Raise it only to what both Ollama servers' `OLLAMA_NUM_PARALLEL` and the
+    fine-tuned service's `FINETUNED_MAX_CONCURRENCY` allow; see
+    docs/classroom-capacity.md for what it gains and what it costs in memory.
+    """
+    return _positive_int_env("GENERATION_SAME_SERVER_CONCURRENCY", 1)
+
+
 def configured_max_waiting() -> int:
     return _positive_int_env("GENERATION_MAX_WAITING", DEFAULT_MAX_WAITING)
 
@@ -167,8 +203,15 @@ _disconnect_check: contextvars.ContextVar[DisconnectCheck | None] = contextvars.
     "generation_disconnect_check", default=None
 )
 
+_waits_in_line: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "generation_waits_in_line", default=False
+)
+
 #: The header the Compare page sends with each of a comparison's four requests.
 COMPARISON_HEADER = "x-comparison-id"
+#: Sent with "1" by a page that asks again when told "not yet". Anything else
+#: (a tab left open since before this existed, a script) is held as before.
+LINE_HEADER = "x-waits-in-line"
 MAX_COMPARISON_ID_LENGTH = 64
 
 
@@ -184,6 +227,10 @@ def bind_request(request: Any) -> None:
         _comparison_id.set(raw)
     else:
         _comparison_id.set(None)
+    _waits_in_line.set(
+        _comparison_id.get() is not None
+        and (request.headers.get(LINE_HEADER) or "").strip() == "1"
+    )
     _disconnect_check.set(request.is_disconnected)
 
 
@@ -272,8 +319,20 @@ class ClientDisconnected(HTTPException):
         super().__init__(status_code=499, detail="Client closed the request.")
 
 
-def busy_exception(reason: str, retry_after: float) -> HTTPException:
-    seconds = int(min(300, max(5, math.ceil(retry_after))))
+def busy_exception(
+    reason: str,
+    retry_after: float,
+    *,
+    ahead: int | None = None,
+    wait: float | None = None,
+) -> HTTPException:
+    """The refusal. `ahead` and `wait` say where in line the comparison is.
+
+    The page asks again with the same comparison id, which keeps its place, so
+    these are what it shows a student meanwhile: how many people are in front
+    and about how long that takes.
+    """
+    seconds = int(min(300, max(LINE_ASK_AGAIN_MIN, math.ceil(retry_after))))
     return HTTPException(
         status_code=503,
         detail={
@@ -281,6 +340,8 @@ def busy_exception(reason: str, retry_after: float) -> HTTPException:
             "reason": reason,
             "message": BUSY_MESSAGE,
             "retryAfterSeconds": seconds,
+            **({"comparisonsAhead": ahead} if ahead is not None else {}),
+            **({"waitSeconds": int(math.ceil(wait))} if wait is not None else {}),
         },
         headers={"Retry-After": str(seconds)},
     )
@@ -314,6 +375,12 @@ class _Waiter:
     key: tuple[int, float, int]
     future: asyncio.Future = field(compare=False)
     priority: Priority = field(compare=False, default="interactive")
+    label: str = field(compare=False, default="")
+
+
+#: Which model server answers each approach. Answers from one server can be
+#: written side by side by that server; two servers would fight over the CPU.
+_SERVER = {"base": "base", "rag": "base", "fineTuned": "fineTuned", "fineTunedRag": "fineTuned"}
 
 
 class GenerationQueue:
@@ -323,17 +390,32 @@ class GenerationQueue:
         max_concurrency: int,
         max_waiting: int,
         queue_timeout: float,
+        same_server: int = 1,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.max_concurrency = max(1, int(max_concurrency))
+        #: Up to this many answers at once, as long as one server writes them all.
+        self.same_server = max(1, int(same_server))
         self.max_waiting = max(1, int(max_waiting))
         self.queue_timeout = float(queue_timeout)
         self._clock = clock
         self._active = 0
+        #: The answers being written together: their server, when the first
+        #: started, and how many have started.
+        self._group_server: str | None = None
+        self._group_started = 0.0
+        self._group_size = 0
+        self._group_interactive = True
         self._waiters: list[_Waiter] = []
         self._sequence = itertools.count()
-        self._comparisons: dict[str, float] = {}
+        #: comparison id -> [when it first asked, when it last asked]
+        self._comparisons: dict[str, list[float]] = {}
+        #: comparison id -> when it was last told "not yet"
+        self._in_line: dict[str, float] = {}
         self._service_ewma: float | None = None
+        #: Starts from an ordinary time, so that the first answers of the day,
+        #: slow because a model is being loaded, do not set everybody's wait.
+        self._recent_service: deque[float] = deque([UNTIMED_SERVICE_SECONDS] * 4, maxlen=TOLD_ANSWERS)
         self._interactive_active = 0
         self._last_interactive: float | None = None
         self.counters = {
@@ -341,6 +423,7 @@ class GenerationQueue:
             "completed": 0,
             "rejectedFull": 0,
             "rejectedEstimate": 0,
+            "toldToWait": 0,
             "timedOut": 0,
             "clientGone": 0,
         }
@@ -357,6 +440,7 @@ class GenerationQueue:
     def snapshot(self) -> dict[str, Any]:
         return {
             "maxConcurrency": self.max_concurrency,
+            "sameServerConcurrency": self.same_server,
             "maxWaiting": self.max_waiting,
             "queueTimeoutSeconds": self.queue_timeout,
             "active": self._active,
@@ -391,30 +475,174 @@ class GenerationQueue:
     def reset_estimate(self) -> None:
         """Forget recent service times: a different engine has a different speed."""
         self._service_ewma = None
+        self._recent_service.clear()
 
     def _record_service(self, seconds: float) -> None:
+        self._recent_service.append(seconds)
         if self._service_ewma is None:
             self._service_ewma = seconds
         else:
             self._service_ewma = EWMA_ALPHA * seconds + (1 - EWMA_ALPHA) * self._service_ewma
 
+    def _usual_service(self) -> float:
+        """Seconds one answer usually takes, with the slowest tenth held down to the rest."""
+        times = sorted(self._recent_service) or [UNTIMED_SERVICE_SECONDS]
+        slow = max(1, len(times) // 10)
+        if len(times) > slow:
+            times[-slow:] = [times[-slow - 1]] * slow
+        return sum(times) / len(times)
+
     def _group_time(self, comparison_id: str | None, now: float) -> float:
         if comparison_id is None:
             return now
-        for stale in [cid for cid, seen in self._comparisons.items() if now - seen > COMPARISON_TTL_SECONDS]:
+        for stale in [
+            cid for cid, (_, seen) in self._comparisons.items() if now - seen > COMPARISON_TTL_SECONDS
+        ]:
             del self._comparisons[stale]
-        return self._comparisons.setdefault(comparison_id, now)
+        entry = self._comparisons.setdefault(comparison_id, [now, now])
+        entry[1] = now
+        return entry[0]
+
+    # -- the line, as a student is told about it -------------------------------
+
+    def _comparisons_ahead(self, group: float, now: float) -> int:
+        """How many other people's comparisons go before one that began at `group`.
+
+        Those waiting here, and those told "not yet" that are still asking:
+        without the second kind the last of forty students would be told a
+        short wait again and again.
+        """
+        for gone in [cid for cid, seen in self._in_line.items() if now - seen > IN_LINE_SECONDS]:
+            del self._in_line[gone]
+        ahead = {w.key[1] for w in self._waiters if w.priority == "interactive" and w.key[1] < group}
+        for cid in self._in_line:
+            entry = self._comparisons.get(cid)
+            if entry is not None and entry[0] < group:
+                ahead.add(entry[0])
+        return len(ahead)
+
+    def _refuse(
+        self,
+        reason: str,
+        retry_after: float,
+        *,
+        comparison_id: str | None,
+        group: float,
+        now: float,
+    ) -> HTTPException:
+        """A refusal that keeps the comparison's place and says where it is."""
+        if comparison_id is None:
+            return busy_exception(reason, retry_after)
+        self._in_line[comparison_id] = now
+        ahead = self._comparisons_ahead(group, now)
+        wait = (ahead + 1) * GENERATIONS_PER_COMPARISON * self._usual_service() / self.max_concurrency
+        return busy_exception(reason, retry_after, ahead=ahead, wait=wait)
+
+    def refuse_if_too_early(self, label: str) -> None:
+        """Refuse now what `slot` would refuse anyway, before any work is done for it.
+
+        The two syllabus approaches search the syllabus first, which uses the
+        same CPU the answers do. A student waiting in line asks every few
+        seconds, so that search must not be run just to be told "not yet".
+        """
+        if _priority_override.get() == "background":
+            return
+        if self._active < self.max_concurrency and not self._waiters:
+            return
+        now = self._clock()
+        comparison_id = _comparison_id.get()
+        group = self._group_time(comparison_id, now)
+        if self._may_join(label, "interactive", group):
+            return
+        self._check_capacity(label, comparison_id=comparison_id, group=group, now=now)
+
+    def _check_capacity(
+        self, label: str, *, comparison_id: str | None, group: float, now: float
+    ) -> None:
+        ahead = sum(
+            1 for w in self._waiters if w.priority == "interactive" and w.key[1] <= group
+        )
+        waiting = self._interactive_waiting()
+        estimate = self.estimated_wait(ahead)
+        info = SlotInfo(label=label, ahead_at_entry=ahead, waiting_at_entry=waiting)
+        if waiting >= self.max_waiting:
+            self.counters["rejectedFull"] += 1
+            _log_rejection(label, "queue_full", info)
+            raise self._refuse(
+                "queue_full", estimate or self.queue_timeout,
+                comparison_id=comparison_id, group=group, now=now,
+            )
+        if _waits_in_line.get():
+            wait = estimate
+            if wait is None:
+                wait = (ahead + self._active) / self.max_concurrency * UNTIMED_SERVICE_SECONDS
+            if wait > LINE_HOLD_SECONDS:
+                self.counters["toldToWait"] += 1
+                again = min(LINE_ASK_AGAIN_MAX, max(LINE_ASK_AGAIN_MIN, (wait - LINE_HOLD_SECONDS) / 2))
+                raise self._refuse(
+                    "in_line", again, comparison_id=comparison_id, group=group, now=now
+                )
+            return
+        if estimate is not None and estimate > self.queue_timeout * ESTIMATE_REFUSAL_MARGIN:
+            self.counters["rejectedEstimate"] += 1
+            _log_rejection(label, "estimated_wait", info, estimate=estimate)
+            raise self._refuse(
+                "estimated_wait", estimate, comparison_id=comparison_id, group=group, now=now
+            )
 
     # -- hand-off ------------------------------------------------------------
 
+    def _start(self, label: str, priority: Priority) -> None:
+        if self._active == 0:
+            self._group_server = _SERVER.get(label) if priority == "interactive" else None
+            self._group_started = self._clock()
+            self._group_size = 0
+            self._group_interactive = priority == "interactive"
+        elif _SERVER.get(label) != self._group_server:
+            self._group_server = None
+        self._active += 1
+        self._group_size += 1
+
+    def _may_join(self, label: str, priority: Priority, began: float) -> bool:
+        """Whether this answer can be written beside the ones being written now.
+
+        Same server only, and never more than a group's worth past somebody
+        who began earlier and needs the other server, so that one kind of
+        answer cannot hold the CPU for a whole class.
+        """
+        if (
+            self.same_server <= 1
+            or priority != "interactive"
+            or self._group_server is None
+            or _SERVER.get(label) != self._group_server
+            or self._active >= self.same_server
+        ):
+            return False
+        return self._group_size < self.same_server or not any(
+            w.key[1] < began and _SERVER.get(w.label) != self._group_server for w in self._waiters
+        )
+
+    def _next(self) -> _Waiter | None:
+        for waiter in self._waiters:
+            if self._active < self.max_concurrency or self._may_join(
+                waiter.label, waiter.priority, waiter.key[1]
+            ):
+                return waiter
+        return None
+
+    def _fill(self) -> None:
+        self._waiters = [w for w in self._waiters if not w.future.done()]
+        while (waiter := self._next()) is not None:
+            self._waiters.remove(waiter)
+            self._start(waiter.label, waiter.priority)
+            waiter.future.set_result(None)
+
     def _release(self) -> None:
-        while self._waiters:
-            waiter = self._waiters.pop(0)
-            if not waiter.future.done():
-                # The slot passes straight to the next waiter; `_active` is unchanged.
-                waiter.future.set_result(None)
-                return
         self._active -= 1
+        if self._active == 0 and self._group_interactive and self._group_size > 0:
+            # Per answer, however many were written together.
+            self._record_service((self._clock() - self._group_started) / self._group_size)
+        self._fill()
 
     def _remove(self, waiter: _Waiter) -> None:
         try:
@@ -462,8 +690,10 @@ class GenerationQueue:
         # later requests (RAG after Base) keep the place it began with.
         group = self._group_time(comparison_id, now) if priority == "interactive" else now
 
-        if self._active < self.max_concurrency and not self._waiters:
-            self._active += 1
+        if (self._active < self.max_concurrency and not self._waiters) or (
+            self._next() is None and self._may_join(label, priority, group)
+        ):
+            self._start(label, priority)
         else:
             waited = True
             rank = 0 if priority == "interactive" else 1
@@ -471,6 +701,7 @@ class GenerationQueue:
                 key=(rank, group, next(self._sequence)),
                 future=asyncio.get_running_loop().create_future(),
                 priority=priority,
+                label=label,
             )
             index = bisect.bisect(self._waiters, waiter)
             ahead = sum(1 for w in self._waiters[:index] if w.priority == "interactive")
@@ -478,16 +709,7 @@ class GenerationQueue:
             info.waiting_at_entry = self._interactive_waiting()
 
             if priority == "interactive":
-                if self._interactive_waiting() >= self.max_waiting:
-                    self.counters["rejectedFull"] += 1
-                    estimate = self.estimated_wait(ahead) or self.queue_timeout
-                    _log_rejection(label, "queue_full", info)
-                    raise busy_exception("queue_full", estimate)
-                estimate = self.estimated_wait(ahead)
-                if estimate is not None and estimate > self.queue_timeout * ESTIMATE_REFUSAL_MARGIN:
-                    self.counters["rejectedEstimate"] += 1
-                    _log_rejection(label, "estimated_wait", info, estimate=estimate)
-                    raise busy_exception("estimated_wait", estimate)
+                self._check_capacity(label, comparison_id=comparison_id, group=group, now=now)
 
             self._waiters.insert(index, waiter)
             deadline = now + self.queue_timeout if priority == "interactive" else None
@@ -505,8 +727,12 @@ class GenerationQueue:
                     raise ClientDisconnected()
                 self.counters["timedOut"] += 1
                 _log_rejection(label, "queue_timeout", info)
-                raise busy_exception(
-                    "queue_timeout", self.estimated_wait(info.waiting_at_entry) or self.queue_timeout
+                raise self._refuse(
+                    "queue_timeout",
+                    self.estimated_wait(info.waiting_at_entry) or self.queue_timeout,
+                    comparison_id=comparison_id,
+                    group=group,
+                    now=self._clock(),
                 )
 
         info.queue_wait_seconds = self._clock() - now
@@ -521,7 +747,8 @@ class GenerationQueue:
             raise
 
         self.counters["started"] += 1
-        started = self._clock()
+        if comparison_id is not None:
+            self._in_line.pop(comparison_id, None)
         if priority == "interactive":
             self._interactive_active += 1
         try:
@@ -533,7 +760,6 @@ class GenerationQueue:
             if priority == "interactive":
                 self._interactive_active -= 1
                 self.note_interactive_activity()
-                self._record_service(self._clock() - started)
             self.counters["completed"] += 1
             self._release()
 
@@ -570,12 +796,17 @@ def get_generation_queue() -> GenerationQueue:
             max_concurrency=configured_max_concurrency(),
             max_waiting=configured_max_waiting(),
             queue_timeout=configured_queue_timeout(),
+            same_server=configured_same_server_concurrency(),
         )
     return _queue
 
 
 def generation_slot(label: str, *, priority: Priority = "interactive"):
     return get_generation_queue().slot(label, priority=priority)
+
+
+def refuse_if_too_early(label: str) -> None:
+    get_generation_queue().refuse_if_too_early(label)
 
 
 def reset_generation_queue_for_tests(queue: GenerationQueue | None = None) -> None:

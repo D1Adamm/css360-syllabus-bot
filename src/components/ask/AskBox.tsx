@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react';
+import { closeQuestions } from '../../lib/closeQuestions';
 import { Button } from '../ui/Button';
 
 /**
@@ -10,6 +11,7 @@ import { Button } from '../ui/Button';
 export const QUESTION_MAX_LENGTH = 2000;
 
 const SHOWN_AT_FIRST = 3;
+const NONE: string[] = [];
 
 export interface AskBoxProps {
   /** The question on screen, or empty before the first one. */
@@ -17,6 +19,8 @@ export interface AskBoxProps {
   /** Suggested questions. May be empty. */
   suggestions: string[];
   suggestionsLoading?: boolean;
+  /** Questions that answer right away. The ones close to what is typed come first. */
+  ready?: string[];
   isRunning: boolean;
   /** Return false to refuse for now; what was typed then stays in the box. */
   onAsk: (question: string) => boolean | void;
@@ -33,6 +37,7 @@ export function AskBox({
   asked,
   suggestions,
   suggestionsLoading = false,
+  ready = NONE,
   isRunning,
   onAsk,
   inputRef,
@@ -43,7 +48,9 @@ export function AskBox({
   const [value, setValue] = useState('');
   const [showAll, setShowAll] = useState(false);
 
-  const others = suggestions.filter((question) => question !== asked);
+  // Typed almost the same as one that is already answered: put it in reach.
+  const close = closeQuestions(value, ready, SHOWN_AT_FIRST);
+  const others = [...new Set([...close, ...suggestions])].filter((question) => question !== asked);
   const visible = showAll ? others : others.slice(0, SHOWN_AT_FIRST);
   const more = others.length - visible.length;
 

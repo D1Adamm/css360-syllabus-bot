@@ -94,6 +94,11 @@ import { getApiBaseUrl, getJson, postJson, requestJson } from './httpClient';
  * a student who asked first gets all four answers first.
  */
 export const COMPARISON_HEADER_NAME = 'X-Comparison-Id';
+/**
+ * Says this page asks again by itself when told "not yet", so the backend may
+ * tell it its place in line straight away instead of holding the request.
+ */
+export const LINE_HEADER_NAME = 'X-Waits-In-Line';
 
 function generate<T>(
   path: string,
@@ -101,13 +106,17 @@ function generate<T>(
   fallbackErrorMessage: string,
   unreachableMessage: string,
   comparisonId?: string,
+  signal?: AbortSignal,
 ): Promise<T> {
   return requestJson<T>(path, {
     method: 'POST',
     json,
     fallbackErrorMessage,
     unreachableMessage,
-    ...(comparisonId ? { headers: { [COMPARISON_HEADER_NAME]: comparisonId } } : {}),
+    ...(comparisonId
+      ? { headers: { [COMPARISON_HEADER_NAME]: comparisonId, [LINE_HEADER_NAME]: '1' } }
+      : {}),
+    ...(signal ? { signal } : {}),
   });
 }
 
@@ -115,6 +124,7 @@ export async function generateBaseModel(
   courseId: string,
   question: string,
   comparisonId?: string,
+  signal?: AbortSignal,
 ): Promise<BaseModelGenerateResponse> {
   return generate<BaseModelGenerateResponse>(
     '/base-model/generate',
@@ -122,6 +132,7 @@ export async function generateBaseModel(
     'The backend could not generate a Base response.',
     'The service could not be reached.',
     comparisonId,
+    signal,
   );
 }
 
@@ -129,6 +140,7 @@ export async function generateFineTuned(
   courseId: string,
   question: string,
   comparisonId?: string,
+  signal?: AbortSignal,
 ): Promise<FineTunedGenerateResponse> {
   return generate<FineTunedGenerateResponse>(
     '/fine-tuned/generate',
@@ -136,6 +148,7 @@ export async function generateFineTuned(
     'The backend could not generate a Fine-Tuned response.',
     'The fine-tuned model service could not be reached.',
     comparisonId,
+    signal,
   );
 }
 
@@ -144,6 +157,7 @@ export async function generateFineTunedRag(
   question: string,
   topK = 4,
   comparisonId?: string,
+  signal?: AbortSignal,
 ): Promise<FineTunedRagGenerateResponse> {
   return generate<FineTunedRagGenerateResponse>(
     '/fine-tuned-rag/generate',
@@ -151,6 +165,7 @@ export async function generateFineTunedRag(
     'The backend could not generate a Fine-Tuned + RAG response.',
     'The fine-tuned model service could not be reached.',
     comparisonId,
+    signal,
   );
 }
 
@@ -159,6 +174,7 @@ export async function generateRag(
   question: string,
   topK = 4,
   comparisonId?: string,
+  signal?: AbortSignal,
 ): Promise<RagGenerateResponse> {
   return generate<RagGenerateResponse>(
     '/rag/generate',
@@ -166,6 +182,7 @@ export async function generateRag(
     'The backend could not generate a RAG response.',
     'The service could not be reached.',
     comparisonId,
+    signal,
   );
 }
 

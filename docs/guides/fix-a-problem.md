@@ -55,7 +55,7 @@ first, and find out why afterwards.
 | "That model version is not available" | The class's version is not installed on this server | [Install it](train-a-model.md#4-install-it), or give the class a version that is |
 | Base and RAG fail | The main Ollama stopped, or a model is missing | `systemctl status ollama`, then `sudo systemctl restart ollama`. To do names a missing model. |
 | Both RAG answers say there is no syllabus to search | The syllabus was never prepared | Open the course's **Settings** and use **Replace syllabus** |
-| "Busy right now" | Too many people asking at once | Wait a minute. Before next time, [cache the answers](get-ready-for-class.md#the-day-before). |
+| "Busy right now", or a long wait in line | Too many people asking at once | Keep the page open, or wait a minute and ask again. Before next time, [cache the answers](get-ready-for-class.md#the-day-before). |
 | The first answer takes half a minute, the rest are fine | The models were not in memory yet | Normal. [Load them before class](get-ready-for-class.md#half-an-hour-before). |
 | Every answer is slow | Something else is using the server | `uptime` and `free -h`. On the Class page, stop any caching that is running. |
 

@@ -36,6 +36,7 @@ import datetime as dt
 import importlib.util
 import json
 import os
+import random
 import statistics
 import sys
 import threading
@@ -69,6 +70,8 @@ MAX_STUDENTS = 40
 DEFAULT_REQUEST_TIMEOUT = 300.0
 #: The backend's capacity refusal (`app.generation_queue`).
 BUSY_CODE = "generation_busy"
+#: How long the Compare page stays in line (`MAX_IN_LINE_MS`).
+MAX_SECONDS_IN_LINE = 40 * 60.0
 
 #: Generic syllabus questions a student asks in the first minutes of class.
 #: Nothing personal; varied so no two concurrent prompts are identical.
@@ -127,6 +130,12 @@ def _busy_code(body: Any) -> str | None:
     return None
 
 
+def place_in_line(result: Any) -> dict[str, Any] | None:
+    """The backend's "not yet, you are in line", or None when it is something else."""
+    detail = result.body.get("detail") if isinstance(result.body, dict) else None
+    return detail if isinstance(detail, dict) and "comparisonsAhead" in detail else None
+
+
 def classify(result: Any) -> str:
     """One word per request outcome: ok, busy, timeout, http_<status>, network."""
     if result.ok:
@@ -148,11 +157,13 @@ def run_student(
     student: int,
     question: str,
     clock: Callable[[], float],
+    sleep: Callable[[float], None] = time.sleep,
 ) -> list[Sample]:
     """The Compare page's schedule for one student; returns one sample per condition.
 
     Like the page, all four requests carry one comparison id
-    (`X-Comparison-Id`), which the backend's generation queue orders by.
+    (`X-Comparison-Id`), which the backend's generation queue orders by, and a
+    request told it is in line asks again when the backend says to.
     """
     samples: list[Sample] = []
     lock = threading.Lock()
@@ -160,7 +171,14 @@ def run_student(
 
     def one(condition: str) -> None:
         started = clock()
-        result = send(condition, question, comparison_id)
+        told: dict[str, Any] | None = None
+        while True:
+            result = send(condition, question, comparison_id)
+            line = place_in_line(result)
+            if line is None or clock() - started > MAX_SECONDS_IN_LINE:
+                break
+            told = told or line
+            sleep(float(line.get("retryAfterSeconds") or 5) * random.uniform(1, 1.2))
         ended = clock()
         body = result.body if isinstance(result.body, dict) else {}
         answer = body.get("answer") if result.ok else None
@@ -171,7 +189,9 @@ def run_student(
             "outcome": classify(result),
             "ok": classify(result) == "ok",
             "timedOut": bool(result.timed_out),
-            "seconds": round(result.seconds, 3),
+            # From the student's side: waiting in line counts.
+            "seconds": round(ended - started if told else result.seconds, 3),
+            "toldWaitSeconds": told.get("waitSeconds") if told else None,
             "start": round(started, 3),
             "end": round(ended, 3),
             "answerChars": len(answer.strip()) if isinstance(answer, str) else 0,
@@ -610,7 +630,8 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
 
     def send(condition: str, question: str, comparison_id: str) -> Any:
         return checks.generate(
-            session, condition, args.course_id, question=question, timeout=args.timeout, comparison_id=comparison_id
+            session, condition, args.course_id, question=question, timeout=args.timeout, comparison_id=comparison_id,
+            waits_in_line=True,
         )
 
     def queue_status() -> dict[str, Any] | None:

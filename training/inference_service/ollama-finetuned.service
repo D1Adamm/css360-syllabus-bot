@@ -38,7 +38,8 @@ Environment="OLLAMA_NOPRUNE=1"
 # of them; say so explicitly rather than rely on the default of three.
 Environment="OLLAMA_MAX_LOADED_MODELS=1"
 # One sequence per runner, as on the main server. Raise only together with
-# FINETUNED_MAX_CONCURRENCY and GENERATION_MAX_CONCURRENCY, after measuring.
+# FINETUNED_MAX_CONCURRENCY and GENERATION_SAME_SERVER_CONCURRENCY; see "Two
+# answers at once" in docs/classroom-capacity.md.
 Environment="OLLAMA_NUM_PARALLEL=1"
 # A request without its own keep_alive keeps the model this long. The
 # fine-tuned service sends FINETUNED_KEEP_ALIVE on every request anyway.

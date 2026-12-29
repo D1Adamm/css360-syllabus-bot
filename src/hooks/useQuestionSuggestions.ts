@@ -39,7 +39,7 @@ export type SuggestionSource = 'course' | 'generic';
 export interface QuestionSuggestions {
   /** Empty while loading — never pre-seeded with the generic fallback. */
   questions: string[];
-  /** The prepared ones among them, which answer at once. May be empty. */
+  /** Every prepared question, which answer at once. May be empty. */
   instant: string[];
   /** Lets the UI say where these came from instead of implying provenance. */
   source: SuggestionSource;
@@ -86,7 +86,7 @@ function mergeInstant(state: QuestionSuggestions, instant: string[]): QuestionSu
     seen.add(key);
     questions.push(question);
   }
-  return { questions, instant: instant.slice(0, MAX_INSTANT), source: 'course', loading: false };
+  return { questions, instant, source: 'course', loading: false };
 }
 
 export function useQuestionSuggestions(courseId: string): QuestionSuggestions {

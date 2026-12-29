@@ -1,5 +1,7 @@
+import asyncio
 import logging
 import os
+from collections import OrderedDict
 from typing import Any
 
 import httpx
@@ -26,6 +28,44 @@ def compute_cosine_similarity(vector_a: list[float], vector_b: list[float]) -> f
         return 0.0
 
     return dot_product / (norm_a * norm_b)
+
+
+#: Questions whose embedding is kept, newest last. A few hundred is a class's
+#: worth; each is 768 numbers.
+QUESTION_EMBEDDINGS_KEPT = 512
+
+_question_embeddings: "OrderedDict[tuple[str, str], asyncio.Task[list[float]]]" = OrderedDict()
+
+
+def reset_question_embeddings() -> None:
+    _question_embeddings.clear()
+
+
+async def get_question_embedding(text: str) -> list[float]:
+    """`get_embedding` for a question, worked out once.
+
+    RAG and Fine-Tuned + RAG search the syllabus with the same question, and
+    did the same embedding twice, on the CPU the answers are being written
+    with. The numbers depend on the text and the embedding model only. A
+    failure is not kept.
+    """
+    key = (OLLAMA_EMBEDDING_MODEL, text)
+    task = _question_embeddings.get(key)
+    if task is None or task.cancelled() or task.get_loop() is not asyncio.get_running_loop():
+        task = asyncio.create_task(get_embedding(text))
+        _question_embeddings[key] = task
+
+        def drop_failure(done: "asyncio.Task[list[float]]") -> None:
+            if (done.cancelled() or done.exception() is not None) and _question_embeddings.get(key) is done:
+                del _question_embeddings[key]
+
+        task.add_done_callback(drop_failure)
+        while len(_question_embeddings) > QUESTION_EMBEDDINGS_KEPT:
+            _question_embeddings.popitem(last=False)
+    else:
+        _question_embeddings.move_to_end(key)
+    # Shielded: one student leaving must not cancel it for the other request.
+    return list(await asyncio.shield(task))
 
 
 async def get_embedding(text: str) -> list[float]:

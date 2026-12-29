@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer } from 'react';
 import {
   answeredBy,
+  generateRunId,
   IDLE_STATES,
   LOADING_STATES,
   runFourConditions,
@@ -9,12 +10,14 @@ import {
 } from '../context/comparisonRunner';
 import type { ComparisonRunResponse } from '../context/comparisonRun';
 import type { Role } from '../context/role';
+import type { PlaceInLine } from '../lib/httpClient';
 import type { ModelKey } from '../types';
 
 export interface UseStaffComparisonResult {
   states: ApproachStates;
   question: string;
   isRunning: boolean;
+  line: PlaceInLine | null;
   ask: (question: string) => void;
 }
 
@@ -22,6 +25,7 @@ interface Comparison {
   question: string;
   states: ApproachStates;
   isRunning: boolean;
+  line?: PlaceInLine | null;
 }
 
 /** A question still being answered, so a reload carries on instead of starting over. */
@@ -29,6 +33,7 @@ interface Unfinished {
   owner: string;
   question: string;
   responses: Partial<Record<ModelKey, ComparisonRunResponse>>;
+  comparisonId?: string;
 }
 
 /*
@@ -74,7 +79,8 @@ function update(key: string, comparison: Comparison) {
   watching?.forEach((redraw) => redraw());
 }
 
-function start(courseId: string, audience: Role, unfinished: Unfinished) {
+function start(courseId: string, audience: Role, asked: Unfinished) {
+  const unfinished = { ...asked, comparisonId: asked.comparisonId ?? generateRunId() };
   const key = `${unfinished.owner} ${courseId}`;
   // Read synchronously, so a double click cannot slip a second set past it.
   if (!unfinished.question || comparisons.get(key)?.isRunning) {
@@ -101,13 +107,14 @@ function start(courseId: string, audience: Role, unfinished: Unfinished) {
         const current = comparisons.get(key)!;
         responses = { ...responses, [approach]: response };
         writeUnfinished(courseId, { ...unfinished, responses });
-        update(key, { ...current, states: { ...current.states, [approach]: state } });
+        update(key, { ...current, line: null, states: { ...current.states, [approach]: state } });
       },
+      onLine: (line) => update(key, { ...comparisons.get(key)!, line }),
     },
-    { audience, includeModel: true, already: responses },
+    { audience, includeModel: true, already: responses, comparisonId: unfinished.comparisonId },
   ).finally(() => {
     writeUnfinished(courseId, null);
-    update(key, { ...comparisons.get(key)!, isRunning: false });
+    update(key, { ...comparisons.get(key)!, line: null, isRunning: false });
   });
 }
 
@@ -165,6 +172,7 @@ export function useStaffComparison(
     states: now?.states ?? IDLE_STATES,
     question: now?.question ?? '',
     isRunning: now?.isRunning ?? false,
+    line: now?.line ?? null,
     ask,
   };
 }

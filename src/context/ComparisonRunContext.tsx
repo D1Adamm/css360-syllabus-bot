@@ -17,6 +17,7 @@ import {
   type ApproachStates,
 } from './comparisonRunner';
 
+import type { PlaceInLine } from '../lib/httpClient';
 import type { ModelKey } from '../types';
 
 export type { ComparisonRun, ComparisonRunResponse } from './comparisonRun';
@@ -26,6 +27,8 @@ export interface ActiveComparison {
   question: string;
   states: ApproachStates;
   isRunning: boolean;
+  /** Where in line it is, until its first new answer arrives. */
+  line?: PlaceInLine | null;
 }
 
 interface ComparisonRunContextValue {
@@ -45,9 +48,15 @@ interface ComparisonRunContextValue {
   /**
    * Ask the four conditions. Ignored while this course already has a
    * comparison running, so a remounted page or a double click never sends a
-   * second set of requests.
+   * second set of requests. With `instead`, the running one is given up, and
+   * with it its place in line.
    */
-  startComparison: (courseId: string, question: string, matchedComparisonId: string | null) => void;
+  startComparison: (
+    courseId: string,
+    question: string,
+    matchedComparisonId: string | null,
+    options?: { instead?: boolean },
+  ) => void;
   /**
    * Carry on with a comparison that a page reload cut short: the answers that
    * had arrived are kept, and only the missing ones are asked for.
@@ -75,7 +84,7 @@ export function ComparisonRunProvider({ children }: { children: React.ReactNode 
   const [active, setActive] = useState<Record<string, ActiveComparison>>({});
   // Synchronous per-course lock: state updates are asynchronous, and a double
   // click must not slip a second comparison past a not-yet-rendered flag.
-  const running = useRef<Set<string>>(new Set());
+  const running = useRef<Map<string, AbortController>>(new Map());
 
   const getRun = useCallback(
     (courseId: string) => runs[courseId] ?? readStoredRun(courseId),
@@ -130,12 +139,15 @@ export function ComparisonRunProvider({ children }: { children: React.ReactNode 
   const getActive = useCallback((courseId: string) => active[courseId] ?? null, [active]);
 
   const run = useCallback(
-    (unfinished: UnfinishedRun) => {
-      const { courseId, question, matchedComparisonId, responses: already } = unfinished;
-      if (!question || running.current.has(courseId)) {
+    (asked: UnfinishedRun, instead = false) => {
+      const unfinished = { ...asked, comparisonId: asked.comparisonId ?? generateRunId() };
+      const { courseId, question, matchedComparisonId, responses: already, comparisonId } = unfinished;
+      if (!question || (running.current.has(courseId) && !instead)) {
         return;
       }
-      running.current.add(courseId);
+      running.current.get(courseId)?.abort();
+      const giveUp = new AbortController();
+      running.current.set(courseId, giveUp);
       const states: ApproachStates = { ...LOADING_STATES };
       for (const key of Object.keys(states) as ModelKey[]) {
         const received = already[key];
@@ -164,18 +176,31 @@ export function ComparisonRunProvider({ children }: { children: React.ReactNode 
               }
               return {
                 ...current,
-                [courseId]: { ...entry, states: { ...entry.states, [key]: state } },
+                [courseId]: { ...entry, line: null, states: { ...entry.states, [key]: state } },
               };
             });
           },
+          onLine: (line) => {
+            setActive((current) => {
+              const entry = current[courseId];
+              return entry && !giveUp.signal.aborted
+                ? { ...current, [courseId]: { ...entry, line } }
+                : current;
+            });
+          },
         },
-        { already },
+        { already, comparisonId, signal: giveUp.signal },
       ).then((responses) => {
+        if (giveUp.signal.aborted) {
+          return;
+        }
         running.current.delete(courseId);
         removeUnfinishedRun(courseId);
         setActive((current) => {
           const entry = current[courseId];
-          return entry ? { ...current, [courseId]: { ...entry, isRunning: false } } : current;
+          return entry
+            ? { ...current, [courseId]: { ...entry, line: null, isRunning: false } }
+            : current;
         });
         saveRun({
           runId: generateRunId(),
@@ -191,8 +216,12 @@ export function ComparisonRunProvider({ children }: { children: React.ReactNode 
   );
 
   const startComparison = useCallback(
-    (courseId: string, question: string, matchedComparisonId: string | null) =>
-      run({ courseId, question: question.trim(), matchedComparisonId, responses: {} }),
+    (
+      courseId: string,
+      question: string,
+      matchedComparisonId: string | null,
+      { instead = false }: { instead?: boolean } = {},
+    ) => run({ courseId, question: question.trim(), matchedComparisonId, responses: {} }, instead),
     [run],
   );
 

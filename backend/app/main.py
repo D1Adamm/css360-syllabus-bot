@@ -66,7 +66,7 @@ from app.finetuned_readiness import (
     start_readiness_monitor,
 )
 from app.generation_mode import current_mode, describe as describe_generation_mode, on_mode_change
-from app.generation_queue import bind_request, get_generation_queue
+from app.generation_queue import bind_request, get_generation_queue, refuse_if_too_early
 from app.grounded_rag import (
     BASE_TARGET,
     fine_tuned_target,
@@ -373,6 +373,7 @@ async def _fine_tuned_answer(course_id: str, question: str, top_k: int) -> FineT
 
 
 async def _rag_answer(course_id: str, question: str, top_k: int) -> RagGenerateResponse:
+    refuse_if_too_early("rag")
     result = await generate_course_rag_answer(
         course_id=course_id,
         question=question,
@@ -392,6 +393,7 @@ async def _rag_answer(course_id: str, question: str, top_k: int) -> RagGenerateR
 
 
 async def _fine_tuned_rag_answer(course_id: str, question: str, top_k: int) -> FineTunedRagGenerateResponse:
+    refuse_if_too_early("fineTunedRag")
     result = await generate_course_finetuned_rag_answer(
         course_id=course_id,
         question=question,

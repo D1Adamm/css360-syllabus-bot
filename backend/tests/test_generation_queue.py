@@ -31,8 +31,10 @@ def _queue(**overrides) -> GenerationQueue:
 class _Request:
     """Just enough of a Starlette request for `bind_request`."""
 
-    def __init__(self, comparison_id: str | None = None, gone: bool = False) -> None:
+    def __init__(self, comparison_id: str | None = None, gone: bool = False, waits: bool = False) -> None:
         self.headers = {gq.COMPARISON_HEADER: comparison_id} if comparison_id else {}
+        if waits:
+            self.headers[gq.LINE_HEADER] = "1"
         self.gone = gone
 
     async def is_disconnected(self) -> bool:
@@ -44,6 +46,161 @@ async def _hold(queue: GenerationQueue, label: str, order: list[str], release: a
     async with queue.slot(label, priority=priority):
         order.append(label)
         await release.wait()
+
+
+class SameServerTests(unittest.IsolatedAsyncioTestCase):
+    """Several answers at once, when one model server writes them all."""
+
+    async def asyncSetUp(self) -> None:
+        self.now = 1000.0
+        self.queue = _queue(clock=lambda: self.now, same_server=2, max_waiting=100, queue_timeout=150.0)
+        self.order: list[str] = []
+        self.done: dict[str, asyncio.Event] = {}
+        self.tasks: list[asyncio.Task] = []
+
+    async def asyncTearDown(self) -> None:
+        for event in self.done.values():
+            event.set()
+        await asyncio.gather(*self.tasks)
+        self.assertEqual(self.queue.active, 0)
+
+    async def _ask(self, comparison: str, label: str, priority: str = "interactive") -> None:
+        name = f"{comparison}:{label}"
+        self.done[name] = asyncio.Event()
+
+        async def request() -> None:
+            gq.bind_request(_Request(comparison))
+            async with self.queue.slot(label, priority=priority):
+                self.order.append(name)
+                await self.done[name].wait()
+
+        self.now += 0.01
+        self.tasks.append(asyncio.create_task(request()))
+        await asyncio.sleep(0.001)
+
+    async def _finish(self, name: str) -> None:
+        self.done[name].set()
+        await asyncio.sleep(0.001)
+
+    async def test_two_answers_from_one_server_run_together_and_the_other_server_waits(self) -> None:
+        for comparison in "ab":
+            for label in ("base", "fineTuned", "fineTunedRag"):
+                await self._ask(comparison, label)
+        self.assertEqual(self.order, ["a:base", "b:base"])
+        await self._finish("a:base")
+        self.assertEqual(len(self.order), 2)  # b:base is still being written
+        await self._finish("b:base")
+        self.assertEqual(self.order[2:], ["a:fineTuned", "a:fineTunedRag"])
+
+    async def test_one_kind_of_answer_cannot_hold_the_cpu(self) -> None:
+        await self._ask("a", "base")
+        await self._ask("a", "fineTuned")
+        for comparison in "bcd":
+            await self._ask(comparison, "base")
+        await self._finish("a:base")
+        self.assertEqual(self.order, ["a:base", "b:base"])  # not c, although there is room
+        await self._finish("b:base")
+        self.assertEqual(self.order[2], "a:fineTuned")
+
+    async def test_background_work_and_unknown_kinds_run_alone(self) -> None:
+        await self._ask("a", "starter", "background")
+        await self._ask("b", "base")
+        self.assertEqual(self.order, ["a:starter"])
+
+    async def test_the_estimate_is_per_answer(self) -> None:
+        await self._ask("a", "base")
+        await self._ask("b", "base")
+        self.now += 20
+        await self._finish("a:base")
+        await self._finish("b:base")
+        self.assertAlmostEqual(self.queue.snapshot()["serviceSecondsEstimate"], 10, delta=0.1)
+
+
+class LineTests(unittest.IsolatedAsyncioTestCase):
+    """A page that asks again is told its place, and keeps it."""
+
+    def setUp(self) -> None:
+        self.now = 1000.0
+        self.queue = _queue(clock=lambda: self.now, max_waiting=100, queue_timeout=150.0)
+        for _ in range(gq.TOLD_ANSWERS):
+            self.queue._record_service(10.0)
+        self.release = asyncio.Event()
+        self.tasks: list[asyncio.Task] = []
+
+    async def asyncTearDown(self) -> None:
+        self.release.set()
+        await asyncio.gather(*self.tasks, return_exceptions=True)
+
+    async def _ask(self, comparison: str, label: str = "base", *, waits: bool = True) -> dict | None:
+        """None when held or answering, else what the refusal said."""
+
+        async def request() -> None:
+            gq.bind_request(_Request(comparison, waits=waits))
+            async with self.queue.slot(label):
+                await self.release.wait()
+
+        self.now += 0.01
+        task = asyncio.create_task(request())
+        await asyncio.sleep(0.001)
+        if task.done():
+            with self.assertRaises(HTTPException) as caught:
+                task.result()
+            self.assertEqual(caught.exception.status_code, 503)
+            return caught.exception.detail
+        self.tasks.append(task)
+        return None
+
+    async def test_told_its_place_once_its_turn_is_far_off(self) -> None:
+        # One running and four waiting is 50 s of work, over the 45 s hold.
+        for name in "abcde":
+            self.assertIsNone(await self._ask(name))
+        told = await self._ask("f")
+        self.assertEqual((told["code"], told["reason"]), (BUSY_CODE, "in_line"))
+        self.assertEqual(told["comparisonsAhead"], 4)
+        self.assertEqual(told["waitSeconds"], 5 * 4 * 10)
+        self.assertLessEqual(told["retryAfterSeconds"], gq.LINE_ASK_AGAIN_MAX)
+
+    async def test_loading_a_model_does_not_set_the_wait(self) -> None:
+        cold = _queue()
+        for seconds in (40.0, 7.0, 6.0, 9.0):
+            cold._record_service(seconds)
+        self.assertLess(cold._usual_service(), 9.0)
+
+    async def test_people_told_to_wait_still_count_as_ahead(self) -> None:
+        for name in "abcde":
+            await self._ask(name)
+        places = [(await self._ask(name))["comparisonsAhead"] for name in "fgh"]
+        self.assertEqual(places, [4, 5, 6])
+        # f closes the page; h moves up once it has been quiet for a while.
+        self.now += 40
+        await self._ask("g")
+        self.now += 40
+        self.assertEqual((await self._ask("h"))["comparisonsAhead"], 5)
+
+    async def test_asking_again_keeps_the_place_it_had(self) -> None:
+        for name in "abcde":
+            await self._ask(name)
+        first = await self._ask("early")
+        for name in "xyz":
+            await self._ask(name)
+        self.assertEqual((await self._ask("early"))["comparisonsAhead"], first["comparisonsAhead"])
+
+    async def test_a_page_that_does_not_ask_again_is_held_as_before(self) -> None:
+        for name in "abcdefgh":
+            self.assertIsNone(await self._ask(name, waits=False))
+
+    async def test_refused_before_any_work_is_done_for_it(self) -> None:
+        for name in "abcde":
+            await self._ask(name)
+        gq.bind_request(_Request("f", waits=True))
+        with self.assertRaises(HTTPException):
+            self.queue.refuse_if_too_early("rag")
+        gq.bind_request(_Request("a", waits=True))
+        self.queue.refuse_if_too_early("rag")  # a began first, so it goes next
+
+    async def test_an_idle_server_refuses_nobody(self) -> None:
+        gq.bind_request(_Request("a", waits=True))
+        self.queue.refuse_if_too_early("rag")
 
 
 class ConcurrencyTests(unittest.IsolatedAsyncioTestCase):

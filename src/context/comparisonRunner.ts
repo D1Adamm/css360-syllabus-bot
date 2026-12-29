@@ -5,7 +5,8 @@ import {
   generateRag,
   type RagGenerateSource,
 } from '../lib/api';
-import { toUserMessage } from '../lib/errorMessages';
+import { GENERATION_BUSY_CODE, toUserMessage } from '../lib/errorMessages';
+import { ApiError, type PlaceInLine } from '../lib/httpClient';
 import type { Role } from './role';
 import type { ModelKey } from '../types';
 import { formatRagSourceLabels } from '../utils/ragSourceLabels';
@@ -27,6 +28,14 @@ import type { ComparisonRunResponse, SyllabusPassage } from './comparisonRun';
  *     Base fails, and every answer is reported the moment it arrives.
  *   - All four carry one comparison id, so the backend's generation queue
  *     finishes this comparison before ones that began after it.
+ *
+ * Waiting in line
+ * ---------------
+ * The class server writes one answer at a time, so a whole class asking at once
+ * has to take turns. "Not yet" from the backend is therefore not a failure:
+ * the request is sent again with the same comparison id, which keeps the place
+ * in line it had when the question was first asked. The student sees how many
+ * people are ahead, and the answers arrive without anything being pressed.
  *
  * Stored answers
  * --------------
@@ -82,15 +91,73 @@ export const CACHED_REVEAL_MS: Record<ModelKey, number> = {
   fineTunedRag: 1600,
 };
 
-function delay(ms: number): Promise<void> {
+/** After this long in line something is wrong, and the student is told so. */
+export const MAX_IN_LINE_MS = 40 * 60 * 1000;
+/** Lost connections in a row, while in line, before the student is told. */
+const LOST_CONNECTIONS = 5;
+/** When "not yet" came without saying when to ask again. */
+const ASK_AGAIN_SECONDS = 10;
+
+function delay(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
-    setTimeout(resolve, ms);
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true },
+    );
   });
+}
+
+/**
+ * Send a request until it is this comparison's turn. Any failure other than
+ * "not yet" is thrown at once, and so is "not yet" after `MAX_IN_LINE_MS`.
+ * Somebody already in line does not lose the place to a moment without Wi-Fi.
+ */
+async function whenItsTurn<T>(
+  request: () => Promise<T>,
+  { askedAt, signal, onLine }: { askedAt: number; signal?: AbortSignal; onLine?: (line: PlaceInLine) => void },
+): Promise<T> {
+  let inLine = false;
+  let lost = 0;
+  for (;;) {
+    try {
+      return await request();
+    } catch (error) {
+      if (
+        signal?.aborted ||
+        !(error instanceof ApiError) ||
+        Date.now() - askedAt > MAX_IN_LINE_MS
+      ) {
+        throw error;
+      }
+      if (error.code === GENERATION_BUSY_CODE && error.line) {
+        inLine = true;
+        lost = 0;
+        onLine?.(error.line);
+      } else if (inLine && error.status === undefined && lost < LOST_CONNECTIONS) {
+        lost += 1;
+      } else {
+        throw error;
+      }
+      // Up to a fifth longer, at random, so a class does not ask in step.
+      const seconds = (error.retryAfterSeconds ?? ASK_AGAIN_SECONDS) * (1 + Math.random() / 5);
+      await delay(seconds * 1000, signal);
+      if (signal?.aborted) {
+        throw error;
+      }
+    }
+  }
 }
 
 export interface ConditionReporter {
   /** One condition settled, successfully or not. Called once per condition. */
   onSettled: (key: ModelKey, state: ApproachState, response: ComparisonRunResponse) => void;
+  /** Where in line the comparison is. Called each time the backend says "not yet". */
+  onLine?: (line: PlaceInLine) => void;
 }
 
 export interface RunOptions {
@@ -104,6 +171,10 @@ export interface RunOptions {
   includeModel?: boolean;
   /** Answers that arrived before the page was reloaded. They are not asked for again. */
   already?: Partial<Record<ModelKey, ComparisonRunResponse>>;
+  /** The id this comparison holds its place in line with. New when left out. */
+  comparisonId?: string;
+  /** Give the comparison up: nothing more is sent, and nothing more reported. */
+  signal?: AbortSignal;
 }
 
 /** What a card shows for a response that has been received. */
@@ -142,7 +213,13 @@ export async function runFourConditions(
   courseId: string,
   question: string,
   reporter: ConditionReporter,
-  { audience = 'student', includeModel = false, already = {} }: RunOptions = {},
+  {
+    audience = 'student',
+    includeModel = false,
+    already = {},
+    comparisonId = generateRunId(),
+    signal,
+  }: RunOptions = {},
 ): Promise<Record<ModelKey, ComparisonRunResponse>> {
   const responses: Record<ModelKey, ComparisonRunResponse> = {
     base: { text: '', error: null, sources: [] },
@@ -172,9 +249,15 @@ export async function runFourConditions(
       responses[key] = received;
       return;
     }
+    if (signal?.aborted) {
+      return;
+    }
     try {
       const { answer, sources = [], passages, model, modelVersion, engine, cached, cacheEntryId } =
-        await request();
+        await whenItsTurn(request, { askedAt, signal, onLine: reporter.onLine });
+      if (signal?.aborted) {
+        return;
+      }
       if (cached === true) {
         // A stored answer: keep the cards filling in order (see the header).
         const remaining = CACHED_REVEAL_MS[key] - (Date.now() - askedAt);
@@ -203,6 +286,9 @@ export async function runFourConditions(
         responses[key],
       );
     } catch (error) {
+      if (signal?.aborted) {
+        return;
+      }
       const message = toUserMessage(error, { audience, context: 'model-response' }).message;
       responses[key] = {
         text: '',
@@ -216,10 +302,9 @@ export async function runFourConditions(
     }
   };
 
-  const comparisonId = generateRunId();
   const base = () =>
     settle('base', async () => {
-      const result = await generateBaseModel(courseId, question, comparisonId);
+      const result = await generateBaseModel(courseId, question, comparisonId, signal);
       return {
         answer: result.answer,
         model: result.model,
@@ -229,7 +314,7 @@ export async function runFourConditions(
     });
   const rag = () =>
     settle('rag', async () => {
-      const result = await generateRag(courseId, question, undefined, comparisonId);
+      const result = await generateRag(courseId, question, undefined, comparisonId, signal);
       const sources = formatRagSourceLabels(result.sources);
       return {
         answer: result.answer,
@@ -242,7 +327,7 @@ export async function runFourConditions(
     });
   const fineTuned = () =>
     settle('fineTuned', async () => {
-      const result = await generateFineTuned(courseId, question, comparisonId);
+      const result = await generateFineTuned(courseId, question, comparisonId, signal);
       return {
         answer: result.answer,
         model: result.model,
@@ -254,7 +339,7 @@ export async function runFourConditions(
     });
   const fineTunedRag = () =>
     settle('fineTunedRag', async () => {
-      const result = await generateFineTunedRag(courseId, question, undefined, comparisonId);
+      const result = await generateFineTunedRag(courseId, question, undefined, comparisonId, signal);
       const sources = formatRagSourceLabels(result.sources);
       return {
         answer: result.answer,

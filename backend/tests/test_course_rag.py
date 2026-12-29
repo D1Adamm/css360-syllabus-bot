@@ -54,7 +54,7 @@ class CourseSpecificRagTests(unittest.TestCase):
         )
         self._storage_patch.start()
         self._embed_patch = patch(
-            "app.course_rag.get_embedding",
+            "app.course_rag.get_question_embedding",
             new=AsyncMock(return_value=[1.0, 0.0, 0.0]),
         )
         self._embed_patch.start()
@@ -166,7 +166,7 @@ class CourseSpecificRagTests(unittest.TestCase):
 
     def test_css_430_loads_css_430_index(self) -> None:
         with patch(
-            "app.course_rag.get_embedding",
+            "app.course_rag.get_question_embedding",
             new=AsyncMock(return_value=[1.0, 0.0, 0.0]),
         ):
             response = self.client.post(
@@ -311,7 +311,7 @@ class CourseSpecificRagTests(unittest.TestCase):
         )
 
         with patch(
-            "app.course_rag.get_embedding",
+            "app.course_rag.get_question_embedding",
             new=AsyncMock(return_value=[1.0, 0.0, 0.0, 0.0]),
         ):
             response = self.client.post(
@@ -364,7 +364,7 @@ class CourseSpecificRagTests(unittest.TestCase):
         )
 
         with patch(
-            "app.course_rag.get_embedding",
+            "app.course_rag.get_question_embedding",
             new=AsyncMock(return_value=[1.0, 0.0]),
         ):
             response = self.client.post(
@@ -414,7 +414,7 @@ class CourseSpecificRagTests(unittest.TestCase):
         self._save_long_multi_section_index(course_id)
 
         with patch(
-            "app.course_rag.get_embedding",
+            "app.course_rag.get_question_embedding",
             new=AsyncMock(return_value=[1.0, 0.0, 0.0, 0.0]),
         ):
             response = self.client.post(
@@ -521,7 +521,7 @@ class CourseSpecificRagTests(unittest.TestCase):
             return [0.4, 0.2, 0.2, 0.2]
 
         with patch(
-            "app.course_rag.get_embedding",
+            "app.course_rag.get_question_embedding",
             new=AsyncMock(side_effect=facet_aware_embed),
         ):
             response = self.client.post(
@@ -551,7 +551,7 @@ class CourseSpecificRagTests(unittest.TestCase):
 
     def test_ordinary_question_stays_on_simpler_path_and_budget(self) -> None:
         with patch(
-            "app.course_rag.get_embedding",
+            "app.course_rag.get_question_embedding",
             new=AsyncMock(return_value=[1.0, 0.0, 0.0]),
         ) as embed_mock:
             response = self.client.post(
@@ -582,7 +582,7 @@ class CourseSpecificRagTests(unittest.TestCase):
             return {"answer": "Bounded RAG answer", "model": "llama3.2:3b"}
 
         with patch(
-            "app.course_rag.get_embedding",
+            "app.course_rag.get_question_embedding",
             new=AsyncMock(return_value=[1.0, 0.0, 0.0, 0.0]),
         ), patch(
             "app.grounded_rag.generate_ollama_chat",
@@ -615,7 +615,7 @@ class CourseSpecificRagTests(unittest.TestCase):
 
     def test_single_topic_retrieval_still_returns_best_section(self) -> None:
         with patch(
-            "app.course_rag.get_embedding",
+            "app.course_rag.get_question_embedding",
             new=AsyncMock(return_value=[1.0, 0.0, 0.0]),
         ):
             response = self.client.post(

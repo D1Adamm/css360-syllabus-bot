@@ -142,6 +142,11 @@
   margin: 0;
 }
 
+.ready .ready__line {
+  color: var(--c-muted);
+  font-weight: var(--weight-regular);
+}
+
 .ready__bars {
   display: flex;
   gap: 0.375rem;
@@ -576,6 +581,12 @@
 }
 
 @media (max-width: 820px) {
+  .ready:has(.ready__line) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.625rem;
+  }
+
   .askbox {
     padding: 0.375rem;
     border-radius: 32px;
