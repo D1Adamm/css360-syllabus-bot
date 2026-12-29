@@ -17,7 +17,8 @@ What the worker is allowed to do
 --------------------------------
 Only what a queue runner needs: see what is claimable, take exactly one run,
 hand it back, fetch that run's prepared dataset, record a scheduler job id,
-report a failure or a completion, and register a finished model. It cannot read
+report a failure or a completion, register a finished model, and send that
+model's files. It cannot read
 seeds, list courses, or touch a course that has no run of its own — every route
 below is keyed by `(course_id, run_id)`, so a run belonging to another course is
 a 404 and not a cross-course read or edit.
@@ -41,9 +42,10 @@ import hmac
 import os
 import re
 from datetime import datetime, timezone
+from functools import partial
 from typing import Any, Callable
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -53,6 +55,7 @@ from app import (
     db_models,
     db_serving_sessions,
     db_training_runs,
+    model_delivery,
 )
 from app.course_id import assert_valid_course_id
 from app.dataset_artifacts import (
@@ -64,7 +67,13 @@ from app.dataset_artifacts import (
 )
 from app.db import db_connection, translate_db_errors
 from app.db_schemas import TrainingRunRecord
-from app.error_classification import DATASET_CHANGED, ClassifiedHTTPException
+from app.error_classification import (
+    DATASET_CHANGED,
+    MODEL_DELIVERY_INTERRUPTED,
+    MODEL_NOT_REGISTERED,
+    MODEL_REFUSED,
+    ClassifiedHTTPException,
+)
 from app.finetuned_client import check_finetuned_service_health
 from app.model_publication import require_servable_version
 
@@ -1187,6 +1196,139 @@ def download_run_dataset_file(course_id: str, run_id: str, name: str) -> Respons
             "Content-Length": str(len(body)),
         },
     )
+
+
+# --------------------------------------------------------------------------- #
+# The trained model
+#
+# The way back: what a finished run wrote, sent here in pieces, checked and
+# installed. A worker names a run and never a version or a path; the version is
+# the one its completion report registered. See app/model_delivery.py.
+# --------------------------------------------------------------------------- #
+
+
+class ModelFile(QueueModel):
+    name: str = Field(min_length=1, max_length=100)
+    size: int = Field(ge=0)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class ModelDeliveryRequest(QueueModel):
+    files: list[ModelFile] = Field(min_length=1, max_length=10)
+
+
+class ModelFileState(ModelFile):
+    #: How much is here, which is where the next piece starts.
+    received: int
+
+
+class ModelDeliveryResponse(QueueModel):
+    course_id: str = Field(alias="courseId")
+    version: str
+    state: str
+    reason: str | None = None
+    #: The most one piece may weigh.
+    max_piece_bytes: int = Field(default=model_delivery.MAX_PIECE_BYTES, alias="maxPieceBytes")
+    files: list[ModelFileState]
+
+
+def _registered_version(course_id: str, run_id: str) -> tuple[str, dict[str, Any]]:
+    """The course and the finished version of one run, or the right refusal."""
+    safe_course_id = _safe_course_id(course_id)
+
+    def work(connection: Any) -> dict[str, Any] | None:
+        _require_run(connection, safe_course_id, run_id)
+        return db_models.find_model_version_for_run(connection, safe_course_id, run_id)
+
+    record = _run("reading a trained model version", work)
+    if record is None or record.get("status") != "ready":
+        raise ClassifiedHTTPException(
+            status_code=409,
+            code=MODEL_NOT_REGISTERED,
+            message="This run has no finished model version yet. Report how it ended first.",
+        )
+    return safe_course_id, record
+
+
+def _delivery_refusal(error: model_delivery.DeliveryError) -> ClassifiedHTTPException:
+    if error.code == model_delivery.UNSUPPORTED:
+        # Final: the same files would be refused again.
+        return ClassifiedHTTPException(status_code=422, code=MODEL_REFUSED, message=str(error))
+    if error.code == model_delivery.NO_SPACE:
+        return ClassifiedHTTPException(status_code=507, code=MODEL_DELIVERY_INTERRUPTED, message=str(error))
+    return ClassifiedHTTPException(status_code=409, code=MODEL_DELIVERY_INTERRUPTED, message=str(error))
+
+
+async def _carry_on(course_id: str, version: str) -> ModelDeliveryResponse:
+    delivery = await model_delivery.carry_on(course_id, version)
+    return ModelDeliveryResponse(
+        course_id=course_id, version=version, state=delivery["state"],
+        reason=delivery.get("reason"), files=delivery["files"],
+    )
+
+
+@router.post(
+    "/courses/{course_id}/runs/{run_id}/model",
+    response_model=ModelDeliveryResponse,
+    dependencies=[Depends(require_worker_token)],
+)
+async def begin_model_delivery(
+    course_id: str, run_id: str, request: ModelDeliveryRequest
+) -> ModelDeliveryResponse:
+    """Announce the files of a finished run, or ask how much of them is here.
+
+    Safe to repeat: a delivery that stopped goes on where it was, and one that
+    is complete says so without taking anything again.
+    """
+    safe_course_id, version = await run_in_threadpool(_registered_version, course_id, run_id)
+    try:
+        await run_in_threadpool(
+            partial(
+                model_delivery.begin, safe_course_id, version["version"], run_id=run_id,
+                base_model=version["baseModel"], files=[file.model_dump() for file in request.files],
+            )
+        )
+    except model_delivery.DeliveryError as exc:
+        raise _delivery_refusal(exc) from exc
+    return await _carry_on(safe_course_id, version["version"])
+
+
+@router.put(
+    "/courses/{course_id}/runs/{run_id}/model/files/{name}",
+    dependencies=[Depends(require_worker_token)],
+)
+async def receive_model_piece(
+    course_id: str, run_id: str, name: str, request: Request, offset: int = Query(ge=0)
+) -> dict[str, int]:
+    """One piece of one file, as raw bytes. Answers where the next one starts."""
+    safe_course_id, version = await run_in_threadpool(_registered_version, course_id, run_id)
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > model_delivery.MAX_PIECE_BYTES:
+            raise HTTPException(status_code=413, detail="That piece is too large.")
+    try:
+        received = await run_in_threadpool(
+            model_delivery.write_piece, safe_course_id, version["version"], name, offset, bytes(body)
+        )
+    except model_delivery.DeliveryError as exc:
+        raise _delivery_refusal(exc) from exc
+    return {"received": received}
+
+
+@router.post(
+    "/courses/{course_id}/runs/{run_id}/model/finish",
+    response_model=ModelDeliveryResponse,
+    dependencies=[Depends(require_worker_token)],
+)
+async def finish_model_delivery(course_id: str, run_id: str) -> ModelDeliveryResponse:
+    """Everything was sent: check it, and start putting it on the class server."""
+    safe_course_id, version = await run_in_threadpool(_registered_version, course_id, run_id)
+    try:
+        await run_in_threadpool(model_delivery.finish, safe_course_id, version["version"])
+    except model_delivery.DeliveryError as exc:
+        raise _delivery_refusal(exc) from exc
+    return await _carry_on(safe_course_id, version["version"])
 
 
 # --------------------------------------------------------------------------- #

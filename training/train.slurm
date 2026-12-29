@@ -208,6 +208,7 @@ PY
 # Success is reported only after the adapter has been written. The reporter
 # checks for it too and downgrades a "success" with no adapter to a failure,
 # because a registered model that cannot be loaded is worse than a failed run.
+# After the report, the same script sends the adapter to the class server.
 FAILURE_STAGE="reporting"
 report_result succeeded "" ""
 

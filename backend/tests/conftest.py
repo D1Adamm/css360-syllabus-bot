@@ -181,6 +181,14 @@ def training_worker_unconfigured_by_default(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 @pytest.fixture(autouse=True)
+def model_artifacts_in_a_temporary_folder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """No test reads or writes the trained models kept in the home directory."""
+    monkeypatch.setenv("MODEL_ARTIFACTS_ROOT", str(tmp_path_factory.mktemp("model-artifacts")))
+
+
+@pytest.fixture(autouse=True)
 def research_benchmark_unconfigured_by_default(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Run every test with the CSS 360 benchmark route off and its state fresh.
 

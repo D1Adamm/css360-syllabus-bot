@@ -29,6 +29,10 @@ outcome is not "failed" because a network call did not go through, and a Slurm
 script that failed here would turn a successful training run into a failed one.
 The event is on disk; the next `run_training_queue.sh --once` sends it.
 
+After a success the trained adapter itself follows, in pieces, over the same
+connection and with the same promise (`scripts/lib/model_sender.py`). The class
+server installs it. A person still decides when the class gets it.
+
 Whether a compute node can reach UWB at all is an environment fact this script
 does not assume either way. If it can, the callback lands the moment the job
 ends. If it cannot, the payload waits on GPFS — visible from the login node,
@@ -65,7 +69,9 @@ SCRIPTS_LIB = REPO_ROOT / "scripts" / "lib"
 
 sys.path.insert(0, str(SCRIPTS_LIB))
 
-from training_queue import (  # noqa: E402  (path set above)
+from model_sender import KIND as MODEL  # noqa: E402  (path set above)
+from model_sender import ModelNotWanted, queue_model, send_model  # noqa: E402
+from training_queue import (  # noqa: E402
     TrainingQueue,
     TrainingQueueError,
     build_queue,
@@ -77,6 +83,7 @@ from training_state import (  # noqa: E402
     clear_pending_callback,
     list_pending_callbacks,
     mark_run_reported,
+    pending_callback_path,
     queue_pending_callback,
     read_run_record,
     write_run_record,
@@ -314,6 +321,8 @@ def send_completion(
         message = str(exc)
         if "HTTP 409" in message or "HTTP 404" in message:
             clear_pending_callback(repo_root, run_id, "completed")
+            # No version was made of this run, so nobody wants its model.
+            clear_pending_callback(repo_root, run_id, MODEL)
             # Final on the backend's side as well, so the run's submission
             # must not be re-reported either (it would be refused the same way).
             mark_run_reported(repo_root, run_id, extra={"completionRefused": message[:500]})
@@ -397,6 +406,33 @@ def report_completion(
             )
         )
     return 0
+
+
+def deliver_model(
+    client: TrainingQueue, entry: Dict[str, Any], repo_root: Path = REPO_ROOT
+) -> str:
+    """Send one queued model. Returns `delivered`, `failed` or `refused`."""
+    run_id = str(entry.get("runId") or "")
+    if pending_callback_path(repo_root, run_id, "completed").exists():
+        # The application has no version for this run until its report landed.
+        print("  {0}: model not sent, its report has to land first".format(run_id))
+        return "failed"
+    try:
+        state = send_model(
+            client,
+            course_id=str(entry.get("courseId") or ""),
+            run_id=run_id,
+            adapter_dir=Path(str((entry.get("payload") or {}).get("adapterDir") or "")),
+            repo_root=repo_root,
+        )
+    except ModelNotWanted as exc:
+        print("  {0}: model dropped ({1})".format(run_id, exc))
+        return "refused"
+    except (TrainingQueueError, OSError) as exc:
+        print("  {0}: model not sent yet ({1})".format(run_id, exc))
+        return "failed"
+    print("  {0}: model sent to the class server ({1})".format(run_id, state))
+    return "delivered"
 
 
 def _load_publication_reporter() -> Any:
@@ -490,6 +526,14 @@ def flush_pending(
                     run_id, payload.get("courseId"), payload.get("version")
                 )
             )
+            continue
+
+        if kind == MODEL:
+            if not pending_callback_path(repo_root, run_id, MODEL).exists():
+                # Dropped with its report, a moment ago in this same loop.
+                summary["superseded"] += 1
+                continue
+            summary[deliver_model(client, entry, repo_root)] += 1
             continue
 
         if kind != "completed":
@@ -645,7 +689,25 @@ def main(argv: Optional[List[str]] = None) -> int:
         extra={"lastOutcome": payload["outcome"], "lastReportedAt": utc_now_iso()},
     )
 
-    return report_completion(course_id=course_id, run_id=run_id, payload=payload)
+    # The trained files go to the class server right after the report. Noted
+    # first, so a job that is cut off here leaves something for the next
+    # ./training/run_training_queue.sh --once to send.
+    wanted = payload["outcome"] == "succeeded" and not args.no_register
+    if wanted:
+        queue_model(
+            REPO_ROOT,
+            course_id=course_id,
+            run_id=run_id,
+            adapter_dir=(output_dir / ADAPTER_DIRNAME).resolve(),
+        )
+    status = report_completion(course_id=course_id, run_id=run_id, payload=payload)
+    if wanted and not pending_callback_path(REPO_ROOT, run_id, "completed").exists():
+        for entry in list_pending_callbacks(REPO_ROOT):
+            if entry.get("kind") == MODEL and entry.get("runId") == run_id:
+                print("Sending the trained model to the class server.")
+                if deliver_model(build_queue(), entry, REPO_ROOT) == "failed":
+                    print("It goes with the next ./training/run_training_queue.sh --once")
+    return status
 
 
 if __name__ == "__main__":

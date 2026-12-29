@@ -14,6 +14,7 @@ import { activateCourseModelVersion } from '../../lib/courseModelDb';
 import { createCourseModelRequest, DuplicateModelRequestError } from '../../lib/courseModelRequestDb';
 import {
   describeFailure,
+  netIdOf,
   trainCourse,
   versionNumber,
   type TrainingFacts,
@@ -78,8 +79,8 @@ function problemText(error: unknown, facts: TrainingFacts, admin: boolean): stri
  * The model the class is using, and the way to the next one.
  *
  * A professor asks for training. An administrator trains, and everything that
- * can be done for them is: what is left is typing on two other computers, and
- * the page says exactly what. Nothing reaches the class until Give to class.
+ * can be done for them is: what is left is one line to paste, which the page
+ * fills in. Nothing reaches the class until Give to class.
  */
 export function ModelPage() {
   const courseId = useCourseId();
@@ -229,6 +230,8 @@ export function ModelPage() {
               stage={view.stage as StepStage}
               view={view}
               approvedQuestions={approvedQuestions}
+              netId={netIdOf(session?.user?.email)}
+              onInstalled={() => void refresh()}
               onGive={() => { setProblem(null); setGiving(ready); }}
             />
             {view.stage !== 'training' && (fresh ?? 0) > 0 && (

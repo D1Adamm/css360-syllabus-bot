@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 from unittest import mock
 
@@ -122,6 +124,30 @@ def _env(mapping: Optional[str], **extra: str) -> "mock._patch_dict":
 
 
 DEFAULT_MAP = f"{CSS360}@v2={CSS360_MODEL},{CSS350}@v1={CSS350_MODEL}"
+
+
+class MappingFileTests(unittest.TestCase):
+    """A model installed while the service runs is served without a restart."""
+
+    def setUp(self) -> None:
+        self.addCleanup(setattr, ollama_service, "_last_file_map", None)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.file = Path(folder.name) / "finetuned.env"
+
+    def test_the_file_is_read_again_and_a_bad_edit_takes_nothing_away(self) -> None:
+        with _env(f"{CSS350}@v1={CSS350_MODEL}", FINETUNED_MAP_FILE=str(self.file)):
+            self.assertEqual(list(ollama_service.load_model_map()), [CSS350])
+            self.file.write_text(f"FINETUNED_KEEP_ALIVE=30m\nFINETUNED_OLLAMA_MODELS={CSS360}@v2=a\n")
+            self.assertEqual(ollama_service.load_model_map(), {CSS360: {"v2": "a:latest"}})
+            self.file.write_text(f"FINETUNED_OLLAMA_MODELS={CSS360}@v2=a,{CSS360}@v3=b\n")
+            self.assertEqual(sorted(ollama_service.load_model_map()[CSS360]), ["v2", "v3"])
+            for broken in ("FINETUNED_OLLAMA_MODELS=nonsense\n", None):
+                if broken is None:
+                    self.file.unlink()
+                else:
+                    self.file.write_text(broken)
+                self.assertEqual(sorted(ollama_service.load_model_map()[CSS360]), ["v2", "v3"])
 
 
 class ModelMapTests(unittest.TestCase):

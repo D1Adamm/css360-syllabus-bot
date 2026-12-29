@@ -99,7 +99,7 @@ export function courseTodos(course: CourseFacts, now = new Date()): Todo[] {
       model(2, `Version ${version} of the course model is ready for the class`, 'Give to class');
       break;
     case 'install':
-      model(3, `Version ${version} of the course model is trained and has to go on the class server`);
+      model(3, `Version ${version} of the course model is trained and on its way to the class server`);
       break;
     case 'waiting':
       model(

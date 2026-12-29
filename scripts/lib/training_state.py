@@ -268,7 +268,9 @@ def unreported_submissions(repo_root: Path) -> List[Dict[str, Any]]:
 #: under a synthetic key built from those two. It is here for the same reason
 #: the other two are: the operation spans two machines, and the half that
 #: already happened must survive the half that could not be delivered.
-CALLBACK_KINDS = ("submitted", "completed", "published")
+#: `model` is not a report but the trained files themselves: its payload names
+#: the folder they are in, and it stays until the class server has them all.
+CALLBACK_KINDS = ("submitted", "completed", "published", "model")
 
 
 def pending_callback_path(repo_root: Path, run_id: str, kind: str) -> Path:
