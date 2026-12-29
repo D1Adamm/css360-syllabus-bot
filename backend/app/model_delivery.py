@@ -395,7 +395,7 @@ def _environment() -> dict[str, str]:
         if name in os.environ
     }
     # Two of the server's cores: students' answers need the others.
-    return {**kept, "OMP_NUM_THREADS": "2", "MKL_NUM_THREADS": "2", "HF_HUB_OFFLINE": "1"}
+    return {**kept, "OMP_NUM_THREADS": "2", "MKL_NUM_THREADS": "2", "HF_HUB_OFFLINE": "1", "PYTHONUNBUFFERED": "1"}
 
 
 async def _command(*arguments: str) -> None:

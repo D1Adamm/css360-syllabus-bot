@@ -25,11 +25,14 @@ export function InstallModel({
   netId: string | null;
   onInstalled: () => void;
 }) {
-  const { delivery, unreachable, tryAgain } = useModelDelivery(courseId, onInstalled);
+  const { delivery, unreachable, justInstalled, tryAgain } = useModelDelivery(courseId, onInstalled);
   const [busy, setBusy] = useState(false);
 
   if (!delivery) {
     return <p role="status">{unreachable ? 'The page lost touch with the class server.' : 'Looking for the model…'}</p>;
+  }
+  if (justInstalled) {
+    return <p role="status">It is installed.</p>;
   }
   const underWay = UNDER_WAY.includes(delivery.state);
   return (

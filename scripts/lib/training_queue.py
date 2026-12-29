@@ -856,7 +856,7 @@ class TrainingQueue:
         return result
 
     # ---------------------------------------------------------------- #
-    # The trained model, on its way back (training/deliver_model.py)
+    # The trained model, on its way back (scripts/lib/model_sender.py)
     # ---------------------------------------------------------------- #
 
     def begin_model_delivery(

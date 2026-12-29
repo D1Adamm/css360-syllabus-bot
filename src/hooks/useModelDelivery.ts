@@ -12,6 +12,8 @@ export const DELIVERY_POLL_MS = 3000;
 export function useModelDelivery(courseId: string, onInstalled: () => void) {
   const [delivery, setDelivery] = useState<ModelDelivery | null>(null);
   const [unreachable, setUnreachable] = useState(false);
+  /** Installed a moment ago, and the page is about to move on. */
+  const [justInstalled, setJustInstalled] = useState(false);
   const [turn, setTurn] = useState(0);
   const installed = useRef(onInstalled);
   useEffect(() => {
@@ -31,7 +33,9 @@ export function useModelDelivery(courseId: string, onInstalled: () => void) {
         if (gone) return;
         setDelivery(next);
         setUnreachable(false);
-        if (next.state === 'installed' && !told) {
+        const first = next.state === 'installed' && !told;
+        setJustInstalled(first);
+        if (first) {
           told = true;
           installed.current();
         }
@@ -53,5 +57,5 @@ export function useModelDelivery(courseId: string, onInstalled: () => void) {
     setTurn((value) => value + 1);
   }, [courseId]);
 
-  return { delivery, unreachable, tryAgain };
+  return { delivery, unreachable, justInstalled, tryAgain };
 }

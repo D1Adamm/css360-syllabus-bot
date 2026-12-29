@@ -17,6 +17,7 @@ import importlib.util
 import json
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -515,6 +516,24 @@ class FlushTests(ReporterTestCase):
 
         self.assertEqual(summary["superseded"], 1)
         self.assertEqual(state.list_pending_callbacks(self.root), [])
+
+    def test_a_report_lands_before_its_model_whichever_was_queued_first(self) -> None:
+        """One paste delivers both. The application only takes a known version."""
+        state.queue_pending_callback(
+            self.root, run_id=RUN_ID, course_id=COURSE, kind="model", payload={}
+        )
+        self._queue_pending()
+        queue = RecordingQueue()
+        reports_before_the_model = []
+
+        def deliver(client, entry, root):
+            reports_before_the_model.append(len(queue.calls))
+            return "delivered"
+
+        with mock.patch.object(reporter, "deliver_model", deliver):
+            reporter.flush_pending(self.root, queue)
+
+        self.assertEqual(reports_before_the_model, [1])
 
     def test_flushing_twice_delivers_once(self) -> None:
         """Redelivery is safe on the backend, but there is no reason to cause it."""

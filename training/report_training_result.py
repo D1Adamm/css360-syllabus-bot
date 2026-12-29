@@ -463,7 +463,11 @@ def flush_pending(
     when the job ended" case resolves itself the next time an operator does the
     one thing they were going to do anyway.
     """
-    pending = list_pending_callbacks(repo_root)
+    # A model goes after every report. The application only takes the files of a
+    # version it knows, and it is a run's completion that tells it the version.
+    pending = sorted(
+        list_pending_callbacks(repo_root), key=lambda entry: entry.get("kind") == MODEL
+    )
     summary = {
         "pending": len(pending),
         "delivered": 0,
