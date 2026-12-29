@@ -306,3 +306,28 @@ def mark_version_published(
         )
 
     return get_model_registry(conn, safe_course_id)
+
+
+def mark_version_declined(conn: Any, course_id: str, version: str) -> bool:
+    """Record that an administrator looked at a trained version and said no.
+
+    `deployment = declined` serves exactly as little as `offline` does: nothing
+    but `online` is ever resolved. It only stops the Model page from offering
+    the version as the next one. Publishing the version later overwrites it.
+
+    False when there is no such version, or it is the one the class is using.
+    """
+    with conn.cursor() as cursor:
+        cursor.execute(
+            """
+            UPDATE course_model_versions
+            SET deployment = 'declined', updated_at = %s
+            WHERE course_id = %s AND version = %s AND deployment <> 'online'
+            """,
+            (
+                datetime.now(timezone.utc).isoformat(),
+                assert_valid_course_id(course_id),
+                version,
+            ),
+        )
+        return cursor.rowcount == 1

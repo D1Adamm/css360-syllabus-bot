@@ -10,6 +10,7 @@ import { useCourseId } from '../../context/CourseContext';
 import { useSession } from '../../context/SessionContext';
 import { isAdmin } from '../../context/session';
 import { useCourseTraining } from '../../hooks/useCourseTraining';
+import { declineModelVersion } from '../../lib/dbApi';
 import { activateCourseModelVersion } from '../../lib/courseModelDb';
 import { createCourseModelRequest, DuplicateModelRequestError } from '../../lib/courseModelRequestDb';
 import {
@@ -233,6 +234,8 @@ export function ModelPage() {
               netId={netIdOf(session?.user?.email)}
               onInstalled={() => void refresh()}
               onGive={() => { setProblem(null); setGiving(ready); }}
+              onKeep={() => ready && void act(() => declineModelVersion(courseId, ready.version))}
+              busy={busy && giving === null}
             />
             {view.stage !== 'training' && (fresh ?? 0) > 0 && (
               <div className="next__note">
@@ -304,7 +307,11 @@ export function ModelPage() {
         title: 'Nothing to train',
         body: (
           <>
-            <p className="lead">The model has every approved question. Train again after you approve more.</p>
+            <p className="lead">
+              {view.declined && inUse
+                ? `The class keeps version ${versionNumber(inUse.version)}. Version ${versionNumber(view.declined.version)} is under Other versions, in case you change your mind. Train again after you approve more questions.`
+                : 'The model has every approved question. Train again after you approve more.'}
+            </p>
             {admin && trainButton('Train again anyway', 'secondary')}
           </>
         ),
@@ -372,14 +379,14 @@ export function ModelPage() {
       </div>
 
       <div className="model__more">
-        {view.older.length > 0 && (
+        {view.others.length > 0 && (
           <details className="more">
             <summary>
               <Icon name="next" size={16} />
-              Older versions
+              Other versions
             </summary>
             <ul className="more__body older">
-              {view.older.map((version) => (
+              {view.others.map((version) => (
                 <li key={version.version}>
                   <p>
                     <b>Version {versionNumber(version.version)}</b>

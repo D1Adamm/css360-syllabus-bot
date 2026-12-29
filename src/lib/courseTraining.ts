@@ -56,8 +56,10 @@ export interface TrainingView {
   inUse: CourseModelVersion | null;
   /** Trained, newer than the one in class, and not given to the class. */
   ready: CourseModelVersion | null;
+  /** Newer than the one in class, and an administrator chose not to give it. */
+  declined: CourseModelVersion | null;
   /** Every other trained version, newest first. */
-  older: CourseModelVersion[];
+  others: CourseModelVersion[];
   /** The number the next trained version will get. */
   nextNumber: number;
   run: TrainingRun | null;
@@ -103,7 +105,9 @@ export function describeTraining({
   const trained = versions.filter((version) => version.status === 'ready');
   const inUse = registry ? getServingVersion(registry) : null;
   const newest = [...trained].sort((a, b) => numberOf(b) - numberOf(a))[0] ?? null;
-  const ready = newest && (!inUse || numberOf(newest) > numberOf(inUse)) ? newest : null;
+  const newer = newest && (!inUse || numberOf(newest) > numberOf(inUse)) ? newest : null;
+  const declined = newer?.deployment === 'declined' ? newer : null;
+  const ready = declined ? null : newer;
 
   const runs = readRuns ?? [];
   const active = findActiveTrainingRun(runs);
@@ -139,7 +143,8 @@ export function describeTraining({
     stage,
     inUse,
     ready,
-    older: versions.filter((one) => one !== inUse && one !== ready && one.status === 'ready'),
+    declined,
+    others: versions.filter((one) => one !== inUse && one !== ready && one.status === 'ready'),
     nextNumber: Math.max(0, ...versions.map(numberOf)) + 1,
     run,
     startOver: !active
