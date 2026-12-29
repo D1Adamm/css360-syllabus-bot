@@ -115,10 +115,11 @@ You should see `{"status":"ok","service":"syllabus-model-lab-backend"}`.
 (`restorecon` gives the copied files the security label the web server needs to
 read them.)
 
-If step 3 listed `training/inference_service/`:
+If step 3 listed `training/inference_service/` (`install` updates the service's
+own settings file and changes nothing else):
 
 ```bash
-./scripts/aiswe_finetuned.sh restart
+./scripts/aiswe_finetuned.sh install && ./scripts/aiswe_finetuned.sh restart
 ```
 
 ## 7. Check it with your own eyes

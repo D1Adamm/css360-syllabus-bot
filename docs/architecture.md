@@ -292,9 +292,10 @@ real outage, so they are kept apart deliberately.
 
 A successful training run registers a new version and moves `current_version` to
 it. It does **not** change what answers questions: serving it is a deliberate
-operator action. On the VM that is two steps, in this order — install and map
-the version (`scripts/install_finetuned_adapter.py`, then
-`scripts/aiswe_finetuned.sh set-mapping`), then press **Give to class** on the course's
+operator action. The training job sends the files to the backend, which installs
+and maps the version by itself (`backend/app/model_delivery.py`, running
+`scripts/install_finetuned_adapter.py` and `scripts/aiswe_finetuned.sh
+set-mapping`). An administrator then presses **Give to class** on the course's
 Model page (`POST /api/db/courses/{id}/model-versions/{v}/activate`, administrators
 only). Activation asks the fine-tuned service's `/health` whether it can serve
 that exact course and version, and writes nothing unless it can; only then is

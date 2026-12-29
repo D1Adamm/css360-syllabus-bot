@@ -95,8 +95,9 @@ implementation.
 Removing Tillicum from training is future architecture work, after the Fall
 classroom evaluation. What still depends on it today:
 
-- **Queued QLoRA training** runs on Tillicum GPUs (`run_training_queue.sh`,
-  started by a person after a Duo login). The CPU path (`train_qlora.py --cpu`)
+- **Queued QLoRA training** runs on Tillicum GPUs, started by a person who
+  pastes one line and approves Duo. The model comes back and is installed by
+  itself. The CPU path (`train_qlora.py --cpu`)
   exists but is launched and registered by hand rather than through the queue;
   it is **experimental**
   ([training/README.md](../training/README.md#cpu-training-on-the-uwb-vm-no-tillicum)):
@@ -108,8 +109,8 @@ answers — finishing or registering training never moves traffic on its own.
 `promote_qlora_adapter.sh` still records publications too, as the legacy
 path, checked against the VM's fine-tuned service exactly as activation is.
 
-Still by hand, deliberately, wherever training runs: deciding that a trained
-version should be served (install and map it on the VM, then activate it).
+Still by hand, deliberately, wherever training runs: deciding that the class
+gets a trained version (**Give to class**).
 
 ---
 
@@ -214,7 +215,8 @@ Open, Medium unless marked. Ordered as the audit's action plan ordered them:
 
 - **B13** A failed session check (5xx, timeout) is treated as "signed out".
 - **B11** The course → Ollama-tag mapping has no cross-check; a typo serves
-  another course's adapter with every check green.
+  another course's adapter with every check green. Less likely now: the site
+  writes the entry itself, and only an install by hand types it.
 - **B12** The launcher's "existing active job" short-circuit can attribute
   another run's job to a new run (likely).
 - **B15** A job that dies without running its trap strands the run at
@@ -248,13 +250,10 @@ Jobs that still take several typed commands, most useful first. None is written.
 1. **Update the site.** One command for the backup, pull, tests, database change,
    build, copy, restart and health check, and one to go back. Today these are
    steps 1 to 6 of [Update the site](guides/update-the-site.md).
-2. **Install a trained model.** Copy it from Tillicum, install it, connect it to
-   the course, restart and check. Today a copy command and three more
-   ([Train a model](guides/train-a-model.md#3-copy-the-result-to-the-class-server)).
-3. **Ready for class.** Check every service and load the right model for the
+2. **Ready for class.** Check every service and load the right model for the
    course, in one command.
-4. **Start on a new computer.** Do steps 1 to 5 of the README in one go.
-5. **One status command** for the server, in place of the separate ones for the
+3. **Start on a new computer.** Do steps 1 to 5 of the README in one go.
+4. **One status command** for the server, in place of the separate ones for the
    Fine-Tuned service, the graphics card mode, its watchdog and the fallback.
 
 ## Known issues

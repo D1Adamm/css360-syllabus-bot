@@ -362,7 +362,7 @@
   background-color: var(--c-page);
 }
 
-:is(.card, .answer, .question) .more[open] > summary {
+:is(.card, .answer, .question, .steps) .more[open] > summary {
   background-color: var(--c-surface);
 }
 

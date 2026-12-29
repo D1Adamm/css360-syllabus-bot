@@ -129,7 +129,7 @@ so a second copy would break the limit.
 ```
 
 That sets the service up. It has nothing to serve until the first course model is
-installed ([Train a model, step 4](train-a-model.md#4-install-it)). For that
+installed ([Train a model](train-a-model.md)). For that
 step the server also needs:
 
 - the base model's files, `meta-llama/Llama-3.2-3B-Instruct`, downloaded with a

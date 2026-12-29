@@ -52,7 +52,7 @@ first, and find out why afterwards.
 | --- | --- | --- |
 | Both Fine-Tuned answers fail, Base and RAG work | The Fine-Tuned service stopped | `./scripts/aiswe_finetuned.sh check`, then `./scripts/aiswe_finetuned.sh start` |
 | "No published course model yet" | This course has no model given to the class | [Train one](train-a-model.md), or press **Give to class** on the Model page if one is ready |
-| "That model version is not available" | The class's version is not installed on this server | [Install it](train-a-model.md#4-install-it), or give the class a version that is |
+| "That model version is not available" | The class's version is not installed on this server | [Install it](train-a-model.md#install-it-by-hand), or give the class a version that is |
 | Base and RAG fail | The main Ollama stopped, or a model is missing | `systemctl status ollama`, then `sudo systemctl restart ollama`. To do names a missing model. |
 | Both RAG answers say there is no syllabus to search | The syllabus was never prepared | Open the course's **Settings** and use **Replace syllabus** |
 | "Busy right now", or a long wait in line | Too many people asking at once | Keep the page open, or wait a minute and ask again. Before next time, [cache the answers](get-ready-for-class.md#the-day-before). |

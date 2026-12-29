@@ -238,8 +238,9 @@ backend/.venv/bin/python scripts/register_course_model.py \
 
 then install it into the VM's Ollama with `scripts/install_finetuned_adapter.py`
 (conversion, versioned tag, verification) and map it with
-`scripts/aiswe_finetuned.sh set-mapping`. The training queue worker still
-targets Tillicum; a CPU run is launched by hand.
+`scripts/aiswe_finetuned.sh set-mapping`
+([Install it by hand](../docs/guides/train-a-model.md#install-it-by-hand)). The
+training queue worker still targets Tillicum; a CPU run is launched by hand.
 
 Tests for this path (no ML stack needed): `pytest training` runs
 `training/test_train_qlora_cpu_mode.py` and the launcher/helper tests in
