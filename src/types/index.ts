@@ -236,6 +236,8 @@ export type CourseModelDeploymentStatus =
   | 'online'
   /** Registered but nothing is serving it. */
   | 'offline'
+  /** Not serving, and an administrator chose to keep the version in class. */
+  | 'declined'
   /** Not recorded. Never guessed from service health. */
   | 'unknown';
 

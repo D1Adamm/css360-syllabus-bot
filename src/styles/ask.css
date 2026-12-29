@@ -330,7 +330,7 @@
   transform: rotate(90deg);
 }
 
-/* "Where this came from", "Older versions", "Details". */
+/* "Where this came from", "Other versions", "Details". */
 .more summary {
   display: flex;
   align-items: center;

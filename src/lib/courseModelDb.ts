@@ -25,6 +25,7 @@ const MODEL_STATUSES: readonly CourseModelStatus[] = ['ready', 'training', 'fail
 const DEPLOYMENT_STATUSES: readonly CourseModelDeploymentStatus[] = [
   'online',
   'offline',
+  'declined',
   'unknown',
 ];
 

@@ -132,6 +132,11 @@ describe('every dbApi endpoint, composed against the deployed base', () => {
         `/api/db/courses/${COURSE}/model-versions/v2/activate`,
       ],
       [
+        'declineModelVersion',
+        (api) => api.declineModelVersion(COURSE, 'v2'),
+        `/api/db/courses/${COURSE}/model-versions/v2/decline`,
+      ],
+      [
         'getModelRequest',
         (api) => api.getModelRequest(COURSE),
         `/api/db/courses/${COURSE}/model-request`,

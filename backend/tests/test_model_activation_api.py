@@ -83,6 +83,10 @@ class ActivationTestCase(unittest.TestCase):
                 side_effect=self._publish,
             ),
             patch(
+                "app.db_routes.db_models.mark_version_declined",
+                side_effect=self._mark_declined,
+            ),
+            patch(
                 "app.db_routes.db_admin_actions.record_action",
                 side_effect=lambda connection, **fields: self.audit.append(fields),
             ),
@@ -113,6 +117,13 @@ class ActivationTestCase(unittest.TestCase):
         registry["versions"][version]["deployment"] = "online"
         self.published.append((course_id, version))
         return copy.deepcopy(registry)
+
+    def _mark_declined(self, connection: Any, course_id: str, version: str) -> bool:
+        record = self.registries[course_id]["versions"][version]
+        if record["deployment"] == "online":
+            return False
+        record["deployment"] = "declined"
+        return True
 
     def _seed(self, course_id: str, current: str, *records: dict[str, Any]) -> None:
         self.registries[course_id] = {
@@ -177,6 +188,37 @@ class ActivateMappedVersionTests(ActivationTestCase):
         self.assertTrue(response.json()["unchanged"])
         self.assertEqual(self.published, [])
         self.assertEqual(self.audit, [])
+
+
+class DeclineVersionTests(ActivationTestCase):
+    """Saying no to a new version changes nothing for the class."""
+
+    def _decline(self, version: str):
+        return self.client.post(f"/api/db/courses/{CSS360D}/model-versions/{version}/decline")
+
+    def test_the_class_keeps_its_version_and_the_new_one_can_still_be_given(self) -> None:
+        self._seed(CSS360D, "v2", _version("v1", deployment="online"), _version("v2"))
+
+        response = self._decline("v2")
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["versions"]["v2"]["deployment"], "declined")
+        self.assertEqual(self._served(CSS360D), ("v1", "published"))
+        self.assertEqual([entry["action"] for entry in self.audit], ["model.decline"])
+        self.assertEqual(self._decline("v2").status_code, 200)
+        self.assertEqual(len(self.audit), 1)
+
+        self.health = _health(**{CSS360D: ["v1", "v2"]})
+        self.assertEqual(self._activate(CSS360D, "v2").status_code, 200)
+        self.assertEqual(self._served(CSS360D), ("v2", "published"))
+
+    def test_the_version_in_class_cannot_be_declined(self) -> None:
+        self._seed(CSS360D, "v1", _version("v1", deployment="online"))
+
+        self.assertEqual(self._decline("v1").status_code, 409)
+        self.assertEqual(self._decline("v9").status_code, 404)
+        self.assertEqual(self.audit, [])
+        self.assertEqual(self._served(CSS360D), ("v1", "published"))
 
 
 class RefuseUnservableVersionTests(ActivationTestCase):

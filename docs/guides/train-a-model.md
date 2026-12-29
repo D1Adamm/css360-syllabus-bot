@@ -64,9 +64,13 @@ on. **Change the questions** edits the list, which is kept for the course's next
 Pick questions that are not among the approved ones: the model has seen those.
 
 When you like the answers, press **Give to class** and confirm. The button works
-even if the check did not finish. The site first asks the
-server whether it can really run that version, and refuses if it can't, so
-nothing breaks if you missed a step.
+even if the check did not finish. The site first asks the server whether it can
+really run that version, and refuses if it can't, so nothing breaks if you
+missed a step.
+
+If the current model is better, press **Keep version 3** (or whichever is in
+class). The class keeps it, and the new version moves to **Other versions**,
+where you can still give it to the class later.
 
 Then ask a few questions on the course's **Ask** page and read the answers.
 Cached Fine-Tuned answers from the old model are no longer used, so press
@@ -74,7 +78,8 @@ Cached Fine-Tuned answers from the old model are no longer used, so press
 
 ## Go back to an earlier model
 
-Press **Give to class** on the earlier version on the Model page. It works as
+On the Model page, open **Other versions** and press **Give to class** on the
+earlier one. It works as
 long as that version is still installed, so don't remove old ones during a term.
 
 ## If training fails

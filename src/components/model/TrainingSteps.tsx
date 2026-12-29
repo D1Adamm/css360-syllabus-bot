@@ -19,6 +19,8 @@ export function TrainingSteps({
   netId,
   onInstalled,
   onGive,
+  onKeep,
+  busy,
 }: {
   courseId: string;
   stage: StepStage;
@@ -29,6 +31,9 @@ export function TrainingSteps({
   netId: string | null;
   onInstalled: () => void;
   onGive: () => void;
+  /** Keep the version in class instead. */
+  onKeep: () => void;
+  busy: boolean;
 }) {
   const at = AT[stage];
   const version = view.ready?.version ?? `v${view.nextNumber}`;
@@ -70,11 +75,18 @@ export function TrainingSteps({
       body: (
         <>
           {view.inUse && (
-            <p>The class keeps version {versionNumber(view.inUse.version)} until you press this.</p>
+            <p>The class keeps version {versionNumber(view.inUse.version)} until you press Give to class.</p>
           )}
-          <Button variant={at === 4 ? 'primary' : 'secondary'} disabled={at !== 4} onClick={onGive}>
-            Give to class
-          </Button>
+          <div className="next__actions">
+            <Button variant={at === 4 ? 'primary' : 'secondary'} disabled={at !== 4 || busy} onClick={onGive}>
+              Give to class
+            </Button>
+            {at === 4 && view.inUse && (
+              <Button variant="secondary" loading={busy} onClick={onKeep}>
+                Keep version {versionNumber(view.inUse.version)}
+              </Button>
+            )}
+          </div>
         </>
       ),
     },

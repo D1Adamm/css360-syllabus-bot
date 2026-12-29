@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   saveQuestions: vi.fn(),
   delivery: vi.fn(),
   retryDelivery: vi.fn(),
+  decline: vi.fn(),
 }));
 
 vi.mock('../../context/CourseContext', () => ({ useCourseId: () => 'demo-robotics' }));
@@ -31,6 +32,7 @@ vi.mock('../../lib/courseModelDb', async (original) => ({
   fetchCourseModel: mocks.model,
   activateCourseModelVersion: mocks.give,
 }));
+vi.mock('../../lib/dbApi', async (original) => ({ ...(await original<object>()), declineModelVersion: mocks.decline }));
 vi.mock('../../lib/courseModelRequestDb', async (original) => ({
   ...(await original<object>()),
   fetchCourseModelRequest: mocks.request,
@@ -146,9 +148,33 @@ describe('an administrator', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   });
 
+  it('can keep the version in class, and give the new one after all', async () => {
+    mocks.model.mockResolvedValue(models(version('v2', 'online'), version('v3', 'offline')));
+    mocks.health.mockResolvedValue({ status: 'ok', courses: [{ courseId: 'demo-robotics', versions: ['v2', 'v3'] }] });
+    mocks.seeds.mockResolvedValue(questions(31));
+    mocks.decline.mockImplementation(async () => {
+      mocks.model.mockResolvedValue(models(version('v2', 'online'), version('v3', 'declined')));
+    });
+    await open();
+    press('Keep version 2');
+    expect(await screen.findByText(/^The class keeps version 2\. Version 3 is under Other versions/)).toBeVisible();
+    expect(mocks.decline).toHaveBeenCalledWith('demo-robotics', 'v3');
+    expect(mocks.give).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Other versions'));
+    press('Give to class, version 3');
+    expect(screen.getByRole('alertdialog', { name: 'Give version 3 to the class?' })).toBeVisible();
+  });
+
+  it('has nothing to keep before the first model', async () => {
+    mocks.model.mockResolvedValue(models(version('v1', 'offline')));
+    await open();
+    expect(screen.getByRole('button', { name: 'Give to class' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /^Keep/ })).toBeNull();
+  });
+
   it('can go back to an older version', async () => {
     await open();
-    fireEvent.click(screen.getByText('Older versions'));
+    fireEvent.click(screen.getByText('Other versions'));
     press('Give to class, version 1');
     expect(screen.getByRole('alertdialog', { name: 'Give version 1 to the class?' })).toBeVisible();
   });

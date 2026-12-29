@@ -27,6 +27,7 @@ describe('describeAction', () => {
     ['invitation.accept', { detail: { kind: 'professor', courseIds: ['c1'] } }, 'joined as a professor for CSS 360'],
     ['invitation.accept_reset', {}, 'set a new password with a link'],
     ['model.activate', { courseId: 'c1', detail: { version: 'v2' } }, 'gave version 2 of the course model to CSS 360'],
+    ['model.decline', { courseId: 'c1', detail: { version: 'v3' } }, 'chose not to give version 3 of the course model to CSS 360'],
     ['user.disable', { targetId: 'u1' }, 'disabled the account of Pat Example'],
     ['user.enable', { targetId: 'gone' }, 'enabled the account of an account'],
     ['user.role_change', { targetId: 'u1', detail: { from: 'professor', to: 'admin' } }, 'made Pat Example an administrator'],

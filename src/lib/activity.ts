@@ -61,6 +61,8 @@ export function describeAction(action: AuditAction, names: Names, times = 1): st
       return 'set a new password with a link';
     case 'model.activate':
       return `gave version ${versionNumber(text(detail.version) ?? '?')} of the course model to ${course}`;
+    case 'model.decline':
+      return `chose not to give version ${versionNumber(text(detail.version) ?? '?')} of the course model to ${course}`;
     case 'user.disable':
       return `disabled the account of ${person}`;
     case 'user.enable':

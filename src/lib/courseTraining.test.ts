@@ -126,7 +126,7 @@ describe('describeTraining: where a course is', () => {
     const view = see({ registry: registry(version('v9'), version('v10', { deployment: 'online' })) });
     expect(view).toMatchObject({ stage: 'idle', ready: null, nextNumber: 11 });
     expect(view.inUse?.version).toBe('v10');
-    expect(view.older.map((one) => one.version)).toEqual(['v9']);
+    expect(view.others.map((one) => one.version)).toEqual(['v9']);
   });
 
   it('reads a request with no run as asked, never as waiting for a run that is not there', () => {

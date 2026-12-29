@@ -201,7 +201,7 @@ structurally impossible.
 | `base_model` | TEXT | e.g. `meta-llama/Llama-3.2-3B-Instruct` |
 | `training_example_count` | INTEGER | **The train split**, not the approved total |
 | `status` | TEXT | `ready`, `training`, `failed` |
-| `deployment` | TEXT | `online`, `offline`, `unknown` |
+| `deployment` | TEXT | `online`, `offline`, `declined`, `unknown`. `declined` serves nothing, like `offline`: an administrator kept the version in class, so the Model page stops offering this one |
 | `artifact_ref` | TEXT | Relative reference; never an absolute cluster path |
 | `created_at` / `updated_at` | TIMESTAMPTZ | |
 | `notes` | TEXT NULL | |

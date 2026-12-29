@@ -285,6 +285,16 @@ export function activateModelVersion(
   );
 }
 
+/** Keeps the version in class and stops offering this one. Nothing is deleted. */
+export function declineModelVersion(courseId: string, version: string): Promise<unknown> {
+  return send<unknown>(
+    'POST',
+    `${coursePath(courseId)}/model-versions/${encodeURIComponent(version)}/decline`,
+    undefined,
+    'The backend could not record that.',
+  );
+}
+
 /* ------------------------------------------------------------------------ *
  * Model requests
  * ------------------------------------------------------------------------ */

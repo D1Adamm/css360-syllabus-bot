@@ -670,6 +670,56 @@ async def activate_course_model_version(
     )
 
 
+@router.post(
+    "/courses/{course_id}/model-versions/{version}/decline",
+    response_model=ModelRegistryResponse,
+)
+def decline_course_model_version(
+    course_id: str,
+    version: str,
+    principal: Principal = Depends(require_admin),
+) -> ModelRegistryResponse:
+    """Keep the version in class, and stop offering this newer one.
+
+    Nothing is deleted and nothing students see changes: the version stays
+    installed and can still be activated. The version in class is refused with
+    409, because declining it would leave the class without a model.
+    """
+    safe_course_id = _safe_course_id(course_id)
+    try:
+        safe_version = assert_valid_model_version(version)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    actor = principal.user
+    assert actor is not None  # require_admin
+
+    def decline(connection: Any) -> dict[str, Any]:
+        current = db_models.get_model_registry(connection, safe_course_id)
+        _require_ready_version(current, safe_course_id, safe_version)
+        assert current is not None  # _require_ready_version
+        if current["versions"][safe_version].get("deployment") == "declined":
+            return current
+        if not db_models.mark_version_declined(connection, safe_course_id, safe_version):
+            raise HTTPException(
+                status_code=409,
+                detail=f"The class is using {safe_version}. Give the class another version first.",
+            )
+        db_admin_actions.record_action(
+            connection,
+            actor_user_id=actor.user_id,
+            actor_role=actor.role,
+            action="model.decline",
+            target_kind="model_version",
+            target_id=f"{safe_course_id}@{safe_version}",
+            course_id=safe_course_id,
+            detail={"version": safe_version},
+        )
+        return db_models.get_model_registry(connection, safe_course_id) or current
+
+    updated = _run("declining a model version", decline)
+    return ModelRegistryResponse(**provenance_privacy.public_model_registry(updated))
+
+
 # --------------------------------------------------------------------------- #
 # Model requests
 # --------------------------------------------------------------------------- #
